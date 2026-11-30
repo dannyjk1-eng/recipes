@@ -1,0 +1,10 @@
+{
+  "name": "recipes",
+  "private": true,
+  "type": "module",
+  "description": "Personal recipe and shopping list app. No build step.",
+  "scripts": {
+    "test": "node tests.js",
+    "start": "python3 -m http.server 4173"
+  }
+}

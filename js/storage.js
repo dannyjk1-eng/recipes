@@ -1,0 +1,448 @@
+/**
+ * Local IndexedDB store, shaped to match the Supabase tables.
+ * Sync can be plugged in later without changing callers.
+ */
+
+const DB_NAME = "djk-recipes";
+const DB_VERSION = 1;
+
+const STORES = [
+  "profiles",
+  "recipes",
+  "recipe_ingredients",
+  "tags",
+  "recipe_tags",
+  "shopping_lists",
+  "shopping_list_items",
+  "pantry_items",
+  "meal_plans",
+  "recipe_shares",
+  "aisle_orders",
+  "price_book",
+  "receipt_aliases",
+  "scan_log",
+  "pending_shares",
+  "meta",
+];
+
+let dbPromise = null;
+
+export function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const name of STORES) {
+        if (!db.objectStoreNames.contains(name)) {
+          const store = db.createObjectStore(name, { keyPath: "id" });
+          if (name !== "meta" && name !== "profiles") {
+            try { store.createIndex("updated_at", "updated_at"); } catch { /* ignore */ }
+          }
+        }
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+function txDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("aborted"));
+  });
+}
+
+async function withStore(name, mode, fn) {
+  const db = await openDb();
+  const tx = db.transaction(name, mode);
+  const result = fn(tx.objectStore(name));
+  await txDone(tx);
+  return result;
+}
+
+function req(r) {
+  return new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+export function nowIso() {
+  return new Date().toISOString();
+}
+
+export function newId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+export async function getAll(store) {
+  return withStore(store, "readonly", (s) => req(s.getAll()));
+}
+
+export async function getById(store, id) {
+  if (!id) return null;
+  return withStore(store, "readonly", (s) => req(s.get(id)));
+}
+
+export async function put(store, value) {
+  const row = { ...value, updated_at: value.updated_at || nowIso() };
+  if (!row.id) row.id = newId();
+  await withStore(store, "readwrite", (s) => s.put(row));
+  return row;
+}
+
+export async function remove(store, id) {
+  await withStore(store, "readwrite", (s) => s.delete(id));
+}
+
+export async function clearStore(store) {
+  await withStore(store, "readwrite", (s) => s.clear());
+}
+
+export async function getSettings() {
+  const row = await getById("profiles", "local");
+  return row || {
+    id: "local",
+    units: "metric",
+    preferred_shop: "tesco",
+    receipt_reminder: true,
+    display_name: "",
+  };
+}
+
+export async function saveSettings(patch) {
+  const current = await getSettings();
+  return put("profiles", { ...current, ...patch, id: "local" });
+}
+
+export async function listRecipes() {
+  const recipes = await getAll("recipes");
+  const ingredients = await getAll("recipe_ingredients");
+  const tags = await getAll("tags");
+  const links = await getAll("recipe_tags");
+  const tagById = Object.fromEntries(tags.map((t) => [t.id, t.name]));
+  return recipes
+    .map((r) => hydrateRecipe(r, ingredients, links, tagById))
+    .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+}
+
+export async function getRecipe(id) {
+  const all = await listRecipes();
+  return all.find((r) => r.id === id) || null;
+}
+
+function hydrateRecipe(r, ingredients, links, tagById) {
+  return {
+    ...r,
+    ingredients: ingredients
+      .filter((i) => i.recipe_id === r.id)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
+    tags: links.filter((l) => l.recipe_id === r.id).map((l) => tagById[l.tag_id]).filter(Boolean),
+  };
+}
+
+export async function saveRecipe(recipe) {
+  const id = recipe.id || newId();
+  const timestamp = nowIso();
+  const existingIngs = (await getAll("recipe_ingredients")).filter((i) => i.recipe_id === id);
+  const existingLinks = (await getAll("recipe_tags")).filter((l) => l.recipe_id === id);
+  for (const ing of existingIngs) await remove("recipe_ingredients", ing.id);
+  for (const link of existingLinks) await remove("recipe_tags", link.id);
+
+  await put("recipes", {
+    id,
+    title: recipe.title,
+    servings: recipe.servings || 4,
+    method: recipe.method || "",
+    source: recipe.source || "typed",
+    source_url: recipe.sourceUrl || recipe.source_url || "",
+    notes: recipe.notes || "",
+    description: recipe.description || "",
+    created_at: recipe.created_at || timestamp,
+    updated_at: timestamp,
+  });
+
+  const ingredients = recipe.ingredients || [];
+  for (let i = 0; i < ingredients.length; i += 1) {
+    const ing = ingredients[i];
+    await put("recipe_ingredients", {
+      id: ing.id || newId(),
+      recipe_id: id,
+      name: ing.name,
+      quantity: ing.quantity,
+      unit: ing.unit || "",
+      aisle: ing.aisle || "other",
+      optional: Boolean(ing.optional),
+      original_text: ing.originalText || ing.original_text || "",
+      position: ing.position != null ? ing.position : i,
+    });
+  }
+
+  for (const tagName of recipe.tags || []) {
+    const tag = await ensureTag(tagName);
+    await put("recipe_tags", { id: newId(), recipe_id: id, tag_id: tag.id });
+  }
+  return getRecipe(id);
+}
+
+export async function deleteRecipe(id) {
+  const ings = (await getAll("recipe_ingredients")).filter((i) => i.recipe_id === id);
+  const links = (await getAll("recipe_tags")).filter((l) => l.recipe_id === id);
+  const shares = (await getAll("recipe_shares")).filter((s) => s.recipe_id === id);
+  const meals = (await getAll("meal_plans")).filter((m) => m.recipe_id === id);
+  for (const row of [...ings, ...links, ...shares, ...meals]) {
+    const store = row.recipe_id && row.name !== undefined ? "recipe_ingredients"
+      : row.tag_id ? "recipe_tags"
+      : row.token ? "recipe_shares"
+      : "meal_plans";
+    await remove(store, row.id);
+  }
+  // Remove leftover ingredients/links more carefully
+  for (const ing of ings) await remove("recipe_ingredients", ing.id);
+  for (const link of links) await remove("recipe_tags", link.id);
+  for (const share of shares) await remove("recipe_shares", share.id);
+  await remove("recipes", id);
+}
+
+export async function listTags() {
+  return getAll("tags");
+}
+
+export async function ensureTag(name) {
+  const clean = String(name || "").trim();
+  const all = await getAll("tags");
+  const found = all.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+  if (found) return found;
+  return put("tags", { id: newId(), name: clean, user_id: "local" });
+}
+
+export const DEFAULT_TAGS = [
+  "batch cooking",
+  "Instant Pot / pressure cooker",
+  "slow cooker",
+  "one pot",
+  "soups",
+  "roasts",
+];
+
+export async function ensureDefaultTags() {
+  for (const name of DEFAULT_TAGS) await ensureTag(name);
+}
+
+export async function getActiveList() {
+  const lists = await getAll("shopping_lists");
+  let list = lists.find((l) => !l.is_weekly_template && l.name === "current");
+  if (!list) {
+    list = await put("shopping_lists", {
+      id: newId(),
+      name: "current",
+      is_weekly_template: false,
+      created_at: nowIso(),
+    });
+  }
+  const items = (await getAll("shopping_list_items"))
+    .filter((i) => i.list_id === list.id)
+    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  return { ...list, items };
+}
+
+export async function saveListItem(item) {
+  return put("shopping_list_items", item);
+}
+
+export async function deleteListItem(id) {
+  return remove("shopping_list_items", id);
+}
+
+export async function addItemsToList(items, sourceTitle) {
+  const list = await getActiveList();
+  const start = list.items.length;
+  const added = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const row = await put("shopping_list_items", {
+      id: newId(),
+      list_id: list.id,
+      name: item.name,
+      quantity: item.quantity,
+      unit: item.unit || "",
+      aisle: item.aisle || "other",
+      ticked: false,
+      source_recipe: sourceTitle || item.sourceTitle || "",
+      sort_order: start + i,
+      notes: item.notes || "",
+    });
+    added.push(row);
+  }
+  return added;
+}
+
+export async function clearTickedItems() {
+  const list = await getActiveList();
+  for (const item of list.items.filter((i) => i.ticked)) {
+    await remove("shopping_list_items", item.id);
+  }
+}
+
+export async function saveWeeklyTemplate() {
+  const current = await getActiveList();
+  const lists = await getAll("shopping_lists");
+  let weekly = lists.find((l) => l.is_weekly_template);
+  if (weekly) {
+    const old = (await getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+    for (const item of old) await remove("shopping_list_items", item.id);
+  } else {
+    weekly = await put("shopping_lists", {
+      id: newId(),
+      name: "weekly",
+      is_weekly_template: true,
+    });
+  }
+  for (const item of current.items) {
+    await put("shopping_list_items", {
+      ...item,
+      id: newId(),
+      list_id: weekly.id,
+      ticked: false,
+    });
+  }
+  return weekly;
+}
+
+export async function loadWeeklyTemplate() {
+  const lists = await getAll("shopping_lists");
+  const weekly = lists.find((l) => l.is_weekly_template);
+  if (!weekly) return null;
+  const current = await getActiveList();
+  for (const item of current.items) await remove("shopping_list_items", item.id);
+  const items = (await getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+  for (const item of items) {
+    await put("shopping_list_items", {
+      ...item,
+      id: newId(),
+      list_id: current.id,
+      ticked: false,
+    });
+  }
+  return getActiveList();
+}
+
+export async function listPantry() {
+  const items = await getAll("pantry_items");
+  return items.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function savePantryItem(item) {
+  return put("pantry_items", { ...item, id: item.id || newId() });
+}
+
+export async function deletePantryItem(id) {
+  return remove("pantry_items", id);
+}
+
+export function pantryHas(pantry, ingredientName) {
+  const target = String(ingredientName || "").toLowerCase();
+  return pantry.some((p) => {
+    const n = p.name.toLowerCase();
+    return target.includes(n) || n.includes(target);
+  });
+}
+
+export async function getWeekPlan(weekStart) {
+  const all = await getAll("meal_plans");
+  return all.filter((m) => m.week_start === weekStart);
+}
+
+export async function setMeal(weekStart, day, recipeId, notes) {
+  const all = await getAll("meal_plans");
+  const existing = all.find((m) => m.week_start === weekStart && m.day === day);
+  return put("meal_plans", {
+    id: existing?.id || newId(),
+    week_start: weekStart,
+    day,
+    recipe_id: recipeId,
+    notes: notes || "",
+  });
+}
+
+export async function clearMeal(weekStart, day) {
+  const all = await getAll("meal_plans");
+  const existing = all.find((m) => m.week_start === weekStart && m.day === day);
+  if (existing) await remove("meal_plans", existing.id);
+}
+
+export async function getAisleOrder(shop) {
+  const all = await getAll("aisle_orders");
+  return all.filter((a) => a.shop === shop).sort((a, b) => a.sort_order - b.sort_order);
+}
+
+export async function setAisleOrder(shop, aisles) {
+  const existing = await getAisleOrder(shop);
+  for (const row of existing) await remove("aisle_orders", row.id);
+  let i = 0;
+  for (const aisle of aisles) {
+    await put("aisle_orders", { id: newId(), shop, aisle, sort_order: i });
+    i += 1;
+  }
+}
+
+export async function createRecipeShare(recipeId) {
+  const token = newId().replace(/-/g, "").slice(0, 12);
+  return put("recipe_shares", {
+    id: newId(),
+    recipe_id: recipeId,
+    token,
+    created_at: nowIso(),
+  });
+}
+
+export async function getShareByToken(token) {
+  const all = await getAll("recipe_shares");
+  return all.find((s) => s.token === token) || null;
+}
+
+export async function savePendingShare(payload) {
+  return put("pending_shares", { id: "latest", ...payload, created_at: nowIso() });
+}
+
+export async function getPendingShare() {
+  return getById("pending_shares", "latest");
+}
+
+export async function clearPendingShare() {
+  return remove("pending_shares", "latest");
+}
+
+export async function exportAll() {
+  const data = {};
+  for (const name of STORES) {
+    if (name === "pending_shares") continue;
+    data[name] = await getAll(name);
+  }
+  data.exported_at = nowIso();
+  data.app = "djk-recipes";
+  return data;
+}
+
+export async function importAll(data) {
+  if (!data || data.app !== "djk-recipes") throw new Error("This file is not a Recipes backup.");
+  for (const name of STORES) {
+    if (!data[name] || name === "pending_shares") continue;
+    await clearStore(name);
+    for (const row of data[name]) await withStore(name, "readwrite", (s) => s.put(row));
+  }
+}
+
+export async function getMeta(key, fallback = null) {
+  const row = await getById("meta", key);
+  return row ? row.value : fallback;
+}
+
+export async function setMeta(key, value) {
+  return put("meta", { id: key, value });
+}

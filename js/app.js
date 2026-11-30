@@ -1,0 +1,991 @@
+import * as storage from "./storage.js";
+import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
+import { scaleIngredients, mergeListItems, groupByAisle } from "./list-logic.js";
+import { formatQuantity, convertQuantity, METRIC, IMPERIAL } from "./units.js";
+import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
+
+const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const SHOPS = [
+  { id: "tesco", label: "Tesco" },
+  { id: "morrisons", label: "Morrisons" },
+  { id: "lidl", label: "Lidl" },
+];
+
+const state = {
+  ready: false,
+  view: "list",
+  params: new URLSearchParams(),
+  id: null,
+  settings: null,
+  recipes: [],
+  list: null,
+  pantry: [],
+  flash: "",
+  draft: null,
+  servings: null,
+};
+
+function routeFromHash() {
+  const raw = (location.hash || "#/list").replace(/^#/, "");
+  const [pathPart, query] = raw.split("?");
+  const parts = pathPart.split("/").filter(Boolean);
+  const view = parts[0] || "list";
+  return { view, id: parts[1] || null, extra: parts[2] || null, params: new URLSearchParams(query || location.search) };
+}
+
+function go(hash) {
+  location.hash = hash.startsWith("#") ? hash : "#" + hash;
+}
+
+function navKey(view) {
+  if (["list"].includes(view)) return "list";
+  if (["recipes", "recipe", "add", "import", "edit"].includes(view)) return "recipes";
+  if (view === "plan") return "plan";
+  if (view === "pantry") return "pantry";
+  return "more";
+}
+
+async function boot() {
+  await storage.openDb();
+  await storage.ensureDefaultTags();
+  state.settings = await storage.getSettings();
+  await refresh();
+  const pending = await storage.getPendingShare();
+  const r = routeFromHash();
+  if (pending && (r.params.get("shared") === "1" || !r.view || r.view === "list")) {
+    go("/import?shared=1");
+  }
+  state.ready = true;
+  render();
+  if (isSyncConfigured()) {
+    const result = await syncNow(storage);
+    if (result.ok) { await refresh(); render(); }
+  }
+}
+
+async function refresh() {
+  state.settings = await storage.getSettings();
+  state.recipes = await storage.listRecipes();
+  state.list = await storage.getActiveList();
+  state.pantry = await storage.listPantry();
+}
+
+window.addEventListener("hashchange", () => { state.servings = null; state.flash = ""; render(); });
+window.addEventListener("online", () => render());
+window.addEventListener("offline", () => render());
+
+function currentRoute() {
+  return routeFromHash();
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
+
+function formatDateUK(iso) {
+  if (!iso) return "";
+  const d = new Date(iso + (iso.length === 10 ? "T00:00:00" : ""));
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function mondayIso(date = new Date()) {
+  const d = new Date(date);
+  const offset = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - offset);
+  return d.toISOString().slice(0, 10);
+}
+
+function addDays(iso, n) {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+async function aisleOrder() {
+  const shop = state.settings?.preferred_shop || "tesco";
+  const rows = await storage.getAisleOrder(shop);
+  if (!rows.length) return DEFAULT_AISLES.slice();
+  return rows.map((r) => r.aisle);
+}
+
+function unitsLabel() {
+  return state.settings?.units === IMPERIAL ? "Imperial" : "Metric";
+}
+
+function convertIng(ing) {
+  const system = state.settings?.units || METRIC;
+  const converted = convertQuantity(ing.quantity, ing.unit, system);
+  return { ...ing, ...converted, display: formatQuantity(converted.quantity, converted.unit) };
+}
+
+function render() {
+  const route = currentRoute();
+  state.view = route.view;
+  state.id = route.id;
+  state.params = route.params;
+  const root = document.getElementById("app");
+  if (!root) return;
+  document.querySelectorAll(".tabbar [data-nav]").forEach((el) => {
+    const on = el.getAttribute("data-nav") === navKey(route.view);
+    if (on) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  });
+  const html = viewHtml(route);
+  root.innerHTML = html;
+  bind(root, route);
+}
+
+function viewHtml(route) {
+  switch (route.view) {
+    case "recipes": return recipesView();
+    case "recipe": return recipeView(route.id);
+    case "edit": return editView(route.id);
+    case "add": return addView();
+    case "import": return importView();
+    case "plan": return planView(route.params);
+    case "pantry": return pantryView();
+    case "more":
+    case "settings": return moreView();
+    case "list":
+    default: return listView();
+  }
+}
+
+function flashHtml() {
+  return state.flash ? `<div class="banner"><p>${escapeHtml(state.flash)}</p></div>` : "";
+}
+
+function listView() {
+  const system = state.settings?.units || METRIC;
+  const items = (state.list?.items || []).map((item) => ({
+    ...item,
+    sourceTitle: item.source_recipe,
+  }));
+  const merged = mergeListItems(items, { system });
+  // After merge, restore ticked if all source ids ticked — mergeListItems already uses ticked.
+  // Re-apply ticked from originals by key is already done.
+  const sectionsPromiseNote = !navigator.onLine ? `<p class="offline-note">Saved on this device. It will sync when you are back online.</p>` : "";
+  // aisle order is async; render with default then we'll refresh if custom. Use cached if present.
+  const order = state._aisles || DEFAULT_AISLES;
+  const sections = groupByAisle(merged, order);
+  const reminder = state.settings?.receipt_reminder && state._showReceiptReminder
+    ? `<div class="banner" data-banner="receipt">
+        <p>Photograph your receipt when you get home so the next estimate is more accurate. Share it into this app, or send it to Recipe Bot.</p>
+        <div class="toolbar">
+          <button class="btn" data-action="dismiss-receipt">Dismiss</button>
+        </div>
+      </div>` : "";
+  const body = sections.length
+    ? sections.map((sec) => `
+        <h2 class="aisle-heading">${escapeHtml(sec.aisle)}</h2>
+        ${sec.items.map(itemRow).join("")}
+      `).join("")
+    : `<p class="empty">Your list is empty. Add a recipe, or type an extra below.</p>`;
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Shopping list</h1>
+        <div class="sub">${merged.filter((i) => !i.ticked).length} to get · ${unitsLabel()}</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    ${reminder}
+    ${sectionsPromiseNote}
+    <form class="quick-add" data-form="quick-add">
+      <input type="text" name="extra" placeholder="Add bin bags, milk…" aria-label="Add an extra item" autocomplete="off">
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+    ${body}
+    <div class="toolbar">
+      <button class="btn" data-action="clear-ticked">Clear ticked</button>
+      <button class="btn" data-action="save-weekly">Save as weekly</button>
+      <button class="btn" data-action="load-weekly">Load weekly</button>
+    </div>
+  `;
+}
+
+function itemRow(item) {
+  const done = item.ticked ? " done" : "";
+  const ids = (item.ids || []).join(",");
+  return `
+    <div class="item${done}">
+      <button class="tick" data-action="tick" data-ids="${escapeHtml(ids)}" aria-label="${item.ticked ? "Untick" : "Tick"} ${escapeHtml(item.name)}"></button>
+      <div class="item-main">
+        <button class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}" style="background:none;border:0;padding:0;text-align:left">${escapeHtml(item.name)}</button>
+        <div class="item-qty">${escapeHtml(item.display || "")}</div>
+        ${item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function recipesView() {
+  const q = (state.params.get("q") || "").toLowerCase();
+  const tag = state.params.get("tag") || "";
+  let list = state.recipes;
+  if (q) list = list.filter((r) => (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q));
+  if (tag) list = list.filter((r) => (r.tags || []).includes(tag));
+  const chips = DEFAULT_TAG_NAMES.map((name) => {
+    const active = tag === name ? " active" : "";
+    return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(name)}</button>`;
+  }).join("") + (tag ? `<button class="chip" data-action="filter-tag" data-tag="">All</button>` : "");
+  const cards = list.length
+    ? list.map((r) => `
+        <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
+          <h2>${escapeHtml(r.title)}</h2>
+          <div class="muted">Serves ${escapeHtml(r.servings)} · ${(r.tags || []).join(", ") || "No tags"}</div>
+        </a>`).join("")
+    : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`;
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Recipes</h1>
+        <div class="sub">${state.recipes.length} saved</div>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <a class="btn btn-primary" href="#/add" style="text-decoration:none">Add</a>
+      </div>
+    </header>
+    ${flashHtml()}
+    <input type="search" id="recipe-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
+    <div class="chips" style="margin-top:0.8rem">${chips}</div>
+    ${cards}
+  `;
+}
+
+function recipeView(id) {
+  const recipe = state.recipes.find((r) => r.id === id);
+  if (!recipe) return `<header class="topbar"><h1>Recipe</h1></header><p class="empty">That recipe was not found.</p>`;
+  const servings = state.servings || recipe.servings || 4;
+  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
+  const ings = scaled.map((ing, i) => `
+    <label class="ingredient-line">
+      <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
+      <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}</span>
+    </label>`).join("");
+  return `
+    <header class="topbar">
+      <div>
+        <h1>${escapeHtml(recipe.title)}</h1>
+        <div class="sub">${(recipe.tags || []).join(" · ") || "Untagged"}${recipe.source_url ? " · from a link" : ""}</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    <div class="servings">
+      <button type="button" data-action="servings" data-delta="-1" aria-label="Fewer servings">−</button>
+      <span>Serves ${escapeHtml(servings)}</span>
+      <button type="button" data-action="servings" data-delta="1" aria-label="More servings">+</button>
+    </div>
+    <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
+    <div class="card" id="ing-box">${ings || "<p class='muted'>No ingredients.</p>"}</div>
+    ${recipe.method ? `<section><h2 class="aisle-heading">Method</h2><div class="card method">${escapeHtml(recipe.method)}</div></section>` : ""}
+    <div class="toolbar">
+      <button class="btn btn-primary" data-action="add-to-list">Add to shopping list</button>
+      <a class="btn" href="#/edit/${recipe.id}" style="text-decoration:none">Edit</a>
+      <button class="btn" data-action="share-recipe">Share</button>
+      <button class="btn btn-danger" data-action="delete-recipe">Delete</button>
+    </div>
+  `;
+}
+
+function addView() {
+  return `
+    <header class="topbar"><h1>Add a recipe</h1></header>
+    ${flashHtml()}
+    <p class="hint">Most recipes come from a website. Paste the address below. If the site cannot be reached, paste the page text instead. You can also type a recipe, share one in from your Pixel, or send it to Recipe Bot in chat.</p>
+    <div class="card">
+      <label for="recipe-url">Website address</label>
+      <div class="quick-add">
+        <input type="url" id="recipe-url" placeholder="https://…" inputmode="url">
+        <button class="btn btn-primary" data-action="import-url">Import</button>
+      </div>
+      <p class="muted">Needs the import function once Supabase is set up. Until then, use paste text.</p>
+    </div>
+    <div class="card">
+      <label for="paste-text">Or paste the page text, or JSON-LD</label>
+      <textarea id="paste-text" placeholder="Paste a recipe, or the page source"></textarea>
+      <div class="toolbar">
+        <button class="btn btn-primary" data-action="import-paste">Parse text</button>
+        <a class="btn" href="#/edit/new" style="text-decoration:none">Type it in</a>
+      </div>
+    </div>
+    <p class="hint"><a href="#/import">Open the import tray</a> if you shared a photo or link from your phone.</p>
+  `;
+}
+
+function importView() {
+  return `
+    <header class="topbar"><h1>Import</h1></header>
+    ${flashHtml()}
+    <p class="hint" id="shared-status">Checking for something shared from your phone…</p>
+    <div class="card" id="shared-box"></div>
+    <p><a href="#/add">Add a recipe another way</a></p>
+  `;
+}
+
+function editView(id) {
+  const isNew = !id || id === "new";
+  const recipe = isNew ? (state.draft || { title: "", servings: 4, method: "", ingredients: [blankIng()], tags: [] })
+    : (state.draft && state.draft.id === id ? state.draft : state.recipes.find((r) => r.id === id));
+  if (!recipe) return `<p class="empty">That recipe was not found.</p>`;
+  const ings = (recipe.ingredients && recipe.ingredients.length ? recipe.ingredients : [blankIng()]);
+  const ingRows = ings.map((ing, i) => `
+    <div class="ing-edit">
+      <input type="text" data-ing-field="quantity" data-i="${i}" value="${escapeHtml(ing.quantity ?? "")}" placeholder="Qty" inputmode="decimal">
+      <input type="text" data-ing-field="unit" data-i="${i}" value="${escapeHtml(ing.unit || "")}" placeholder="Unit">
+      <input type="text" data-ing-field="name" data-i="${i}" value="${escapeHtml(ing.name || "")}" placeholder="Ingredient">
+    </div>`).join("");
+  const tags = Array.from(new Set([...DEFAULT_TAG_NAMES, ...(recipe.tags || [])]));
+  const tagChips = tags.map((t) => {
+    const on = (recipe.tags || []).includes(t);
+    return `<button type="button" class="chip${on ? " active" : ""}" data-action="toggle-tag" data-tag="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(t)}</button>`;
+  }).join("");
+  return `
+    <header class="topbar"><h1>${isNew ? "New recipe" : "Edit recipe"}</h1></header>
+    ${flashHtml()}
+    <label for="ed-title">Title</label>
+    <input id="ed-title" value="${escapeHtml(recipe.title || "")}">
+    <label for="ed-servings">Servings</label>
+    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 4)}">
+    <label>Ingredients</label>
+    <div id="ed-ings">${ingRows}</div>
+    <div class="toolbar">
+      <button class="btn" data-action="add-ing">Add ingredient</button>
+    </div>
+    <label for="ed-method">Method</label>
+    <textarea id="ed-method">${escapeHtml(recipe.method || "")}</textarea>
+    <label>Tags</label>
+    <div class="chips">${tagChips}</div>
+    <label for="ed-new-tag">Add a tag</label>
+    <div class="quick-add">
+      <input id="ed-new-tag" placeholder="e.g. midweek">
+      <button class="btn" data-action="add-tag">Add tag</button>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" data-action="save-recipe">Save</button>
+      <a class="btn" href="${isNew ? "#/recipes" : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
+    </div>
+  `;
+}
+
+function blankIng() {
+  return { name: "", quantity: null, unit: "", aisle: "other" };
+}
+
+function pantryView() {
+  const rows = (state.pantry || []).map((p) => `
+    <div class="item">
+      <div class="item-main">
+        <div class="item-name">${escapeHtml(p.name)}</div>
+        <div class="item-qty">${escapeHtml(formatQuantity(p.quantity, p.unit))}</div>
+      </div>
+      <button class="btn btn-quiet" data-action="delete-pantry" data-id="${p.id}">Remove</button>
+    </div>`).join("") || `<p class="empty">Nothing in the cupboard yet. Add staples you usually have, and they will start unticked when you add a recipe to your list.</p>`;
+  return `
+    <header class="topbar"><div><h1>Pantry</h1><div class="sub">What you already have</div></div></header>
+    ${flashHtml()}
+    <form class="quick-add" data-form="add-pantry">
+      <input type="text" name="name" placeholder="Flour, onions, stock cubes…" aria-label="Pantry item" required>
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+    ${rows}
+  `;
+}
+
+function planView(params) {
+  const week = params.get("week") || mondayIso();
+  const meals = state._meals || [];
+  const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
+  const days = DAYS.map((day, i) => {
+    const meal = byDay[day];
+    const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
+    const date = formatDateUK(addDays(week, i));
+    return `
+      <div class="plan-day">
+        <strong>${escapeHtml(day)} · ${escapeHtml(date)}</strong>
+        <div>${recipe ? escapeHtml(recipe.title) : "<span class='muted'>No recipe</span>"}</div>
+        <div class="toolbar">
+          <select data-action="set-meal" data-day="${escapeHtml(day)}" aria-label="Recipe for ${escapeHtml(day)}">
+            <option value="">Choose a recipe</option>
+            ${state.recipes.map((r) => `<option value="${r.id}" ${recipe && recipe.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
+          </select>
+          ${meal ? `<button class="btn" data-action="clear-meal" data-day="${escapeHtml(day)}">Clear</button>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+  return `
+    <header class="topbar">
+      <div>
+        <h1>This week</h1>
+        <div class="sub">Week of ${formatDateUK(week)}</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    <div class="toolbar">
+      <button class="btn" data-action="week" data-delta="-7">Previous</button>
+      <button class="btn" data-action="week" data-delta="7">Next</button>
+    </div>
+    <div class="plan-grid">${days}</div>
+    <div class="toolbar">
+      <button class="btn btn-primary" data-action="plan-to-list">Add this week to the list</button>
+    </div>
+  `;
+}
+
+function moreView() {
+  const shop = state.settings?.preferred_shop || "tesco";
+  const units = state.settings?.units || METRIC;
+  const aisles = state._aisles || DEFAULT_AISLES;
+  const aisleRows = aisles.map((a, i) => `
+    <div class="item">
+      <div class="item-main"><div class="item-name">${escapeHtml(a)}</div></div>
+      <button class="btn" data-action="aisle-up" data-i="${i}" ${i === 0 ? "disabled" : ""}>Up</button>
+      <button class="btn" data-action="aisle-down" data-i="${i}" ${i === aisles.length - 1 ? "disabled" : ""}>Down</button>
+    </div>`).join("");
+  const syncNote = isSyncConfigured()
+    ? "Phone and laptop sync is on."
+    : "Stored on this device for now. Sync will start once Supabase is connected.";
+  return `
+    <header class="topbar"><div><h1>More</h1><div class="sub">${escapeHtml(syncNote)}</div></div></header>
+    ${flashHtml()}
+    <div class="card">
+      <label for="units">Units</label>
+      <select id="units">
+        <option value="metric" ${units === "metric" ? "selected" : ""}>Metric</option>
+        <option value="imperial" ${units === "imperial" ? "selected" : ""}>Imperial</option>
+      </select>
+      <label for="shop">Usual shop</label>
+      <select id="shop">
+        ${SHOPS.map((s) => `<option value="${s.id}" ${shop === s.id ? "selected" : ""}>${s.label}</option>`).join("")}
+      </select>
+      <label class="ingredient-line" style="border:0;margin-top:0.8rem">
+        <input type="checkbox" id="receipt-reminder" ${state.settings?.receipt_reminder ? "checked" : ""}>
+        <span>Remind me to photograph the receipt after a shop</span>
+      </label>
+    </div>
+    <h2 class="aisle-heading">Aisle order for ${escapeHtml((SHOPS.find((s) => s.id === shop) || {}).label || shop)}</h2>
+    <p class="hint">Used when grouping your shopping list.</p>
+    ${aisleRows}
+    <div class="toolbar">
+      <button class="btn" data-action="reset-aisles">Reset aisle order</button>
+    </div>
+    <h2 class="aisle-heading">Backup</h2>
+    <div class="toolbar">
+      <button class="btn" data-action="export">Export backup</button>
+      <button class="btn" data-action="import-backup">Import backup</button>
+    </div>
+    <input type="file" id="backup-file" accept="application/json" hidden>
+    <p class="hint">Install this app on your Pixel from the browser menu (Add to Home screen) so you can share photos and links into it, and use the list offline in the shop.</p>
+  `;
+}
+
+function bind(root, route) {
+  root.addEventListener("click", onClick);
+  root.addEventListener("change", onChange);
+  root.addEventListener("submit", onSubmit);
+  root.addEventListener("input", onInput);
+  if (route.view === "import") void loadShared();
+  if (route.view === "recipe" && route.id) void applyPantryDefaults(route.id);
+  if (route.view === "plan") void loadPlan();
+  if (route.view === "list" || route.view === "more") void loadAisles();
+}
+
+async function loadAisles() {
+  const order = await aisleOrder();
+  const same = JSON.stringify(order) === JSON.stringify(state._aisles || []);
+  if (!same) {
+    state._aisles = order;
+    render();
+  }
+}
+
+async function loadPlan() {
+  const week = currentRoute().params.get("week") || mondayIso();
+  const meals = await storage.getWeekPlan(week);
+  if (JSON.stringify(meals) !== JSON.stringify(state._meals || [])) {
+    state._meals = meals;
+    render();
+  }
+}
+
+async function applyPantryDefaults(id) {
+  const recipe = state.recipes.find((r) => r.id === id);
+  if (!recipe) return;
+  const box = document.getElementById("ing-box");
+  if (!box) return;
+  const pantry = state.pantry;
+  box.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+    const i = Number(cb.getAttribute("data-ing"));
+    const ing = recipe.ingredients[i];
+    if (ing && storage.pantryHas(pantry, ing.name)) cb.checked = false;
+  });
+}
+
+async function loadShared() {
+  const status = document.getElementById("shared-status");
+  const box = document.getElementById("shared-box");
+  if (!status || !box) return;
+  const pending = await storage.getPendingShare();
+  if (!pending) {
+    status.textContent = "Nothing is waiting to be imported. From your Pixel, open a recipe page or photo and choose Share, then Recipes.";
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  const bits = [];
+  if (pending.url) bits.push(`<p>Shared link: ${escapeHtml(pending.url)}</p>`);
+  if (pending.text) bits.push(`<p>Shared text:</p><pre style="white-space:pre-wrap">${escapeHtml(pending.text)}</pre>`);
+  if (pending.hasImage) bits.push(`<p>A photo or scan is attached (${escapeHtml(pending.imageName || "image")}). In-app AI scanning arrives in Version 2. You can send it to Recipe Bot in chat, or keep it here until then.</p>`);
+  if (pending.title) bits.push(`<p class="muted">${escapeHtml(pending.title)}</p>`);
+  box.innerHTML = bits.join("") + `
+    <div class="toolbar">
+      ${pending.url ? `<button class="btn btn-primary" data-action="import-shared-url">Import this link</button>` : ""}
+      ${pending.text ? `<button class="btn btn-primary" data-action="import-shared-text">Parse shared text</button>` : ""}
+      <button class="btn" data-action="clear-shared">Dismiss</button>
+    </div>`;
+  status.textContent = "Something was shared into the app.";
+}
+
+async function onClick(e) {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.getAttribute("data-action");
+  try {
+    await handleAction(action, btn);
+  } catch (err) {
+    state.flash = String(err.message || err);
+    render();
+  }
+}
+
+async function handleAction(action, btn) {
+  if (action === "tick") {
+    const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const list = await storage.getActiveList();
+    const first = list.items.find((i) => ids.includes(i.id));
+    const next = !(first && first.ticked);
+    for (const id of ids) {
+      const item = list.items.find((i) => i.id === id);
+      if (item) await storage.saveListItem({ ...item, ticked: next });
+    }
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "edit-item") {
+    const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const list = await storage.getActiveList();
+    const item = list.items.find((i) => ids.includes(i.id));
+    if (!item) return;
+    const name = window.prompt("Item name", item.name);
+    if (name == null) return;
+    const qty = window.prompt("Amount (number)", item.quantity == null ? "" : String(item.quantity));
+    if (qty == null) return;
+    const unit = window.prompt("Unit (g, ml, or leave blank)", item.unit || "");
+    if (unit == null) return;
+    for (const id of ids) {
+      const it = list.items.find((i) => i.id === id);
+      if (it) {
+        await storage.saveListItem({
+          ...it,
+          name: name.trim() || it.name,
+          quantity: qty === "" ? null : Number(qty),
+          unit: unit.trim(),
+        });
+      }
+    }
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "clear-ticked") {
+    await storage.clearTickedItems();
+    state._showReceiptReminder = Boolean(state.settings?.receipt_reminder);
+    await storage.setMeta("last_cleared", new Date().toISOString());
+    state.flash = "Ticked items cleared.";
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "save-weekly") {
+    await storage.saveWeeklyTemplate();
+    state.flash = "Saved as your weekly list.";
+    render();
+    return;
+  }
+  if (action === "load-weekly") {
+    const loaded = await storage.loadWeeklyTemplate();
+    state.flash = loaded ? "Weekly list loaded." : "No weekly list has been saved yet.";
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "dismiss-receipt") {
+    state._showReceiptReminder = false;
+    render();
+    return;
+  }
+  if (action === "filter-tag") {
+    const tag = btn.getAttribute("data-tag") || "";
+    const q = currentRoute().params.get("q") || "";
+    const usp = new URLSearchParams();
+    if (q) usp.set("q", q);
+    if (tag) usp.set("tag", tag);
+    go("/recipes" + (usp.toString() ? "?" + usp : ""));
+    return;
+  }
+  if (action === "servings") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    const current = state.servings || recipe?.servings || 4;
+    state.servings = Math.max(1, current + Number(btn.getAttribute("data-delta")));
+    render();
+    return;
+  }
+  if (action === "add-to-list") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    const servings = state.servings || recipe.servings || 4;
+    const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings);
+    const box = document.getElementById("ing-box");
+    const chosen = scaled.filter((_, i) => {
+      const cb = box?.querySelector(`input[data-ing="${i}"]`);
+      return cb ? cb.checked : true;
+    }).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
+    await storage.addItemsToList(chosen, recipe.title);
+    await refresh();
+    state.flash = `Added ${chosen.length} item${chosen.length === 1 ? "" : "s"} to the list.`;
+    go("/list");
+    return;
+  }
+  if (action === "delete-recipe") {
+    if (!window.confirm("Delete this recipe?")) return;
+    await storage.deleteRecipe(currentRoute().id);
+    await refresh();
+    state.flash = "Recipe deleted.";
+    go("/recipes");
+    return;
+  }
+  if (action === "share-recipe") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    const bundle = btoa(unescape(encodeURIComponent(JSON.stringify({
+      title: recipe.title,
+      servings: recipe.servings,
+      method: recipe.method,
+      ingredients: recipe.ingredients,
+      tags: recipe.tags,
+    })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const url = new URL(location.href);
+    url.hash = "#/add?bundle=" + bundle;
+    const text = `${recipe.title}\n\n` + (recipe.ingredients || []).map((i) => `${formatQuantity(i.quantity, i.unit)} ${i.name}`.trim()).join("\n") + (recipe.method ? "\n\n" + recipe.method : "");
+    if (navigator.share) {
+      try { await navigator.share({ title: recipe.title, text, url: url.toString() }); return; } catch { /* fall through */ }
+    }
+    await navigator.clipboard.writeText(url.toString());
+    state.flash = "A share link has been copied. Anyone with the app can import it.";
+    render();
+    return;
+  }
+  if (action === "import-url" || action === "import-shared-url") {
+    const url = action === "import-shared-url"
+      ? (await storage.getPendingShare())?.url
+      : document.getElementById("recipe-url")?.value.trim();
+    if (!url) { state.flash = "Paste a website address first."; render(); return; }
+    await importFromUrl(url);
+    return;
+  }
+  if (action === "import-paste" || action === "import-shared-text") {
+    const text = action === "import-shared-text"
+      ? (await storage.getPendingShare())?.text
+      : document.getElementById("paste-text")?.value;
+    await importFromText(text);
+    return;
+  }
+  if (action === "clear-shared") {
+    await storage.clearPendingShare();
+    go("/add");
+    return;
+  }
+  if (action === "add-ing") {
+    collectDraft();
+    state.draft.ingredients.push(blankIng());
+    render();
+    return;
+  }
+  if (action === "toggle-tag") {
+    collectDraft();
+    const tag = btn.getAttribute("data-tag");
+    const tags = new Set(state.draft.tags || []);
+    if (tags.has(tag)) tags.delete(tag); else tags.add(tag);
+    state.draft.tags = Array.from(tags);
+    render();
+    return;
+  }
+  if (action === "add-tag") {
+    collectDraft();
+    const name = document.getElementById("ed-new-tag")?.value.trim();
+    if (!name) return;
+    await storage.ensureTag(name);
+    state.draft.tags = Array.from(new Set([...(state.draft.tags || []), name]));
+    render();
+    return;
+  }
+  if (action === "save-recipe") {
+    collectDraft();
+    const draft = state.draft;
+    if (!draft.title.trim()) { state.flash = "Please add a title."; render(); return; }
+    draft.ingredients = (draft.ingredients || []).filter((i) => i.name && i.name.trim());
+    const saved = await storage.saveRecipe(draft);
+    state.draft = null;
+    await refresh();
+    state.flash = "Recipe saved.";
+    go("/recipe/" + saved.id);
+    return;
+  }
+  if (action === "delete-pantry") {
+    await storage.deletePantryItem(btn.getAttribute("data-id"));
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "week") {
+    const current = currentRoute().params.get("week") || mondayIso();
+    const next = addDays(current, Number(btn.getAttribute("data-delta")));
+    go("/plan?week=" + mondayIso(new Date(next + "T00:00:00")));
+    return;
+  }
+  if (action === "clear-meal") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    await storage.clearMeal(week, btn.getAttribute("data-day"));
+    state._meals = await storage.getWeekPlan(week);
+    render();
+    return;
+  }
+  if (action === "plan-to-list") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const meals = await storage.getWeekPlan(week);
+    let added = 0;
+    for (const meal of meals) {
+      const recipe = state.recipes.find((r) => r.id === meal.recipe_id);
+      if (!recipe) continue;
+      const items = (recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
+      await storage.addItemsToList(items, recipe.title);
+      added += items.length;
+    }
+    await refresh();
+    state.flash = added ? "This week's ingredients are on the list." : "Add some recipes to the week first.";
+    go("/list");
+    return;
+  }
+  if (action === "aisle-up" || action === "aisle-down") {
+    const i = Number(btn.getAttribute("data-i"));
+    const order = (state._aisles || DEFAULT_AISLES).slice();
+    const j = action === "aisle-up" ? i - 1 : i + 1;
+    if (j < 0 || j >= order.length) return;
+    const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+    await storage.setAisleOrder(state.settings.preferred_shop, order);
+    state._aisles = order;
+    render();
+    return;
+  }
+  if (action === "reset-aisles") {
+    await storage.setAisleOrder(state.settings.preferred_shop, DEFAULT_AISLES.slice());
+    state._aisles = DEFAULT_AISLES.slice();
+    render();
+    return;
+  }
+  if (action === "export") {
+    const data = await storage.exportAll();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "recipes-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    return;
+  }
+  if (action === "import-backup") {
+    document.getElementById("backup-file")?.click();
+    return;
+  }
+}
+
+function collectDraft() {
+  const id = currentRoute().id;
+  const existing = state.draft && (id === "new" || state.draft.id === id) ? state.draft : (state.recipes.find((r) => r.id === id) || { tags: [], ingredients: [] });
+  const title = document.getElementById("ed-title")?.value ?? existing.title;
+  const servings = Number(document.getElementById("ed-servings")?.value || existing.servings || 4);
+  const method = document.getElementById("ed-method")?.value ?? existing.method;
+  const ingredients = [];
+  document.querySelectorAll(".ing-edit").forEach((row) => {
+    const quantity = row.querySelector('[data-ing-field="quantity"]')?.value;
+    const unit = row.querySelector('[data-ing-field="unit"]')?.value;
+    const name = row.querySelector('[data-ing-field="name"]')?.value;
+    ingredients.push({
+      quantity: quantity === "" || quantity == null ? null : Number(quantity),
+      unit: unit || "",
+      name: name || "",
+      aisle: guessAisle(name || ""),
+    });
+  });
+  state.draft = {
+    ...existing,
+    id: id === "new" ? existing.id : (existing.id || id),
+    title,
+    servings,
+    method,
+    ingredients: ingredients.length ? ingredients : existing.ingredients,
+    tags: existing.tags || [],
+    source: existing.source || (id === "new" ? "typed" : existing.source),
+  };
+}
+
+async function importFromUrl(url) {
+  state.flash = "Looking up that page…";
+  render();
+  const result = await fetchRecipeFromUrl(url);
+  if (!result.ok) {
+    state.flash = result.message || "Could not import that link. Paste the page text instead.";
+    go("/add");
+    render();
+    return;
+  }
+  await openDraftFromParsed(result.recipe, "link");
+}
+
+async function importFromText(text) {
+  const parsed = parsePastedText(text) || parseJsonLdFromHtml(text || "");
+  if (!parsed) {
+    state.flash = "I could not find a recipe in that text. Try pasting the ingredients and method, or the JSON-LD block.";
+    render();
+    return;
+  }
+  await openDraftFromParsed(parsed, parsed.sourceUrl ? "link" : "typed");
+}
+
+async function openDraftFromParsed(parsed, source) {
+  const ingredients = (parsed.ingredients || []).map((ing) => {
+    if (ing.name && ("quantity" in ing || ing.originalText)) {
+      return ing.quantity != null || ing.unit ? ing : parseIngredientLine(ing.originalText || ing.name);
+    }
+    return parseIngredientLine(ing.originalText || ing.name || ing);
+  });
+  state.draft = {
+    title: parsed.title,
+    servings: parsed.servings || 4,
+    method: parsed.method || "",
+    ingredients,
+    tags: parsed.tags || [],
+    source,
+    sourceUrl: parsed.sourceUrl || parsed.source_url || "",
+    description: parsed.description || "",
+  };
+  await storage.clearPendingShare();
+  go("/edit/new");
+}
+
+async function onChange(e) {
+  if (e.target.id === "units") {
+    await storage.saveSettings({ units: e.target.value });
+    await refresh();
+    render();
+  }
+  if (e.target.id === "shop") {
+    await storage.saveSettings({ preferred_shop: e.target.value });
+    state._aisles = null;
+    await refresh();
+    render();
+  }
+  if (e.target.id === "receipt-reminder") {
+    await storage.saveSettings({ receipt_reminder: e.target.checked });
+    await refresh();
+  }
+  if (e.target.id === "backup-file" && e.target.files?.[0]) {
+    const text = await e.target.files[0].text();
+    await storage.importAll(JSON.parse(text));
+    await refresh();
+    state.flash = "Backup imported.";
+    render();
+  }
+  if (e.target.getAttribute("data-action") === "set-meal") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = e.target.getAttribute("data-day");
+    const recipeId = e.target.value;
+    if (recipeId) await storage.setMeal(week, day, recipeId);
+    else await storage.clearMeal(week, day);
+    state._meals = await storage.getWeekPlan(week);
+    render();
+  }
+}
+
+function onSubmit(e) {
+  e.preventDefault();
+  const form = e.target.closest("form");
+  if (!form) return;
+  const kind = form.getAttribute("data-form");
+  if (kind === "quick-add") {
+    const value = form.extra.value.trim();
+    if (!value) return;
+    const parsed = parseIngredientLine(value);
+    storage.addItemsToList([parsed], "").then(async () => {
+      form.extra.value = "";
+      await refresh();
+      render();
+    });
+  }
+  if (kind === "add-pantry") {
+    const name = form.name.value.trim();
+    if (!name) return;
+    const parsed = parseIngredientLine(name);
+    storage.savePantryItem({ name: parsed.name, quantity: parsed.quantity, unit: parsed.unit }).then(async () => {
+      form.reset();
+      await refresh();
+      render();
+    });
+  }
+}
+
+function onInput(e) {
+  if (e.target.id === "recipe-search") {
+    clearTimeout(onInput._t);
+    onInput._t = setTimeout(() => {
+      const usp = new URLSearchParams(currentRoute().params);
+      if (e.target.value) usp.set("q", e.target.value);
+      else usp.delete("q");
+      const q = usp.toString();
+      history.replaceState(null, "", "#/recipes" + (q ? "?" + q : ""));
+      render();
+      const box = document.getElementById("recipe-search");
+      if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
+    }, 200);
+  }
+}
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
+const bundle = new URLSearchParams((location.hash.split("?")[1] || "")).get("bundle")
+  || new URLSearchParams(location.search).get("bundle");
+if (bundle) {
+  try {
+    const json = decodeURIComponent(escape(atob(bundle.replace(/-/g, "+").replace(/_/g, "/"))));
+    openDraftFromParsed(JSON.parse(json), "share");
+  } catch { /* ignore a bad bundle */ }
+}
+
+boot();
+
+window.__recipesTest = {
+  parseJsonLdFromHtml,
+  parsePastedText,
+  importFromText,
+  storage,
+  refresh: async () => { await refresh(); render(); },
+  state,
+};

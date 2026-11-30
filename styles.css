@@ -438,6 +438,106 @@ a.chip.active { color: #fff; }
 
 #print-root { display: none; }
 
+.weaning-nav-card { display: block; text-decoration: none; color: inherit; }
+.weaning-nav-card h2 { margin-bottom: 0.15rem; }
+.weaning-disclaimer {
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem;
+  margin: 0 0 1rem;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.weaning-section { margin-bottom: 0.4rem; }
+.weaning-section h3, .weaning-stage-card h3, .card h3 {
+  font-size: 0.95rem;
+  margin: 0.85rem 0 0.3rem;
+}
+.weaning-stage-card h2 { margin-bottom: 0.35rem; }
+.weaning-links .card { display: block; text-decoration: none; color: inherit; }
+.weaning-food-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+.weaning-food-card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  margin-bottom: 0;
+  min-height: 5.5rem;
+}
+.weaning-food-card h2 {
+  font-size: 0.98rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.allergen-badge {
+  display: inline-block;
+  background: #f3e4d6;
+  color: #6a3b16;
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.risk-box {
+  background: #f8ecec;
+  border: 1px solid #e4c8c8;
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  margin: 0.7rem 0 0.9rem;
+}
+.risk-box h2 {
+  color: var(--danger);
+  margin: 0 0 0.35rem;
+  font-size: 1.02rem;
+}
+.risk-box p { margin: 0 0 0.5rem; }
+.risk-box p:last-child { margin-bottom: 0; }
+.weaning-sources { margin: 0.4rem 0 1rem; }
+.weaning-source-list {
+  padding-left: 1.15rem;
+  margin: 0.2rem 0 0;
+}
+.weaning-source-list li { margin: 0.2rem 0; word-break: break-word; }
+.weaning-checked { margin: 0 0 0.3rem; }
+.back-link { margin: 0 0 0.25rem; font-size: 0.88rem; }
+.back-link a { font-weight: 650; text-decoration: none; }
+.chips-row { margin: 0 0 0.7rem; }
+.item-aisle-label {
+  display: block;
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.item-aisle {
+  display: block;
+  width: 100%;
+  margin-top: 0.15rem;
+  min-height: 36px;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+}
+.ing-aisle {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ing-aisle select { margin-top: 0.2rem; }
+.aisle-row { flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.aisle-row .item-main { flex: 1 1 6.5rem; min-width: 0; }
+.aisle-row .btn {
+  min-height: 36px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.82rem;
+}
+.aisle-add { margin: 0.6rem 0 0.3rem; }
+
+
 @media print {
   @page { size: A4; margin: 16mm; }
   html, body {

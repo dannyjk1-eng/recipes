@@ -1,0 +1,1397 @@
+{
+  "version": 1,
+  "title": "Baby and weaning",
+  "language": "en-GB",
+  "checkedDate": "30 November 2026",
+  "checkedDateIso": "2026-11-30",
+  "disclaimer": "General guidance from the NHS, not medical advice. Ask your health visitor or GP about your baby, especially with allergies or medical conditions.",
+  "schemaNotes": {
+    "stages": "Four feeding stages used by NHS Best Start in Life, plus a 12 months and over note.",
+    "foods[].prepByStage": "Keys match stages[].id. Text is paraphrased only from the cited NHS pages. Where a stage has no food-specific wording, the NHS texture advice for that stage is used, and any silence is flagged in nhsDoesNotSpecify.",
+    "foods[].allergen": "True if the food, or a food group it belongs to, appears on the NHS lists of foods that can trigger an allergic reaction.",
+    "sourceUrlsField": "Every advice string is backed by one or more of these nhs.uk URLs, all fetched on the checked date."
+  },
+  "readySigns": {
+    "summary": "Wait until around 6 months. There are 3 clear signs which, when they appear together from around 6 months, show a baby is ready for first solid foods alongside breast milk or first infant formula.",
+    "signsTogether": [
+      "Stay in a sitting position and hold their head steady.",
+      "Co-ordinate their eyes, hands and mouth so they can look at the food, pick it up and put it in their mouth by themselves.",
+      "Swallow food (rather than spit it back out)."
+    ],
+    "notReliableSigns": [
+      "Chewing their fists",
+      "Waking up in the night (more than usual)",
+      "Wanting extra milk feeds"
+    ],
+    "premature": "If your baby was born prematurely, ask your health visitor or GP for advice on when to start introducing solid foods.",
+    "sourceUrls": [
+      "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/how-to-start-weaning-your-baby/"
+    ]
+  },
+  "stages": [
+    {
+      "id": "around-6-months",
+      "label": "Around 6 months",
+      "ageRange": "Around 6 months",
+      "textures": "Start with a small amount of solid food once a day. You can offer mashed or blended food, or finger foods. Try to move on from purées or blended foods to mashed, lumpy or finger foods as soon as your baby can manage them, so they learn to chew, move food around their mouth and swallow. Some babies like to start with mashed, lumpy or finger foods. Others may prefer smooth or blended foods on a spoon at first. Keep offering lumpy textures from around 6 to 7 months and stay with them so you can be sure they are swallowing safely.",
+      "fingerFoods": "Offer finger foods from the start if you wish. Finger food is cut into pieces big enough for your baby to hold in their fist with a bit sticking out. The NHS says pieces about the size of your own finger work well. Start with finger foods that break up easily in their mouth and are long enough for them to grip. Avoid hard food, such as whole nuts or raw carrots and apples. Baby-led weaning means offering only finger foods and letting your baby feed themselves from the start. Some parents spoon-feed, some use only finger foods, and some do both. The NHS says there is no right or wrong way, and no more risk of choking when a baby feeds themselves than when they are fed with a spoon. The most important thing is a wide variety of food so they get the nutrients they need.",
+      "mealsAndMilk": "To start with, your baby only needs a small amount of solid food, once a day, at a time that suits you both. They will still get most of their energy and nutrients from breast milk or first infant formula, offered on demand. Offer milk feeds after solids, as a baby's tummy is tiny and fills up quickly. Gradually increase the amount and variety of vegetables, fruit, starchy foods, protein foods and pasteurised full-fat dairy, week by week, including finger foods. Trust your baby to eat as much or as little as they want. Start with vegetables that are not so sweet, such as broccoli, cauliflower and spinach, so they get used to a range of tastes rather than only sweeter ones like carrot and sweet potato. Babies under 12 months do not need snacks; if they seem hungry between meals, offer extra milk feeds instead.",
+      "drinks": "Breast milk or first infant formula should be their main drink during the first year. Offer sips of water with meals from an open cup or a free-flow cup without a valve. Water for babies over 6 months does not need to be boiled first. Cows' milk is not a suitable drink until 12 months, but can be used in cooking or mixed with food from around 6 months. Avoid squash, fizzy drinks, milkshakes and fruit juice.",
+      "notes": [
+        "Do not add salt or sugar to food or cooking water. Salty foods are not good for babies' kidneys, and sugar can cause tooth decay.",
+        "Make sure any cooked food has cooled right down before offering it.",
+        "Always stay with your baby while they are eating and watch for signs of choking and gagging.",
+        "Introduce foods that can trigger allergic reactions one at a time and in very small amounts, from around 6 months.",
+        "Shop-bought pouches, jars, trays and pots should only be used occasionally, not as everyday food. Wait until around 6 months even if a label says suitable from 4 months. Squeeze pouch contents onto a spoon; do not let your baby suck from the pouch."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/how-to-start-weaning-your-baby/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/"
+      ]
+    },
+    {
+      "id": "7-to-9-months",
+      "label": "7 to 9 months",
+      "ageRange": "7 to 9 months",
+      "textures": "Move your baby on to mashed, lumpy foods and finger foods as soon as they can manage them. Offer more mashed, lumpier foods as well as a variety of finger foods. Babies take different amounts of time to get used to lumps, but it is an important skill. Keep offering lumpy textures and finger foods, and stay with them so you can be sure they are swallowing safely.",
+      "fingerFoods": "Finger foods help them learn to feed themselves, develop hand-eye co-ordination, and learn to bite off, chew and swallow small pieces of soft food. You can still offer a range of small, finger-sized pieces of food. The same finger-food safety rules apply: pieces big enough to hold in a fist with a bit sticking out, foods that break up easily, and no hard foods such as whole nuts or raw carrot and apple.",
+      "mealsAndMilk": "Your baby will gradually move towards eating 3 meals a day (breakfast, lunch and tea), in addition to their usual milk feeds, which may be around 4 a day. Offering a wide variety of foods is important so they get enough energy and nutrients, such as iron. Include iron-rich foods such as meat, fish, fortified breakfast cereals, dark green vegetables, beans and lentils. Breast milk or first infant formula is still their main drink until 12 months. As a guide, formula-fed babies may need around 600ml of milk a day. Offer milk feeds after solids. Babies under 12 months do not need snacks; offer extra milk feeds if they seem hungry between meals. It may take 10 tries or more for your baby to get used to new foods, flavours and textures.",
+      "drinks": "Offer sips of water from an open cup or a free-flow cup with meals. Cows' milk is still not a suitable drink until 12 months, but can be used in cooking or mixed with food. Avoid sweet drinks including squash, fizzy drinks, milkshakes and fruit juice.",
+      "notes": [
+        "Do not add salt or sugar to food or cooking water.",
+        "Eat together as much as possible — babies learn from watching you.",
+        "They might pull funny faces when trying new tastes and textures; that does not necessarily mean they dislike the food."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "10-to-12-months",
+      "label": "10 to 12 months",
+      "ageRange": "10 to 12 months",
+      "textures": "Your baby should now be able to manage mashed, lumpy, chopped and finger foods. They should be enjoying a wide range of tastes and textures, with bigger chunks of soft food and a wider variety of finger foods.",
+      "fingerFoods": "They should find it easier to pick up small pieces of food and feed themselves, and to use a cup with more confidence. Keep offering a wide variety of finger foods, still following the NHS advice on size, shape and texture (narrow batons, avoid round shapes and firm foods, and always supervise).",
+      "mealsAndMilk": "Your baby should now be used to 3 meals a day (breakfast, lunch and tea) in addition to milk feeds. Lunch and tea can include a main course and a pudding, such as fruit or unsweetened yoghurt. At this stage they may be down to about 3 milk feeds a day. Breast milk or first infant formula should still be their main drink during the first year. As a guide, babies having first infant formula may need around 400ml a day. Babies under 12 months do not need snacks; offer extra milk feeds if they seem hungry between meals.",
+      "drinks": "They should be using their cup with more confidence, helping themselves to sips of water as they need it. Avoid sweet drinks including squash, fizzy drinks, milkshakes and fruit juice.",
+      "notes": [
+        "Do not add salt or sugar to food or cooking water.",
+        "Try to eat together as much as possible.",
+        "Do not rely on shop-bought pouches, jars, trays and pots as everyday food."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "over-12-months",
+      "label": "12 months and over",
+      "ageRange": "12 months and over",
+      "textures": "Your child is ready to eat healthier meals with the rest of the family, in smaller portions and cut up into smaller pieces. They should be able to manage mashed, lumpy, chopped and finger foods.",
+      "fingerFoods": "Family foods can be offered as chopped or finger foods. Healthy snack ideas from the NHS include slices of apple and banana, or small pieces of soft, ripe, peeled pear or peach; cooked or raw vegetables such as broccoli florets, carrot sticks or cucumber sticks; pasteurised plain, unsweetened, full-fat yoghurt; sticks of cheese (choose a lower-salt option); toast, pitta or chapatti fingers; and unsalted and unsweetened rice or corn cakes.",
+      "mealsAndMilk": "They should have 3 meals a day, and may also need 2 healthy snacks in between. You can continue breastfeeding for as long as you both want. Once they are 12 months old, first infant formula is not needed, and toddler, growing-up or goodnight milks are also unnecessary. From 12 months, milk or water, as well as breast milk, should be their main drinks. Pasteurised whole (full-fat) or semi-skimmed cows' milk, or pasteurised goats' or sheep's milk, can be given as a main drink. Full-fat cheeses and dairy products are recommended up to the age of 2. Pasteurised skimmed and 1% milk should not be given as a main drink until your child is 5, though lower-fat milks can be used in cooking from 12 months. Unsweetened, calcium-fortified soya, oat or almond drinks can be given from 12 months as part of a healthy balanced diet. Do not cut cows' milk and dairy out without first speaking to a GP or dietitian. Try to give at least 350ml (12oz) of milk a day, or 2 servings of foods made from milk, such as cheese, yoghurt or fromage frais.",
+      "drinks": "Water and milk (and breast milk if you are still breastfeeding) should be the main drinks. Do not give rice drinks to children under 5. Avoid squash, fizzy drinks, milkshakes and fruit juice where possible because of sugar and tooth decay. Fruit juice and smoothies are best avoided before 12 months; if you do offer them, the NHS says to dilute 1 part juice to 10 parts water and offer with a meal in an open cup or free-flow beaker.",
+      "notes": [
+        "Do not add salt or sugar to food or cooking water.",
+        "It is not a good idea to give only wholegrain starchy foods to under-2s, as they can be high in fibre and may fill a child up before they have had the calories and nutrients they need. After age 2 you can gradually introduce more wholegrain foods.",
+        "Try not to rely on shop-bought biscuits, rusks, biscotti, melty snacks and other packaged foods. They can contain a lot of sugar and are not needed."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    }
+  ],
+  "foods": [
+    {
+      "id": "banana",
+      "name": "Banana",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Banana is listed by the NHS as a fruit you can offer from around 6 months. Mash ripe banana with a fork, or blend to a suitable texture, or give it as a finger food. Soft ripe fruits do not need cooking. Wash fruit. Slices of soft fruit such as banana are given as an example of finger food. An NHS recipe mashes ripe chopped banana with ripe avocado for babies aged 6 months or older (no cooking).",
+        "7-to-9-months": "Continue to mash or blend ripe banana to a suitable texture, or offer it as a finger food, as your baby moves on to more mashed and lumpy foods.",
+        "10-to-12-months": "Your baby should now be able to manage mashed, lumpy, chopped and finger foods. Wash and offer chopped banana or as a finger food.",
+        "over-12-months": "Can be offered mashed, chopped or as a finger food. NHS snack ideas for this age include slices of banana. An NHS porridge recipe for 12 months and older serves banana as finger-sized sticks."
+      },
+      "chokingRisk": "Start with finger foods that break up easily in the mouth. The NHS does not give banana-specific cutting instructions. Always supervise while your baby is eating. Sit them safely upright in a highchair.",
+      "nhsDoesNotSpecify": [
+        "Exact stick length or width in centimetres or inches.",
+        "Whether to leave some peel on as a handle."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/smashed-avocado-and-banana/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/banana-and-berry-porridge/"
+      ]
+    },
+    {
+      "id": "avocado",
+      "name": "Avocado",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Avocado is listed by the NHS as a vegetable you can offer from around 6 months. Cooked vegetables are usually softened then mashed or blended, or given as finger foods; avocado is a soft ripe fruit-like vegetable and an NHS recipe mashes a ripe avocado with banana, with no cooking, for babies aged 6 months or older. 'Grabbable bits of avocado' are listed as an example of finger food. Wash, and remove any stone and hard skin (general fruit and vegetable advice: remove stones and hard skin).",
+        "7-to-9-months": "Continue to mash or blend to a suitable texture, or offer grabbable pieces as finger food, as your baby manages lumpier foods.",
+        "10-to-12-months": "Offer mashed, lumpy, chopped or as finger food, as your baby can now manage these textures.",
+        "over-12-months": "Can be offered mashed, chopped or as finger food with family meals, in a smaller portion if needed."
+      },
+      "chokingRisk": "Remove the stone. The NHS does not give avocado-specific cutting shapes beyond 'grabbable bits' as finger food and general advice to think about size, shape and texture, cut into narrow batons, and avoid round shapes and firm foods. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact piece size.",
+        "Whether the stone-end skin should be left on as a grip."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/smashed-avocado-and-banana/"
+      ]
+    },
+    {
+      "id": "broccoli",
+      "name": "Broccoli",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Broccoli is one of the less-sweet vegetables the NHS suggests starting with. Cook to soften, then mash with a fork or blend to a suitable texture, or give as finger food. Soft-cooked broccoli is listed as a finger-food example. An NHS broccoli recipe (6 months or older) cooks chopped florets in boiling water until tender, about 8 minutes, then blends or mashes, adding a little full-fat milk or the baby's usual milk if too thick; or cooks for 6 to 8 minutes until soft and serves as finger food. Cool before serving. A veggie finger-food recipe uses the same cooking method (about 8 minutes, or 3 to 5 minutes in a microwave with a little water).",
+        "7-to-9-months": "Keep offering cooked, softened broccoli as mashed or lumpy food or as soft finger food, as your baby can manage more lumps.",
+        "10-to-12-months": "Cook to soften where necessary, and offer as chopped or finger food, or still mashed if needed.",
+        "over-12-months": "Offer cooked, softened broccoli as chopped or finger food. NHS snack ideas include cooked broccoli florets."
+      },
+      "chokingRisk": "Firm vegetables should be softened by steaming or simmering until soft, then cut into slices or narrow batons. The NHS suggests trying to remove skins on fruit and vegetables for very young children, as it can make them easier to swallow. Always supervise. The NHS does not say how large a floret should be beyond serving as soft finger food.",
+      "nhsDoesNotSpecify": [
+        "Exact floret size.",
+        "Whether the stalk may be offered (the NHS recipes say stalks removed)."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/broccoli/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/veggie-finger-foods/"
+      ]
+    },
+    {
+      "id": "carrot",
+      "name": "Carrot",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Carrot is listed from around 6 months, though the NHS suggests also offering less-sweet vegetables so your baby does not only taste sweeter ones like carrot and sweet potato. Cook to soften, then mash or blend, or give as finger food. Soft-cooked carrot is a listed finger-food example. First-food ideas include mashed or soft, cooked sticks of carrot. Avoid raw carrot, which the NHS lists as a hard food that can increase the risk of choking. An NHS root-vegetable mash (6 months or older) peels and chops carrot, boils it until tender, then blends or mashes to a soft smooth texture, adding a little full-fat milk or the baby's usual milk if too thick. Cool before serving. Cut vegetables like carrots into narrow batons; for very young children, try grating, mashing, steaming or simmering firm vegetables.",
+        "7-to-9-months": "Continue to cook until soft, then offer as mashed or lumpy food or as soft finger food (narrow batons).",
+        "10-to-12-months": "Cook to soften where necessary and offer as chopped or finger food, still avoiding hard raw carrot unless your child can manage it safely. The general NHS safety advice is still to avoid hard foods like raw carrot.",
+        "over-12-months": "Cooked or raw carrot sticks appear in the NHS list of healthy snacks from 12 months. The general safety page still advises avoiding hard foods like raw carrot, and softening firm vegetables until soft, then cutting into slices or narrow batons. If offering raw sticks at this age, cut into narrow batons, supervise, and use your judgement or ask your health visitor if you are unsure."
+      },
+      "chokingRisk": "Avoid raw carrot as a hard food, especially for younger babies. Cut cooked carrot into narrow batons rather than rounds. Always sit your baby upright and supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact baton size in centimetres.",
+        "A clear age when raw carrot sticks become appropriate. Slices or sticks of raw carrot appear only in the 12 months and over snack list, while general advice is to avoid hard foods like raw carrot."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/root-vegetable-mash/"
+      ]
+    },
+    {
+      "id": "sweet-potato",
+      "name": "Sweet potato",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Sweet potato is listed as both a vegetable and a starchy food from around 6 months. Cook, then mash with a fork or blend to a suitable texture, or offer as finger food. Cooked sweet potato is a listed finger-food example. First-food ideas include mashed or soft, cooked sticks of sweet potato. An NHS root-vegetable mash peels and chops sweet potato, cooks it until tender (added to boiling carrot and cooked for another 10 to 15 minutes in that recipe), then blends or mashes to a soft smooth texture. Cool before serving. Do not add salt or sugar.",
+        "7-to-9-months": "Continue to cook until soft and offer mashed, lumpy or as finger food.",
+        "10-to-12-months": "Cook where necessary and offer as mashed, chopped or finger food.",
+        "over-12-months": "Offer cooked sweet potato as mashed, chopped or finger food with family meals, in a smaller portion if needed."
+      },
+      "chokingRisk": "Soften by cooking until soft, then cut into slices or narrow batons if serving as finger food. Avoid firm, uncooked pieces. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact stick size."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/root-vegetable-mash/"
+      ]
+    },
+    {
+      "id": "apple",
+      "name": "Apple",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Apple is listed from around 6 months. Harder fruits need to be cooked to soften them. Wash, and remove pips, stones and hard skin. First-food ideas include mashed or soft, cooked sticks of apple. Avoid raw apple, which the NHS lists as a hard food. Cut fruit like apples into slices instead of small chunks; for very young children, try grating, mashing, steaming or simmering firm fruits. An NHS steamed apple and pear recipe (6 months or older) peels and cores the apple, chops it into finger-sized wedges big enough for the baby to grasp with half sticking out of their hand, then steams until softened but not collapsed, and cools before serving. Do not add sugar.",
+        "7-to-9-months": "Continue to cook harder apple until soft, then mash, or offer as soft finger food. Wash and remove pips and hard skin.",
+        "10-to-12-months": "Wash, remove pips or hard skin, and offer chopped or as finger food. Cook to soften if the apple is still firm.",
+        "over-12-months": "NHS snack ideas include slices of apple. The general safety advice is still to cut apples into slices rather than small chunks, and to avoid hard raw apple as a choking risk, so cook to soften if the apple is firm, or offer soft slices and supervise."
+      },
+      "chokingRisk": "Avoid hard raw apple. Remove pips. Cut into slices, not small chunks. For very young children, soften first. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact wedge size in centimetres (the recipe says finger-sized wedges with half sticking out of the hand).",
+        "A clear age when raw apple slices are appropriate, given that slices of apple appear in the 12 months snack list but raw apple is also listed as a hard food to avoid."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/steamed-apple-and-pear/"
+      ]
+    },
+    {
+      "id": "pear",
+      "name": "Pear",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Pear is listed from around 6 months. Mash or blend soft ripe pear, or give as finger food. Harder pears need to be cooked to soften them. Wash, and remove pips, stones and hard skin. An NHS recipe peels pear, cuts it into finger-sized wedges big enough to grasp with half sticking out of the hand, and steams until softened but not collapsed (in that recipe, pear is steamed for 8 minutes, then apple is added for a further 2 minutes). Cool before serving. Do not add sugar.",
+        "7-to-9-months": "Offer mashed or lumpy ripe pear, or soft finger food. Cook firmer pears to soften them. Wash and remove pips and hard skin.",
+        "10-to-12-months": "Wash, remove pips or hard skin, and offer chopped or as finger food. Cook if the pear is firm.",
+        "over-12-months": "NHS snack ideas include small pieces of soft, ripe, peeled pear. Soft ripe pear can be offered as finger food or chopped; cook if it is still firm."
+      },
+      "chokingRisk": "Remove pips and hard skin. Soften firm pears. Cut into slices or finger-sized wedges rather than small hard chunks. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact wedge size in centimetres, beyond finger-sized with half sticking out of the hand."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/steamed-apple-and-pear/"
+      ]
+    },
+    {
+      "id": "berries",
+      "name": "Berries",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Blueberries, raspberries and strawberries are listed as fruit from around 6 months. Mash with a fork or blend soft ripe fruits to a suitable texture, or give as finger foods. Wash, and remove any pips, stones and hard skin. Cut small round fruits like berries and strawberries into quarters (4 small pieces).",
+        "7-to-9-months": "Continue to mash, blend, or offer as finger food. Keep cutting small round berries and strawberries into quarters.",
+        "10-to-12-months": "Offer mashed, lumpy, chopped or as finger food. Keep quartering small round berries and strawberries.",
+        "over-12-months": "Can be offered with meals or as part of breakfast. An NHS porridge recipe for 12 months and older stirs blueberries into porridge and heats them through until soft. Keep cutting small round berries into quarters unless they have been mashed or cooked until soft."
+      },
+      "chokingRisk": "Cut small round fruits like grapes, cherries, berries, strawberries and cherry tomatoes into quarters (4 small pieces). The NHS groups berries with other small round fruits as a choking risk if left whole. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Whether 'berries' includes every variety (the named examples are blueberries, raspberries and strawberries).",
+        "Whether very small blueberries must still be quartered after cooking until soft.",
+        "Cutting lengthways rather than simply into 4 pieces — the NHS says 'quarters (4 small pieces)' and does not specify the direction of the cut."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/banana-and-berry-porridge/"
+      ]
+    },
+    {
+      "id": "grapes",
+      "name": "Grapes",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Grapes are not named in the NHS fruit lists on the 'What to feed your baby' stage pages (those lists include foods such as blueberries, melon and apples). They are named on the NHS safety pages: cut small, round foods like grapes into quarters (4 small pieces). Wash, and follow general fruit advice. If you offer grapes, they must be cut into quarters. The NHS does not give a separate texture method (mash or finger food) for grapes at this age.",
+        "7-to-9-months": "If offering grapes, keep cutting them into quarters (4 small pieces). Stay with your baby while they eat.",
+        "10-to-12-months": "If offering grapes, keep cutting them into quarters (4 small pieces).",
+        "over-12-months": "Keep cutting grapes into quarters (4 small pieces) for babies and young children, as this is general NHS choking-prevention advice, not limited to one age band."
+      },
+      "chokingRisk": "Cut grapes into quarters (4 small pieces). Whole grapes are a small, round food and a choking risk. Always supervise. Sit your child safely upright.",
+      "nhsDoesNotSpecify": [
+        "Whether grapes should be offered from 6 months — they are not on the stage fruit lists, only in the choking-prevention advice.",
+        "Cutting lengthways. The NHS says quarters (4 small pieces) and does not say 'lengthways'.",
+        "Whether skins should be removed (general advice is to try removing skins on fruit and vegetables for very young children, as it can make them easier to swallow).",
+        "When, if ever, whole grapes become appropriate. The quartering advice is for babies and young children."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "cherry-tomatoes",
+      "name": "Cherry tomatoes",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Peppers and other vegetables are listed from around 6 months; cherry tomatoes are named on the NHS safety pages rather than on the stage vegetable lists. Cut cherry tomatoes into quarters (4 small pieces). Cook vegetables to soften them where they are firm, then mash, blend or offer as finger food. An NHS egg-cups recipe for 12 months and older quarters cherry tomatoes and cooks them gently in a little water until soft.",
+        "7-to-9-months": "If offering cherry tomatoes, keep cutting them into quarters. Soften if they are firm, and stay with your baby while they eat.",
+        "10-to-12-months": "Keep quartering cherry tomatoes. They can be offered as chopped or finger food once cut safely.",
+        "over-12-months": "Keep cutting cherry tomatoes into quarters (4 small pieces) for babies and young children. They can be cooked until soft, as in the NHS recipe."
+      },
+      "chokingRisk": "Cut small round foods, like grapes and cherry tomatoes, into quarters (4 small pieces). Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Whether cherry tomatoes are intended as a first food from 6 months — they appear in choking advice and in a 12 months and older recipe, not on the stage vegetable lists (those lists include 'peppers' but not tomatoes).",
+        "Cutting lengthways. The NHS says quarters (4 small pieces) only.",
+        "Whether skins should be removed (general advice is to try removing skins for very young children)."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/egg-cups-and-toast/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "egg",
+      "name": "Egg",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Eggs"
+      ],
+      "prepByStage": {
+        "around-6-months": "Eggs are suitable from around 6 months and are also a food that can trigger an allergic reaction, so introduce them one at a time and in a very small amount. If they are hens' eggs with a red lion stamp (or 'British Lion Quality' on the box), they can be eaten raw or lightly cooked, for example in homemade mayonnaise, or cooked. Hens' eggs without the red lion mark, and duck, goose or quail eggs, should be cooked until both the white and yolk are solid. Boiled eggs are listed as a finger-food example. An NHS scrambled-egg recipe (6 months and older) mixes a small egg with 1 tablespoon of whole milk, cooks it on a low heat until scrambled but not rubbery, and cools it before serving. Do not add salt.",
+        "7-to-9-months": "Keep offering egg as part of the usual diet if it was tolerated. Cook and serve mashed, lumpy or as finger food (for example a boiled egg), following the Lion stamp cooking rules above.",
+        "10-to-12-months": "Continue to include egg in meals, as mashed, chopped or finger food, following the same egg-safety rules.",
+        "over-12-months": "Eggs remain suitable. An NHS egg-cups-on-toast recipe for 12 months and older bakes eggs until cooked through and not runny, and serves them with toast fingers."
+      },
+      "chokingRisk": "The NHS lists boiled eggs as a suitable finger food but does not say how to cut a boiled egg. Follow general advice: think about size, shape and texture, avoid firm round pieces, and always supervise. Introduce egg carefully because it is a common allergen.",
+      "nhsDoesNotSpecify": [
+        "How to cut a boiled egg (halves, strips or mashed).",
+        "Exact first-taste amount, beyond 'very small amounts'."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/scrambled-egg/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/egg-cups-and-toast/"
+      ]
+    },
+    {
+      "id": "toast",
+      "name": "Toast and bread",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Foods that contain gluten, including wheat, barley and rye"
+      ],
+      "prepByStage": {
+        "around-6-months": "Bread, pitta bread, chapatti and toast are listed as starchy foods from around 6 months. They can be offered as finger foods. Bread, chapattis, naan and other breads should be cut into narrow strips. If not chewed properly, white bread can form a ball with a dough-like texture in the throat, so the NHS says to try lightly toasting white bread, or use brown bread instead. Wheat, barley and rye contain gluten, which can trigger an allergic reaction, so introduce gluten-containing foods one at a time and in a very small amount from around 6 months, then keep offering if tolerated. Do not add salt or sugary spreads.",
+        "7-to-9-months": "Continue to offer lightly toasted or brown bread as narrow strips or fingers, alongside other starchy foods.",
+        "10-to-12-months": "Toast and bread can be offered as finger food, still cut into narrow strips. An NHS recipe for 10 to 12 months serves toasted wholemeal bread fingers with soup.",
+        "over-12-months": "NHS snack ideas include toast, pitta or chapatti fingers. It is not a good idea to give only wholegrain starchy foods to under-2s. After age 2 you can gradually introduce more wholegrain foods."
+      },
+      "chokingRisk": "White bread can form a dough-like ball in the throat if not chewed properly. Lightly toast white bread or use brown bread, and cut into narrow strips. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact strip size.",
+        "Whether crusts should be removed.",
+        "How thinly to spread nut butter on toast (see peanut butter card): the NHS says to spread it onto a food such as toast, not to give it by itself, but does not specify thickness."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/squash-and-lentil-soup/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "pasta",
+      "name": "Pasta",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Foods that contain gluten, including wheat, barley and rye (if the pasta is made from wheat)"
+      ],
+      "prepByStage": {
+        "around-6-months": "Pasta is listed as a starchy food from around 6 months. Cook where necessary, then mash or blend to a suitable texture, or offer as finger food. Cooked pasta is a listed finger-food example. Wheat pasta contains gluten, so introduce it one at a time and in a very small amount if it is a new allergen, then keep offering if tolerated. Do not add salt to the cooking water. Cool before serving.",
+        "7-to-9-months": "Offer cooked pasta as mashed, lumpy or finger food, cooked until soft enough for your baby to manage.",
+        "10-to-12-months": "An NHS pasta ratatouille recipe for this age cooks pasta for 10 to 12 minutes until soft, and says it can be served as finger food or mashed with the rest of the meal. Another NHS recipe cooks spaghetti for 10 to 12 minutes until soft and says to chop the meal if preferred.",
+        "over-12-months": "Offer cooked pasta as part of family meals, in a smaller portion, cut up if needed. It is not a good idea to give only wholegrain pasta to under-2s."
+      },
+      "chokingRisk": "Cook until soft. The NHS does not give a pasta shape or size rule beyond offering cooked pasta as finger food or mashed. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Which shapes are safest, or whether long pasta should be cut up, except that one recipe says to chop the meal if preferred."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/pasta-ratatouille/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/beef-bolognese/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "rice",
+      "name": "Rice",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Rice and baby rice are listed as starchy foods from around 6 months. Cook where necessary, then mash or blend to a suitable texture, or offer as finger food. Cooked rice is a listed finger-food example. Cereals can be mixed with breast milk or first infant formula, or with pasteurised whole (full-fat) cows' milk (or goats' or sheep's milk) if your baby is over 6 months. Babies do not need baby rice to help them move to solid foods or sleep better. Do not add sugar or cereals to a bottle. Eating rice as a food is fine: the arsenic advice is about rice drinks, not rice itself. In the UK there are maximum levels of inorganic arsenic in rice, with stricter levels for foods intended for young children. Cool cooked rice within 1 hour, refrigerate or freeze, eat rice from the fridge within 24 hours, and never reheat rice more than once.",
+        "7-to-9-months": "Continue to offer cooked rice mashed, as a softer texture, or as finger food, without added salt.",
+        "10-to-12-months": "Cooked rice can be offered as mashed, chopped or finger food as part of meals.",
+        "over-12-months": "Offer cooked rice with family meals. An NHS fish curry recipe for 12 months and older boils white rice for 15 to 20 minutes and suggests trying brown rice sometimes. It is not a good idea to give only wholegrain foods such as brown rice to under-2s. Children under 5 should not have rice drinks."
+      },
+      "chokingRisk": "The NHS lists cooked rice as a finger food but does not say how to shape it or whether it should be clumped. Always supervise. Follow the rice storage and reheating rules above to reduce food-poisoning risk.",
+      "nhsDoesNotSpecify": [
+        "How to shape rice for a baby (for example, whether to press it into a clump).",
+        "A specific cooking time for all types of rice, beyond individual recipes."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/storing-and-reheating-food/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "chicken",
+      "name": "Chicken",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Chicken is listed as a protein food from around 6 months, and provides iron and zinc. Meat without bones, such as chicken, is a listed finger-food example. Remove all bones. Cut meat into strips as thinly as possible. Remove any skin and fat to make it easier to swallow. Cook thoroughly, then mash or blend to a suitable texture or offer as soft finger food. Cool before serving. Do not add salt, stock cubes or gravy.",
+        "7-to-9-months": "Keep offering well-cooked chicken without bones as mashed, lumpy or thin strips of finger food. Include iron-rich foods such as meat regularly.",
+        "10-to-12-months": "Offer mashed, lumpy, chopped or finger-food chicken, still with all bones, skin and fat removed, cut into thin strips.",
+        "over-12-months": "Can be included in family meals, in a smaller portion, still with bones removed and cut as needed. An NHS chicken, vegetable and noodle recipe for 12 months and older dices chicken breast and cooks it until starting to brown, then simmers until the chicken is cooked. Take the skin off poultry when you can. Limit processed meat such as ham or sausages; small amounts are OK as part of a balanced diet, but sausages should be peeled and cut into short strips, in half and then lengthways, or as thinly as possible."
+      },
+      "chokingRisk": "Remove all bones. Cut meat into strips as thinly as possible. Remove skin and fat. Always supervise. Do not offer whole or large firm pieces.",
+      "nhsDoesNotSpecify": [
+        "A precise internal cooking temperature or visual doneness test, beyond cooking until cooked through as in the recipes.",
+        "Exact strip size, beyond 'as thinly as possible'."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/chicken-veg-and-noodle-dinner/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "beef-mince",
+      "name": "Beef mince",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Beef is listed as a protein food from around 6 months, and is a source of iron and zinc. Cook thoroughly, without added salt, stock cubes or gravy, then mash or blend to a suitable texture for your baby, or offer as soft finger food if the texture is suitable. The NHS does not publish a 6-month mince-specific method. During cooking, skim the fat off meat dishes such as mince.",
+        "7-to-9-months": "Continue to offer well-cooked beef as mashed or lumpier food, or as thin strips if serving pieces of meat. Include iron-rich foods such as meat regularly.",
+        "10-to-12-months": "An NHS beef bolognese recipe for this age cooks lean minced beef until starting to brown, then simmers with vegetables and tinned tomatoes for 20 to 30 minutes until the meat and veg are cooked and the sauce has thickened. It says to chop the meal if preferred, and suggests swapping the mince for lentils or soya mince for a vegetarian alternative. Do not add salt.",
+        "over-12-months": "Can be included in family meals, in a smaller portion, with fat skimmed off, no added salt, and chopped if needed. Buy leaner cuts where you can."
+      },
+      "chokingRisk": "Cook thoroughly. Cut pieces of meat into strips as thinly as possible, and mash or chop mince dishes if the texture is too coarse. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "A 6-month-specific way to prepare mince. Beef is suitable from around 6 months under general protein advice; the NHS bolognese recipe is labelled 10 to 12 months.",
+        "Exact mince texture (how finely to mash) at each stage."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/beef-bolognese/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "fish",
+      "name": "Fish",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Fish"
+      ],
+      "prepByStage": {
+        "around-6-months": "Fish (with no bones) is listed as a protein food from around 6 months and is also a food that can trigger an allergic reaction, so introduce it one at a time and in a very small amount, then keep offering if tolerated. Fish without bones is a listed finger-food example. Remove all bones. Remove any skin and fat to make it easier to swallow. Cook, then mash or blend to a suitable texture or offer as finger food. Cool before serving. Do not add salt. Do not give shark, swordfish or marlin to anyone under 16, because of mercury. Children should only eat shellfish that has been thoroughly cooked; do not serve raw or lightly cooked shellfish.",
+        "7-to-9-months": "Keep offering well-cooked, boneless fish as mashed, lumpy or finger food if it was tolerated. Include iron-rich foods such as fish regularly.",
+        "10-to-12-months": "An NHS pasta ratatouille recipe for this age bakes or steams haddock until fully cooked (about 20 minutes in that recipe), then chops or minces the cooked fish and vegetables to the desired consistency. Keep removing all bones.",
+        "over-12-months": "Include fish in family meals, bones removed and cut or flaked as needed. An NHS fish curry recipe for this age cuts cod into chunks, removing any bones, and cooks it gently until the fish is cooked. Try to give at least 1 portion of oily fish (such as mackerel, salmon and sardines) a week. Because oily fish can contain low levels of pollutants, the NHS says boys should have no more than 4 portions of oily fish a week, and girls no more than 2 portions a week. Do not stop offering oily fish — the NHS says the health benefits are greater than the risks, as long as they do not eat more than the recommended amounts."
+      },
+      "chokingRisk": "Remove all bones. Bones and small firm pieces can be more risky. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "A complete list of which fish count as oily, beyond examples (mackerel, salmon and sardines on the young-children page; the vitamin A page also lists trout, herring and mackerel).",
+        "Whether tinned tuna counts towards the oily-fish limit — the NHS pages fetched for this content do not say."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/pasta-ratatouille/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "peanut-butter",
+      "name": "Peanut butter",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Nuts and peanuts"
+      ],
+      "prepByStage": {
+        "around-6-months": "You can give nut butter, such as peanut butter, from the time you start weaning (usually around 6 months), as long as you spread it onto a food such as toast. You can also give nuts crushed or ground and added to food. Only use nut butters as a spread or in other cooking, for example in curries or swirled into porridge. Do not give peanut butter (or nut butter) on its own, as a child could choke on it. Do not give whole nuts or peanuts to children under 5. Introduce peanuts one at a time and in a very small amount, then keep offering if tolerated. Evidence has shown that delaying introducing peanuts after 6 to 12 months may increase the risk of developing an allergy to them. If there is a history of food allergies or other allergies in your family, or your baby has a diagnosed food allergy or eczema, talk to your GP or health visitor before introducing any type of nut.",
+        "7-to-9-months": "If peanut butter was tolerated, keep offering it regularly as part of the usual diet, still spread on food or mixed into cooking, never on its own.",
+        "10-to-12-months": "Continue to offer peanut butter spread on food or mixed into meals, never by itself. Keep whole nuts and peanuts off the menu until age 5.",
+        "over-12-months": "The same rules apply: spread or cook with nut butters; do not give them by themselves; do not give whole nuts or peanuts under 5 years."
+      },
+      "chokingRisk": "Do not give peanut butter to babies and young children by itself. Whole nuts and peanuts should not be given under 5 years, as they can choke on them. Chop or flake whole nuts, peanuts and seeds. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "How thinly to spread peanut butter.",
+        "Whether 'smooth' peanut butter is required — the NHS says nut butters, and crushed or ground nuts, but does not use the word 'smooth' on the pages fetched.",
+        "An exact first-taste amount, beyond 'very small amounts'."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "yoghurt",
+      "name": "Yoghurt",
+      "category": "dairy",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Cows' milk"
+      ],
+      "prepByStage": {
+        "around-6-months": "Pasteurised full-fat yoghurt is suitable from around 6 months. Full-fat, unsweetened or plain yoghurts are a good choice because they do not contain added sugars. Choose products with no added sugar. Cows' milk is a food that can trigger an allergic reaction, so introduce it (in cooking or mixed with food, or as a dairy food such as yoghurt) one at a time and in a very small amount, then keep offering if tolerated. Whole pasteurised cows' milk should not be given as a drink until 12 months.",
+        "7-to-9-months": "Keep offering pasteurised plain, unsweetened, full-fat yoghurt if it was tolerated.",
+        "10-to-12-months": "Lunch and tea can include a pudding such as fruit or unsweetened yoghurt.",
+        "over-12-months": "Pasteurised plain, unsweetened, full-fat yoghurt is a listed healthy snack. Full-fat yoghurt and fromage frais are recommended up to the age of 2, as young children need the vitamins and extra energy in them. Once your child is over 2, you can switch to lower-fat dairy products if they are eating well and growing well."
+      },
+      "chokingRisk": "The NHS does not list yoghurt itself as a choking hazard. Always supervise meals and snacks.",
+      "nhsDoesNotSpecify": [
+        "Whether Greek-style or plant-based yoghurts are suitable. Unsweetened calcium-fortified soya, oat or almond drinks are discussed as drinks from 12 months, not as yoghurt."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/"
+      ]
+    },
+    {
+      "id": "cheese",
+      "name": "Cheese",
+      "category": "dairy",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Cows' milk"
+      ],
+      "prepByStage": {
+        "around-6-months": "Babies can eat pasteurised full-fat cheese from 6 months. This includes hard cheeses, such as mild cheddar, and cottage cheese and cream cheese. Sticks of pasteurised full-fat hard cheese (choose lower-salt options) are a listed finger-food example. Either grate cheese or cut it into short, narrow strips. Cows' milk is an allergen, so introduce dairy one at a time and in a very small amount. Do not give mould-ripened soft cheeses such as brie or camembert, ripened goats' milk cheese such as chèvre, soft blue-veined cheese such as roquefort, or unpasteurised cheeses, because of the risk of listeria. Check labels for pasteurised milk. These cheeses can be used in a cooked recipe, as listeria is killed by cooking (for example baked brie or baked camembert).",
+        "7-to-9-months": "Keep offering pasteurised full-fat cheese, grated or in short, narrow sticks, choosing lower-salt options. Continue to avoid the cheeses listed above unless they are thoroughly cooked in a recipe.",
+        "10-to-12-months": "Continue with grated or short, narrow strips of pasteurised full-fat hard cheese, or cottage cheese or cream cheese, as mashed, chopped or finger food.",
+        "over-12-months": "Sticks of cheese (choose a lower-salt option) are a listed healthy snack. Full-fat cheeses are recommended up to the age of 2. The same cheeses should still be avoided unless cooked."
+      },
+      "chokingRisk": "Grate cheese or cut it into short, narrow strips rather than chunks. Always supervise. Choose lower-salt options.",
+      "nhsDoesNotSpecify": [
+        "Exact stick size, beyond short, narrow strips."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "lentils",
+      "name": "Lentils",
+      "category": "protein",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Beans, lentils and peas"
+      ],
+      "prepByStage": {
+        "around-6-months": "Lentils and other pulses, such as chickpeas and beans, are listed as protein foods from around 6 months and are a source of iron and zinc. Pulses such as beans and lentils are also listed as finger-food examples. Cook until soft, then mash or blend to a suitable texture, or offer as finger food if soft enough. For very young children, the NHS says to try grating, mashing, steaming or simmering firm vegetables and legumes like butter beans, chickpeas and tofu. Beans, lentils and peas can trigger an allergic reaction, so introduce them one at a time and in a very small amount, then keep offering if tolerated. Do not add salt.",
+        "7-to-9-months": "Keep offering cooked lentils as mashed or lumpy food, or as soft finger food, and include them as an iron-rich food.",
+        "10-to-12-months": "An NHS squash and lentil soup recipe for this age simmers dried red lentils with vegetables for 15 to 20 minutes until the vegetables are soft and the lentils are cooked, then mashes until smooth but with some soft lumps. Lentils can also replace mince in the NHS bolognese recipe for this age.",
+        "over-12-months": "Include lentils, dhal, beans and chickpeas as vegetable sources of protein. The NHS says to try to give a minimum of 2 portions of protein from vegetable sources (beans, chickpeas, lentils and tofu) or 1 portion from animal sources each day."
+      },
+      "chokingRisk": "Cook until soft. Mash firm legumes for very young children. Always supervise. Dried or undercooked lentils should not be offered.",
+      "nhsDoesNotSpecify": [
+        "Whether every type of lentil (red, green, brown) must be mashed at 6 months — red lentils appear in a 10 to 12 month soup recipe; general advice is to cook and mash or offer as suitable finger food."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/squash-and-lentil-soup/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/beef-bolognese/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "porridge",
+      "name": "Porridge",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Foods that contain gluten, including wheat, barley and rye (if the porridge contains wheat, barley or rye, or if you are advised that oats are a concern for your child)"
+      ],
+      "prepByStage": {
+        "around-6-months": "Porridge, oats and oatmeal are listed as starchy foods from around 6 months. Cereals can be mixed with breast milk or first infant formula, or with pasteurised whole (full-fat) cows' milk (or goats' or sheep's milk) if your baby is over 6 months. Cook where necessary, and mash or blend to a suitable texture, or offer as a soft food from a spoon. Do not add salt or sugar. Do not put cereals or baby rice in a bottle. Foods that contain gluten, including wheat, barley and rye, should be introduced one at a time and in very small amounts. The NHS lists oats separately from that gluten list and does not say on the pages fetched whether oats need the same allergen introduction steps.",
+        "7-to-9-months": "Continue to offer porridge made with breast milk, first infant formula, or pasteurised whole cows' milk, without added salt or sugar, at a texture your baby can manage.",
+        "10-to-12-months": "Porridge can continue as a breakfast food, mixed with the milks listed above, still without added sugar or salt.",
+        "over-12-months": "Cereals can be mixed with breast milk or pasteurised whole cows' milk (or goats' or sheep's milk). An NHS banana and berry porridge recipe for 12 months and older simmers porridge oats with full-fat milk until the oats are cooked, stirs in blueberries and heats them until soft, and serves with yoghurt and finger-sized banana sticks, with no added salt or sugar. For children over 5, that recipe says you can swap to lower-fat milks and yoghurts."
+      },
+      "chokingRisk": "Serve a texture your baby can manage and allow it to cool. Always supervise. Do not give whole nuts on top; nuts must be crushed or ground for children under 5. If adding nut butter, swirl it in rather than offering it by itself.",
+      "nhsDoesNotSpecify": [
+        "Whether plain oats should be treated as a gluten allergen. The NHS names wheat, barley and rye for gluten, and lists oats separately as a starchy food.",
+        "How thick the porridge should be at each stage, beyond adding a little more milk if you prefer it runnier in one recipe."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/banana-and-berry-porridge/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/"
+      ]
+    },
+    {
+      "id": "cucumber",
+      "name": "Cucumber",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Cucumber is not named on the NHS stage vegetable lists, but the preparing-food-safely page says to cut vegetables like carrots, peppers, cucumber and celery into narrow batons. For very young children, try grating, mashing, steaming or simmering firm vegetables. Try removing the skin, as it can make fruit and vegetables easier to swallow, especially for very young children. The NHS does not specifically say that cucumber must be cooked at this age, but firm foods are more of a choking risk, and hard foods should be avoided.",
+        "7-to-9-months": "If offering cucumber, cut it into narrow batons. For very young children, consider softening or grating it, and try removing the skin. Stay with your baby while they eat.",
+        "10-to-12-months": "Cut into narrow batons if offering as finger food. Soften if it is too firm for your baby.",
+        "over-12-months": "Cucumber sticks appear in the NHS list of healthy snacks, as an example of cooked or raw vegetables, alongside broccoli florets and carrot sticks. Still cut into narrow batons and supervise."
+      },
+      "chokingRisk": "Cut into narrow batons, not rounds. Firm foods can be more risky. Try removing the skin for very young children. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Whether cucumber should be cooked before 12 months. It is named in the narrow-batons advice, and raw cucumber sticks appear in the 12 months and over snack list, but there is no stage-by-stage cooking instruction.",
+        "Exact baton size."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "melon",
+      "name": "Melon",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Melon is listed as a fruit from around 6 months. Mash with a fork or blend soft ripe melon, or give it as finger food. Wash, and remove any pips, stones and hard skin. Slices of soft fruit such as peach, melon and banana are listed as finger-food examples. Cut fruit like melon into slices instead of small chunks.",
+        "7-to-9-months": "Continue to offer ripe melon mashed or as slices, with pips and hard skin removed.",
+        "10-to-12-months": "Offer mashed, lumpy, chopped or as finger food. Prefer slices rather than small chunks, and keep pips and hard skin removed.",
+        "over-12-months": "Ripe melon can be offered in slices as part of meals or snacks, still with pips and hard skin removed."
+      },
+      "chokingRisk": "Cut melon into slices instead of small chunks. Remove pips and hard skin. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact slice size.",
+        "Different advice for watermelon, cantaloupe or honeydew — the NHS just says 'melon'."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/"
+      ]
+    },
+    {
+      "id": "peas",
+      "name": "Peas",
+      "category": "vegetable",
+      "suitableFrom": "Around 6 months",
+      "allergen": true,
+      "allergenNames": [
+        "Beans, lentils and peas"
+      ],
+      "prepByStage": {
+        "around-6-months": "Peas are listed as a vegetable from around 6 months. Cook to soften them, then mash with a fork or blend to a suitable texture, or give as finger foods. Beans, lentils and peas can trigger an allergic reaction, so introduce them one at a time and in a very small amount, then keep offering if tolerated. For very young children, the NHS says to try mashing, steaming or simmering firm vegetables and legumes (it names butter beans, chickpeas and tofu as examples). Do not add salt. Cool before serving.",
+        "7-to-9-months": "Offer cooked, softened peas mashed, lumpy or as part of finger foods, if tolerated.",
+        "10-to-12-months": "Cook to soften where necessary and offer as mashed, chopped or finger foods.",
+        "over-12-months": "An NHS fish curry recipe for this age adds frozen peas and cooks them gently with the rest of the dish. Peas can be included in family meals."
+      },
+      "chokingRisk": "Small round foods can be more risky. The NHS names grapes, cherries, berries, strawberries and cherry tomatoes for quartering, but does not say to halve or crush peas. Cooking until soft and mashing for very young children follows the general vegetable and legume advice. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Whether whole peas should be crushed, halved or mashed at each stage. Peas are not listed in the 'cut into quarters' small-fruit advice."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/"
+      ]
+    },
+    {
+      "id": "sweetcorn",
+      "name": "Sweetcorn",
+      "category": "vegetable",
+      "suitableFrom": "Not specified as a named first food",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Sweetcorn is not named on the NHS 'What to feed your baby' vegetable lists (those lists include foods such as peas, peppers and sweet potato). The NHS does not give a 6-month method for preparing sweetcorn. If you choose to offer it, follow general vegetable advice: cook to soften, then mash or blend to a suitable texture or offer as finger food only if the texture is suitable, with no added salt, and always supervise. Fresh, frozen, tinned, dried and juiced fruit and vegetables all count towards 5 A Day, as noted in an NHS recipe that uses tinned or frozen sweetcorn for children aged 12 months and older.",
+        "7-to-9-months": "The NHS still does not give sweetcorn-specific advice at this age. If offering it, cook until soft and consider mashing, following general vegetable texture advice.",
+        "10-to-12-months": "No sweetcorn-specific NHS method was found for this stage. Follow general advice to offer mashed, lumpy, chopped or finger foods, cooked to soften where necessary.",
+        "over-12-months": "An NHS chicken, vegetable and noodle recipe for 12 months and older adds tinned or frozen sweetcorn to the pan and cooks it with the other ingredients until everything is cooked. That recipe does not say to crush the kernels."
+      },
+      "chokingRisk": "Small, firm, round foods can be more risky. The NHS does not specifically mention sweetcorn kernels as a choking hazard or say how to cut them. Always supervise, and mash or soften foods for very young children where they are firm.",
+      "nhsDoesNotSpecify": [
+        "Whether sweetcorn is considered a suitable first food from 6 months.",
+        "Whether whole kernels should be crushed, puréed or avoided for babies.",
+        "Any difference between cob, tinned or frozen sweetcorn for babies."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/chicken-veg-and-noodle-dinner/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/"
+      ]
+    },
+    {
+      "id": "potato",
+      "name": "Potato",
+      "category": "starchy food",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Potato is listed as a starchy food from around 6 months. First-food ideas include mashed or soft, cooked sticks of potato. Cook, then mash with a fork or blend to a suitable texture, or offer as finger food. Cooked potato is a listed finger-food example. Do not add salt to the cooking water. Cool before serving. You can loosen mash with a little full-fat milk or the baby's usual milk, as in the NHS root-vegetable mash method for other roots.",
+        "7-to-9-months": "Continue to offer cooked potato as mashed, lumpy or finger food, without added salt.",
+        "10-to-12-months": "Offer mashed, chopped or finger-food potato. An NHS fish curry recipe (labelled 12 months and older) peels and dices potato and boils it in unsalted water for 10 to 15 minutes until cooked.",
+        "over-12-months": "Include potatoes as a starchy food in family meals. Avoid chips with added or extra salt. It is not a good idea to give only wholegrain starchy foods to under-2s; potato is a suitable starchy option."
+      },
+      "chokingRisk": "Cook until soft. Offer as mash or as soft cooked pieces or sticks. Avoid hard, undercooked potato and salty chips. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact stick size.",
+        "Whether skins should be removed (general advice is to try removing skins on fruit and vegetables for very young children)."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/root-vegetable-mash/",
+        "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "mango",
+      "name": "Mango",
+      "category": "fruit",
+      "suitableFrom": "Around 6 months",
+      "allergen": false,
+      "allergenNames": [],
+      "prepByStage": {
+        "around-6-months": "Mango is listed as a fruit from around 6 months. Mash with a fork or blend soft ripe mango, or give it as finger food. Harder fruit should be cooked to soften it. Wash, and remove any pips, stones and hard skin. Mango is also listed as a good source of vitamin A (as beta-carotene).",
+        "7-to-9-months": "Continue to offer ripe mango mashed or as finger food, with the stone and hard skin removed. Cook if it is firm.",
+        "10-to-12-months": "Offer mashed, lumpy, chopped or as finger food, still with the stone and hard skin removed.",
+        "over-12-months": "Ripe mango can be included in meals or snacks, stone and hard skin removed, chopped or as finger food."
+      },
+      "chokingRisk": "Always remove the stone and hard skin. For large or firm fruit, cut into slices instead of small chunks; soften firm fruit for very young children. Always supervise.",
+      "nhsDoesNotSpecify": [
+        "Exact slice size.",
+        "What to do about the stringy fibres in some mangoes."
+      ],
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/7-to-9-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/10-to-12-months/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/vitamins-for-children/"
+      ]
+    }
+  ],
+  "allergens": {
+    "when": "Foods that can trigger an allergic reaction can be introduced from around 6 months, as part of your baby's diet, just like any other foods. Evidence has shown that delaying the introduction of peanut and hens' eggs beyond 6 to 12 months may increase the risk of developing an allergy to these foods.",
+    "how": "Introduce the foods that can trigger allergic reactions one at a time and in very small amounts, so that you can spot any reaction.",
+    "keepOffering": "Once introduced and if tolerated, keep offering those foods as part of your baby's usual diet to minimise the risk of allergy.",
+    "higherRisk": "If your baby already has a diagnosed food allergy or eczema, or if you have a family history of food allergies, eczema, asthma or hay fever, you may need to be particularly careful when introducing foods. Talk to your GP or health visitor first. If there is a history of food allergies or other allergies in your family, talk to your GP or health visitor before introducing any type of nut.",
+    "pregnancyAndBreastfeeding": "If you are pregnant or breastfeeding, you do not need to avoid foods that can trigger allergic reactions (including peanuts), unless you are allergic to them. Exclusive breastfeeding or first infant formula is recommended for around the first 6 months of life. Babies who have a cows' milk allergy and are not being breastfed may need special formula — talk to your GP about what type of formula to give.",
+    "timingOfSymptoms": "Allergic reactions usually happen quickly, within a few minutes of your baby trying a new food, but it may take up to 2 hours for symptoms to appear. In some allergies, such as cows' milk allergy, it can take up to 3 days for symptoms to appear.",
+    "signs": [
+      "Diarrhoea or vomiting",
+      "A cough",
+      "Wheezing and shortness of breath",
+      "Itchy throat and tongue",
+      "Itchy skin or rash",
+      "Swollen lips, face or throat",
+      "Runny or blocked nose",
+      "Sore, red and itchy or watery eyes",
+      "Worsening of eczema symptoms",
+      "Feeling or being sick",
+      "Tummy pain, diarrhoea or constipation",
+      "Sneezing",
+      "Worsening of asthma symptoms"
+    ],
+    "emergency": "Most allergic reactions are mild. Occasionally a severe reaction called anaphylaxis can occur. This starts quickly and can cause breathing problems, a swollen throat or tongue, or a raised, itchy rash. Anaphylaxis is a medical emergency. Call 999 and get medical help immediately.",
+    "doNotCutOutFoods": "Do not be tempted to experiment by cutting out a major food, such as milk, because this could lead to your child not getting the nutrients they need. Talk to your health visitor or GP, who may refer you to a registered dietitian. Read food labels carefully and avoid a food if you are unsure whether it contains something your child is allergic to.",
+    "list": [
+      {
+        "name": "Cows' milk",
+        "howToServe": "Use in cooking or mixed with other food from around 6 months. Do not give as a drink until 12 months. Pasteurised full-fat yoghurt and cheese are also ways to offer cows' milk protein.",
+        "notes": "Lots of children outgrow an allergy to milk, but some allergies can be lifelong."
+      },
+      {
+        "name": "Eggs",
+        "howToServe": "From around 6 months. Hens' eggs without a red lion stamp should not be eaten raw or lightly cooked.",
+        "notes": "Do not delay introducing hens' eggs after 6 to 12 months, as this may increase the risk of allergy. Lots of children outgrow an egg allergy, but some allergies can be lifelong."
+      },
+      {
+        "name": "Foods that contain gluten, including wheat, barley and rye",
+        "howToServe": "Introduce from around 6 months, one at a time and in very small amounts, as part of ordinary foods such as bread, pasta or foods made with wheat, barley or rye.",
+        "notes": null
+      },
+      {
+        "name": "Nuts and peanuts",
+        "howToServe": "Serve crushed or ground, or as nut butters spread on food or mixed into cooking. Do not give whole nuts or peanuts to children under 5. Do not give nut butter by itself.",
+        "notes": "Do not delay introducing peanuts after 6 to 12 months, as this may increase the risk of allergy. Talk to your GP or health visitor first if there is a family history of allergy, or if your baby has eczema or a diagnosed food allergy."
+      },
+      {
+        "name": "Seeds, particularly sesame seeds",
+        "howToServe": "Serve crushed or ground, or finely ground.",
+        "notes": "The NHS particularly mentions sesame seeds on the food-allergies page."
+      },
+      {
+        "name": "Soya",
+        "howToServe": "Can be introduced from around 6 months as part of the usual diet (for example in soya-based foods). Unsweetened calcium-fortified soya drinks should be avoided as a drink before 12 months.",
+        "notes": null
+      },
+      {
+        "name": "Fish",
+        "howToServe": "From around 6 months, with all bones removed, cooked and served at a suitable texture.",
+        "notes": null
+      },
+      {
+        "name": "Shellfish",
+        "howToServe": "From around 6 months, but do not serve raw or lightly cooked. Children should only eat shellfish that has been thoroughly cooked.",
+        "notes": null
+      },
+      {
+        "name": "Beans, lentils and peas",
+        "howToServe": "From around 6 months, cooked until soft, and mashed or offered at a suitable texture.",
+        "notes": "These appear on the NHS 'Food allergies in babies and young children' list. They are not on the shorter Best Start in Life allergen list."
+      },
+      {
+        "name": "Celery",
+        "howToServe": "Can be introduced from around 6 months as part of the usual diet. Cut celery into narrow batons; for very young children, soften firm vegetables.",
+        "notes": "Named on the NHS food-allergies page, not on the shorter Best Start in Life list. No baby-specific celery recipe was found."
+      },
+      {
+        "name": "Mustard",
+        "howToServe": "Can be introduced from around 6 months as part of the usual diet, in very small amounts.",
+        "notes": "Named on the NHS food-allergies page. The NHS does not say how to offer mustard to a baby."
+      },
+      {
+        "name": "Sulphur dioxide",
+        "howToServe": "Sometimes found in dried fruits and fruit juices. Do not give whole raisins or other dried fruits to babies under 1; always cut them into small pieces. Give dried fruit with meals rather than as a snack, because of the sugar and tooth decay.",
+        "notes": "Named on the NHS food-allergies page. A few people have adverse reactions to some additives, like sulphites, but reactions to ordinary foods such as milk or soya are much more common."
+      }
+    ],
+    "nhsDoesNotSpecify": [
+      "How many days to wait between each new allergen.",
+      "An exact first portion size (for example a spoon tip), beyond 'very small amounts'.",
+      "A time of day to offer allergens, or that the baby must be well and not teething."
+    ],
+    "sourceUrls": [
+      "https://www.nhs.uk/baby/weaning-and-feeding/food-allergies-in-babies-and-young-children/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-allergies/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/",
+      "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+      "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+      "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+    ]
+  },
+  "foodsToAvoid": [
+    {
+      "id": "honey",
+      "name": "Honey",
+      "until": "Over 1 year (the Best Start in Life page says until your baby is 12 months old)",
+      "reason": "Occasionally honey contains bacteria that can produce toxins in a baby's intestines, leading to infant botulism, which is a very serious illness. Honey is also a sugar, so avoiding it helps prevent tooth decay.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "salt",
+      "name": "Salt and salty foods",
+      "until": "Do not add salt to babies' food or cooking water. Limit salty foods for babies and young children.",
+      "reason": "Babies should not eat much salt, as it is not good for their kidneys. Do not use stock cubes or gravy, as they are often high in salt. Avoid salty foods such as bacon, sausages, chorizo, chips with added or extra salt, crackers, crisps, ready meals, takeaways, and gravy or meals made with stock cubes. Remember this when cooking for the family if you plan to give the same food to your baby.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "sugar",
+      "name": "Sugar and sweeteners",
+      "until": "Do not add sugar to babies' food. For children aged 4 years or younger, avoid giving them food and drink with sweeteners or sugar, including the natural sugar found in honey, syrup, fruit juice and smoothies. Eating fruit is OK.",
+      "reason": "Your baby does not need sugar or sweeteners. Avoiding sugary snacks and drinks helps prevent tooth decay.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "whole-nuts",
+      "name": "Whole nuts and peanuts",
+      "until": "Under 5 years (must be crushed, ground or flaked). Nut butters can be given from around 6 months if spread on food or used in cooking, not by themselves.",
+      "reason": "Whole nuts can cause choking. They should be crushed, ground or flaked for children under 5.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/"
+      ]
+    },
+    {
+      "id": "peanut-butter-alone",
+      "name": "Peanut butter by itself",
+      "until": "Do not give nut butter on its own to babies and young children.",
+      "reason": "It is a choking hazard. Only use nut butters as a spread or in cooking.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/"
+      ]
+    },
+    {
+      "id": "raw-jelly-cubes",
+      "name": "Raw jelly cubes",
+      "until": "Do not give raw jelly cubes to babies and young children.",
+      "reason": "Raw jelly cubes can be a choking hazard. If you are making jelly from raw jelly cubes, always follow the manufacturer's instructions.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "choking-sweets-snacks",
+      "name": "Popcorn, marshmallows, boiled sweets, chewing gum and ice cubes",
+      "until": "Do not give these to babies or young children.",
+      "reason": "The NHS lists popcorn, jelly cubes, marshmallows, boiled sweets (or any hard, gooey or sticky sweets, including cough sweets), peanut butter by itself, chewing gum and ice cubes as choking hazards. Sugary snacks can also cause tooth decay.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "some-cheeses",
+      "name": "Some cheeses",
+      "until": "Avoid these cheeses for babies and young children unless used in a cooked recipe.",
+      "reason": "Do not give mould-ripened soft cheeses such as brie or camembert, ripened goats' milk cheese such as chèvre, soft blue-veined cheese such as roquefort, or unpasteurised cheeses, because of the risk of listeria. Check labels to make sure cheese is made from pasteurised milk. These cheeses can be used in a cooked recipe, as listeria is killed by cooking.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "raw-shellfish",
+      "name": "Raw or lightly cooked shellfish",
+      "until": "Children should only eat shellfish that has been thoroughly cooked.",
+      "reason": "Raw or lightly cooked shellfish, such as mussels, clams and oysters, can increase the risk of food poisoning.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "shark-swordfish-marlin",
+      "name": "Shark, swordfish and marlin",
+      "until": "All babies and children under 16 years old should avoid these fish.",
+      "reason": "The amount of mercury in these fish can affect the development of a baby's nervous system.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "rice-drinks",
+      "name": "Rice drinks",
+      "until": "Do not give rice drinks to children under 5 years old.",
+      "reason": "They may contain too much arsenic. This does not mean babies cannot eat rice. If a child has already had rice drinks, the NHS says there is no immediate risk, but it is best to switch to a different kind of milk.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/"
+      ]
+    },
+    {
+      "id": "cows-milk-as-drink",
+      "name": "Cows' milk as a drink before 12 months",
+      "until": "Not as a main drink before 12 months. Small amounts can be used in cooking or mixed with food from around 6 months.",
+      "reason": "Cows' milk does not have the right balance of nutrients for babies under 12 months.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "unpasteurised-milk",
+      "name": "Unpasteurised or raw milk",
+      "until": "Do not give to young children.",
+      "reason": "These types of milk contain harmful bacteria that can cause food poisoning.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "plant-drinks-under-12-months",
+      "name": "Unsweetened calcium-fortified plant-based drinks before 12 months",
+      "until": "Avoid before 12 months. They can be given from 12 months as part of a healthy balanced diet.",
+      "reason": "This includes drinks made from soya, oat or almond. Do not cut cows' milk and dairy out of a child's diet without first speaking to a GP or dietitian.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/"
+      ]
+    },
+    {
+      "id": "follow-on-milks",
+      "name": "Follow-on formula, growing-up milks and goodnight milks",
+      "until": "Not suitable for babies under 6 months, and unnecessary after 6 months. Formula milks are not needed once a baby is 12 months old.",
+      "reason": "The NHS says these milks are unnecessary after 6 months, and that there is no evidence babies settle better or sleep longer after goodnight milk.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/over-12-months/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/"
+      ]
+    },
+    {
+      "id": "fruit-juice-smoothies",
+      "name": "Fruit juice and smoothies",
+      "until": "Best avoided before 12 months. If you do offer them, dilute 1 part juice to 10 parts water and offer with a meal in an open cup or free-flow beaker. From 5 years, undiluted juice or smoothies can be given, no more than 1 glass (about 150ml) a day, with meals.",
+      "reason": "They are high in sugar (and acids) and can cause tooth decay.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "squash-fizzy-flavoured-milk",
+      "name": "Squash, fizzy drinks, flavoured milk, and diet or reduced-sugar drinks",
+      "until": "Not recommended for babies and young children.",
+      "reason": "They contain lots of sugar even if diluted and can cause tooth decay. Diet or reduced-sugar drinks are not recommended either, and even no-added-sugar drinks can encourage a sweet tooth. Fizzy drinks are acidic and can damage tooth enamel. They can also fill a child up so they are not hungry for healthier food.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "baby-herbal-drinks",
+      "name": "'Baby' and herbal drinks",
+      "until": "Not recommended.",
+      "reason": "These usually contain sugars.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "tea-coffee-caffeine",
+      "name": "Tea, coffee and other caffeinated drinks",
+      "until": "Not suitable for babies or young children.",
+      "reason": "Caffeine is not suitable for babies or young children. If sugar is added, this can also lead to tooth decay.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    },
+    {
+      "id": "hot-drinks",
+      "name": "Hot drinks",
+      "until": "Take care with hot drinks around babies and young children.",
+      "reason": "There is a risk that hot drinks can cause scalding.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "fresh-pate",
+      "name": "Fresh pâté",
+      "until": "Do not give to babies or young children.",
+      "reason": "The Best Start in Life page says pâté made from meat, fish or vegetables can cause food poisoning.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/food-and-drinks-to-avoid/"
+      ]
+    },
+    {
+      "id": "raw-eggs-non-lion",
+      "name": "Raw or lightly cooked eggs that are not British Lion hens' eggs",
+      "until": "Cook non-Lion hens' eggs, and duck, goose or quail eggs, until the white and yolk are solid. Avoid raw eggs in cake mixture, homemade ice cream, homemade mayonnaise or desserts if you cannot confirm they are red lion stamped.",
+      "reason": "Food safety. British Lion hens' eggs are considered very low risk for salmonella and can be eaten raw or lightly cooked.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/what-to-feed-your-baby/from-around-6-months/"
+      ]
+    },
+    {
+      "id": "whole-dried-fruit-under-1",
+      "name": "Whole raisins and other dried fruits under 1 year",
+      "until": "Do not give whole raisins or dried fruits to babies under the age of 1. Always cut them into small pieces. For toddlers, give dried fruit with meals rather than as a snack, because the sugar can cause tooth decay.",
+      "reason": "Choking risk when left whole, and sugar in dried fruit can cause tooth decay if eaten as a snack between meals.",
+      "sourceUrls": [
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "hard-foods",
+      "name": "Hard foods such as whole nuts, raw carrot or raw apple",
+      "until": "Avoid these hard foods to reduce the risk of choking, especially when starting solids. Soften firm fruit and vegetables by steaming or simmering until soft.",
+      "reason": "Hard foods are a choking risk.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/",
+        "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/"
+      ]
+    },
+    {
+      "id": "saturated-fat-foods",
+      "name": "Too many foods high in saturated fat",
+      "until": "Do not give your child too many foods that are high in saturated fat, such as crisps, biscuits and cakes. Young children, especially under 2, still need the energy and vitamins from foods such as whole milk, full-fat yoghurt, cheese and oily fish.",
+      "reason": "The NHS advises checking labels and not giving too many high-saturated-fat snack foods, while still including nutritious fats for growth.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/what-to-feed-young-children/"
+      ]
+    },
+    {
+      "id": "slush-ice-drinks",
+      "name": "Slush ice drinks (slushies)",
+      "until": "See the note below — two NHS pages currently give different age limits.",
+      "reason": "Slush ice drinks may contain too much glycerol, used instead of sugar to create the slush effect. Too much glycerol may cause headache or feeling sick, and a lot of glycerol can cause dizziness, low blood sugar, confusion, or passing out. On 30 November 2026, 'Foods to avoid giving babies and young children' said children aged 7 years and under should not have slush ice drinks, while 'Drinks and cups for babies and young children' said children aged 4 years and under should not have them. Follow the stricter limit or ask a health visitor or GP if you are unsure.",
+      "sourceUrls": [
+        "https://www.nhs.uk/baby/weaning-and-feeding/foods-to-avoid-giving-babies-and-young-children/",
+        "https://www.nhs.uk/baby/weaning-and-feeding/drinks-and-cups-for-babies-and-young-children/"
+      ]
+    }
+  ],
+  "chokingAndGagging": {
+    "basics": "Always stay with your baby when they are eating in case they start to choke. Use a highchair: make sure babies and young children are alert and seated safely upright while eating. Always supervise them. Think about the size, shape and texture of food — cut it into narrow batons, and avoid round shapes and firm foods. Introduce solid foods from around 6 months. Role model chewing and swallowing, and encourage them not to rush. Choking can happen with any foods, but firm foods, bones and small round foods can be more risky. The NHS says there is no more risk of choking when a baby feeds themselves than when they are fed with a spoon.",
+    "gagging": {
+      "whatItIs": "Gagging is a totally normal reflex as your baby learns to chew and swallow solid foods. It happens because they are learning to regulate the amount of food they can chew and swallow at one time. They will eventually learn to cope with different textures and harder foods.",
+      "howItLooksAndSounds": "Gagging is loud. Your child's skin may also look red, but redness can be harder to see on brown and black skin. If your baby is gagging: their eyes may water; they might push their tongue forward or out of their mouth; they might retch to bring the food forward in their mouth, or they may vomit."
+    },
+    "choking": {
+      "howItLooks": "Choking is quiet. If your child has white skin, it may begin to look blue (cyanosis). If they have brown or black skin, their gums, inside their lips, or their fingernails may begin to look blue.",
+      "briefWhatToDoFromStartForLife": "If you think your child is choking and cannot breathe properly: shout for help; get them out of the high chair; support their chest and chin with one hand and, with the heel of your hand, give 5 sharp blows between the shoulder blades. See the fuller NHS first-aid steps below."
+    },
+    "prevention": [
+      "Sit your baby safely upright in a highchair, alert, and always supervise.",
+      "Cut food into narrow batons and avoid round shapes and firm foods.",
+      "Cut small round foods, such as grapes, cherries, berries, strawberries and cherry tomatoes, into quarters (4 small pieces).",
+      "Always remove hard pips or stones from fruit, and bones from meat or fish.",
+      "Cut large or firm fruits such as melon and apples into slices, not small chunks. Soften firm fruit and vegetables by steaming or simmering until soft.",
+      "Try removing skins on fruit and vegetables for very young children, as this can make them easier to swallow.",
+      "Cut meat into strips as thinly as possible, and remove skin and fat.",
+      "Grate cheese or cut it into short, narrow strips.",
+      "Lightly toast white bread or use brown bread, and cut breads into narrow strips.",
+      "Do not give whole nuts or popcorn to children under 5, or peanut butter by itself, or whole dried fruits to babies under 1.",
+      "Avoid hard foods such as raw carrot or raw apple, especially when starting solids.",
+      "Cool hot food and test it before giving it to your baby. Wash your hands and keep surfaces clean. Wash and peel fruit and raw vegetables."
+    ],
+    "firstAidBabiesUnder1": {
+      "source": "https://www.nhs.uk/baby/first-aid-and-safety/first-aid/how-to-stop-a-child-from-choking/",
+      "ifYouCanSeeTheObject": "If you can see the object, try to remove it. Do not poke blindly or repeatedly with your fingers, as you could push it further in.",
+      "ifCoughingLoudly": "If your child is coughing loudly, encourage them to carry on coughing to bring up what they are choking on, and do not leave them.",
+      "ifCoughingNotEffective": "If coughing is not effective (it is silent or they cannot breathe in properly), shout for help immediately and decide whether they are still conscious. If they are still conscious, use back blows or chest thrusts for babies under 1 year (or back blows or abdominal thrusts for children over 1 year). You may need to use more than one method. Keep trying until the object comes out.",
+      "backBlowsUnder1": "To give back blows to a baby under 1 year: sit down and lay your baby face down along your thigh or forearm, supporting their head and neck with your hand; give up to 5 sharp back blows with the heel of your hand in the middle of your baby's back, between their shoulder blades; check if the object has come out between each blow (you may not need all 5).",
+      "chestThrustsUnder1": "If back blows do not work and the baby is still conscious, give chest thrusts: lay your baby face up along the length of your thighs, with their feet closest to you and their head furthest away and lower than their feet; place 2 fingers in the middle of their chest just below the nipple line; give up to 5 sharp chest thrusts, checking between each thrust.",
+      "call999": "Call 999 if the blockage does not come out after trying back blows and chest thrusts. Keep trying this cycle until help arrives. Even if the object has come out, get medical help, as part of the object might have been left behind, or your child might have been hurt by the procedure.",
+      "ifUnconscious": "If a choking child is, or becomes, unconscious: put them on a firm, flat surface and shout for help; call 999, putting the phone on speakerphone so your hands are free; do not leave the child; open the mouth and if the object is clearly visible and you can grasp it easily, remove it; start CPR. See the NHS page on how to resuscitate a child.",
+      "noteOnStartForLifeWording": "The shorter Best Start in Life choking page says: shout for help, get them out of the high chair, support their chest and chin with one hand, and give 5 sharp blows between the shoulder blades. The NHS first-aid page is more detailed and also covers chest thrusts, calling 999, and what to do if the baby becomes unconscious. Both are official NHS pages."
+    },
+    "firstAidChildrenOver1": {
+      "source": "https://www.nhs.uk/baby/first-aid-and-safety/first-aid/how-to-stop-a-child-from-choking/",
+      "summary": "For children over 1 year, the NHS first-aid page describes back blows (lay a small child face down on your lap as you would a baby, or support them in a forward-leaning position and give 5 back blows from behind) and abdominal thrusts (stand or kneel behind the child, fist between the navel and ribs, pull sharply inwards and upwards, up to 5 times, without applying pressure to the lower ribcage). Call 999 if the blockage does not come out, and start CPR if they become unconscious."
+    },
+    "sourceUrls": [
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/choking-and-gagging-on-food/",
+      "https://www.nhs.uk/baby/first-aid-and-safety/first-aid/how-to-stop-a-child-from-choking/",
+      "https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/preparing-food-safely/",
+      "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/"
+    ]
+  },
+  "vitamins": {
+    "summary": "This is NHS vitamin advice from the feeding and vitamins pages, included because it sits alongside weaning guidance.",
+    "points": [
+      "Babies who are being breastfed should be given a daily vitamin D supplement from birth (8.5 to 10 micrograms), whether or not you are taking a vitamin D supplement yourself.",
+      "The government recommends all children aged 6 months to 5 years are given vitamin supplements containing vitamins A, C and D every day, except babies having more than 500ml (about a pint) of infant formula a day, because formula is already fortified.",
+      "Breastfed babies, or babies having less than 500ml of formula a day, should also be given vitamins A and C from 6 to 12 months.",
+      "All children aged 1 to 4 years should be given a daily supplement containing 10 micrograms of vitamin D, as well as vitamins A and C.",
+      "Do not give two supplements at the same time (for example, do not give cod liver oil and vitamin drops, because both contain vitamins A and D).",
+      "Your health visitor can advise on vitamin drops. You may be entitled to free vitamin drops if you qualify for Healthy Start."
+    ],
+    "sourceUrls": [
+      "https://www.nhs.uk/baby/weaning-and-feeding/vitamins-for-children/",
+      "https://www.nhs.uk/baby/weaning-and-feeding/babys-first-solid-foods/"
+    ]
+  },
+  "guidanceGaps": [
+    "Exact finger-food measurements in centimetres or inches. The NHS says pieces about the size of your own finger work well, big enough to hold in a fist with a bit sticking out, finger-sized wedges or sticks, and narrow batons. It does not give stick widths or lengths in cm.",
+    "Grapes and cherry tomatoes should be cut into quarters (4 small pieces). The NHS does not say 'lengthways'.",
+    "Sweetcorn: not named on the stage vegetable lists, and no instruction on whether to crush or avoid whole kernels.",
+    "Peas: no instruction to halve or crush individual peas, even though small round foods are generally more risky.",
+    "Cucumber: no clear instruction that it must be cooked before 12 months. Raw cucumber sticks appear in the 12 months and over snack list.",
+    "Raw carrot and apple are listed as hard foods to avoid, but slices of apple and cooked or raw carrot sticks also appear in the 12 months and over snack list. The NHS does not spell out when raw sticks become appropriate.",
+    "Liver: the NHS baby and weaning pages fetched on 30 November 2026 do not give a baby-specific liver limit. Fresh pâté is to be avoided because of food poisoning. The general vitamin A page (not baby-specific) says not to eat liver or liver products more than once a week.",
+    "Slush ice drinks: two NHS pages disagree on the age limit (7 years and under on the foods-to-avoid page; 4 years and under on the drinks-and-cups page), both fetched on 30 November 2026.",
+    "Peanut butter: no spread thickness, and the pages fetched do not require the word 'smooth'.",
+    "Allergen introduction: one at a time, in very small amounts, then keep offering if tolerated. The NHS does not specify how many days to wait between foods, an exact first portion, or a time of day.",
+    "Beef mince: suitable as beef from around 6 months under general protein advice, but the NHS bolognese recipe is labelled 10 to 12 months. No 6-month mince method is given.",
+    "Banana peel as a handle, mango fibres, pasta shapes, rice clumps, and boiled-egg cutting are not specified.",
+    "Whether oats should be treated as a gluten allergen. The NHS names wheat, barley and rye for gluten and lists oats separately as a starchy food."
+  ]
+}

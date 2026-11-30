@@ -7,6 +7,8 @@ import { buildDocx, listZipEntries, readZipEntry, recipeExportModel, renderPrint
 import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML, tempsToCelsius, fahrenheitToCelsius, US_CUP_ML, densityPerCup, isLiquidIngredient, cupToMetric } from "./js/units.js";
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
 import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
+import { addAisle, aisleSelectOptions, defaultAisleList, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./js/aisles.js";
+import { disclaimerText, everyFoodHasSourceUrls, htmlForWeaningView, WEANING_VIEWS, WEANING_JSON_URL } from "./js/weaning.js";
 
 let passed = 0;
 let failed = 0;
@@ -742,6 +744,84 @@ section("Stocks, sauces and spice mixes");
   const sauceXml = readZipEntry(sauceDocx, "word/document.xml");
   assert(/Tomato sauce/.test(sauceXml) && /cherry tomatoes/.test(sauceXml) && /Notes/.test(sauceXml), "Word export of a sauce includes notes");
 }
+
+section("Baby and weaning");
+const weaningJson = JSON.parse(readFileSync(new URL("./data/weaning.json", import.meta.url), "utf8"));
+assert(weaningJson.title && weaningJson.foods.length === 28, "weaning JSON loads with 28 foods", String(weaningJson.foods?.length));
+assert(weaningJson.checkedDate === "30 November 2026" && weaningJson.checkedDateIso === "2026-11-30", "checked date is 30 November 2026");
+assert(typeof weaningJson.disclaimer === "string" && /not medical advice/i.test(weaningJson.disclaimer), "disclaimer is present in the JSON");
+assert(everyFoodHasSourceUrls(weaningJson), "every food has nhs.uk sourceUrls");
+assert((weaningJson.foodsToAvoid || []).every((x) => x.sourceUrls?.length), "every foods-to-avoid item has sourceUrls");
+assert((weaningJson.stages || []).length === 4, "four weaning stages");
+const disclaimer = disclaimerText(weaningJson);
+for (const view of WEANING_VIEWS) {
+  const html = htmlForWeaningView(weaningJson, view, { foodId: "grapes", stage: "around-6-months" });
+  assert(html.includes(disclaimer) || html.includes("not medical advice"), "disclaimer is present on the " + view + " view");
+}
+const grape = htmlForWeaningView(weaningJson, "food", { foodId: "grapes", stage: "around-6-months" });
+assert(/Choking risk/.test(grape) && /quarters/.test(grape), "grape card shows the choking-risk box");
+assert(/NHS does not specify/i.test(grape), "grape card shows NHS does not specify lines");
+assert(/Checked 30 November 2026/.test(grape), "food detail shows the date checked");
+assert(/href="https:\/\/www\.nhs\.uk\//.test(grape), "food detail has NHS source links");
+const overview = htmlForWeaningView(weaningJson, "overview");
+assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
+assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
+const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+assert(/djk-recipes-v8/.test(swSource), "service worker cache is djk-recipes-v8");
+assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
+assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
+assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
+
+section("Custom aisle sections");
+const base = defaultAisleList();
+assert(base[base.length - 1] === "other" && base.includes("meat"), "default list ends with other");
+const added = addAisle(base, "World foods");
+assert(added.ok && added.list.includes("World foods") && added.list.filter((a) => a === "other").length === 1, "can add a custom section", JSON.stringify(added));
+assert(added.list.indexOf("World foods") < added.list.indexOf("other"), "new sections sit before Other");
+assert(addAisle(added.list, "world foods").ok === false, "duplicate section names are rejected");
+assert(addAisle(added.list, "Other").ok === false, "Other cannot be added again");
+assert(removeAisle(added.list, "other").ok === false, "Other cannot be removed");
+assert(renameAisle(added.list, "other", "Miscellaneous").ok === false, "Other cannot be renamed");
+const removedMeat = removeAisle(added.list, "meat");
+assert(removedMeat.ok && !removedMeat.list.includes("meat") && removedMeat.movedTo === OTHER_AISLE, "built-in sections can be removed and items move to Other");
+const renamed = renameAisle(added.list, "World foods", "World aisle");
+assert(renamed.ok && renamed.list.includes("World aisle") && !renamed.list.includes("World foods"), "custom sections can be renamed");
+const moved = moveAisle(added.list, added.list.indexOf("World foods"), -1);
+assert(moved.ok && moved.list.indexOf("World foods") === added.list.indexOf("World foods") - 1, "sections can be reordered");
+const opts = aisleSelectOptions(added.list, "World foods");
+assert(opts.some((o) => o.value === "World foods" && o.selected) && opts.some((o) => o.value === "other" && o.label === "Other"), "aisle pickers list custom sections");
+assert(displayAisleName("other") === "Other" && isOtherAisle("Other"), "Other is recognised in any case");
+
+await storage.openDb();
+await storage.saveAislesForShop("tesco", added.list);
+const settings = await storage.getSettings();
+assert(Array.isArray(settings.aisles_by_shop?.tesco) && settings.aisles_by_shop.tesco.includes("World foods"), "custom sections are stored in settings");
+const loaded = await storage.getAislesForShop("tesco");
+assert(loaded.includes("World foods") && loaded.includes("other"), "saved sections load for the shop");
+const list = await storage.getActiveList();
+const customItem = await storage.addItemsToList([{ name: "gochujang", quantity: 1, unit: "jar", aisle: "World foods" }]);
+const meatItem = await storage.addItemsToList([{ name: "chicken thighs", quantity: 600, unit: "g", aisle: "meat" }]);
+const recipeWithAisle = await storage.saveRecipe({
+  title: "Aisle test curry",
+  servings: 2,
+  method: "Cook.",
+  ingredients: [{ name: "gochujang", quantity: 1, unit: "tbsp", aisle: "World foods" }],
+  tags: ["baby friendly"],
+});
+assert((recipeWithAisle.ingredients || []).some((i) => i.aisle === "World foods"), "recipe ingredients keep a custom aisle");
+assert((recipeWithAisle.tags || []).includes("baby friendly"), "baby friendly tag can be saved on a recipe");
+const afterRemove = removeAisle(await storage.getAislesForShop("tesco"), "World foods");
+const movedCount = await storage.reassignAisle("World foods", "other");
+await storage.saveAislesForShop("tesco", afterRemove.list);
+assert(movedCount >= 2, "removing a section reassigns list items and ingredients", String(movedCount));
+const movedList = await storage.getActiveList();
+assert(movedList.items.some((i) => i.name === "gochujang" && i.aisle === "other"), "list items in a removed section move to Other");
+const movedRecipe = await storage.getRecipe(recipeWithAisle.id);
+assert(movedRecipe.ingredients.some((i) => i.aisle === "other"), "recipe ingredients in a removed section move to Other");
+const backup = await storage.exportAll();
+const profile = (backup.profiles || []).find((r) => r.id === "local");
+assert(profile && profile.aisles_by_shop && Array.isArray(profile.aisles_by_shop.tesco), "backups include aisle sections in settings");
+assert((backup.aisle_orders || []).some((r) => r.shop === "tesco"), "backups still include aisle_orders");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

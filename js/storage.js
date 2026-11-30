@@ -3,6 +3,8 @@
  * Sync can be plugged in later without changing callers.
  */
 
+import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
+
 const DB_NAME = "djk-recipes";
 const DB_VERSION = 1;
 
@@ -332,6 +334,7 @@ export const DEFAULT_TAGS = [
   "one pot",
   "soups",
   "roasts",
+  "baby friendly",
 ];
 
 export async function ensureDefaultTags() {
@@ -520,6 +523,48 @@ export async function setAisleOrder(shop, aisles) {
     await put("aisle_orders", { id: newId(), shop, aisle, sort_order: i });
     i += 1;
   }
+}
+
+export async function getAislesForShop(shop) {
+  const settings = await getSettings();
+  const byShop = settings.aisles_by_shop || {};
+  const fromSettings = byShop[shop];
+  if (Array.isArray(fromSettings) && fromSettings.length) {
+    return normaliseAisleList(fromSettings);
+  }
+  const rows = await getAisleOrder(shop);
+  if (rows.length) return normaliseAisleList(rows.map((r) => r.aisle));
+  return defaultAisleList();
+}
+
+export async function saveAislesForShop(shop, aisles) {
+  const list = normaliseAisleList(aisles);
+  const settings = await getSettings();
+  const byShop = { ...(settings.aisles_by_shop || {}), [shop]: list };
+  await saveSettings({ aisles_by_shop: byShop });
+  await setAisleOrder(shop, list);
+  return list;
+}
+
+export async function reassignAisle(from, to = OTHER_AISLE) {
+  if (isOtherAisle(from)) return 0;
+  const fromKey = normaliseAisleName(from).toLowerCase();
+  const dest = isOtherAisle(to) ? OTHER_AISLE : normaliseAisleName(to);
+  if (!fromKey || !dest) return 0;
+  let moved = 0;
+  for (const item of await getAll("shopping_list_items")) {
+    if (normaliseAisleName(item.aisle).toLowerCase() === fromKey) {
+      await put("shopping_list_items", { ...item, aisle: dest });
+      moved += 1;
+    }
+  }
+  for (const ing of await getAll("recipe_ingredients")) {
+    if (normaliseAisleName(ing.aisle).toLowerCase() === fromKey) {
+      await put("recipe_ingredients", { ...ing, aisle: dest });
+      moved += 1;
+    }
+  }
+  return moved;
 }
 
 export async function createRecipeShare(recipeId) {

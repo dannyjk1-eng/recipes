@@ -2,7 +2,7 @@
 
 A personal recipe catalogue and weekly shopping list. It runs as a simple website you can use on a laptop and install on an Android phone. The shopping list keeps working in the shop without a signal.
 
-This is Version 1. It is plain HTML, CSS and JavaScript, with no framework and no build step. A muted “Built by DJK” line sits in the footer.
+This is Version 8. It is plain HTML, CSS and JavaScript, with no framework and no build step. A muted “Built by DJK” line sits in the footer.
 
 Planned public address, once the repository is on GitHub Pages: https://dannyjk1-eng.github.io/recipes/
 
@@ -22,7 +22,8 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 - Pantry (cupboard) list, used to pre-untick ingredients you already have
 - Weekly meal planner, and add that week to the list
 - Share a single recipe (system share sheet, or a copied link)
-- Custom aisle order per shop (Tesco, Morrisons, Lidl)
+- Custom aisle sections per shop (Tesco, Morrisons, Lidl): add, rename, reorder or remove sections (Other stays). Removing a section moves its items to Other
+- Baby and weaning section, from NHS guidance only (checked 30 November 2026), available offline
 - Reminder to photograph a receipt after you clear ticked items
 - Backup export and import
 - Installable as a PWA, with a versioned service worker cache
@@ -35,7 +36,7 @@ These are written, but switched off or stubbed until you create the services:
 - **Supabase sign-in and phone-to-laptop sync.** The SQL migration and the sync module are in this repo. Sync stays off until you fill in `config.js`.
 - **A more reliable link importer.** The live app uses the free Cloudflare Worker at `https://recipe-import.djk-recipes.workers.dev` (`importHelperUrl` in `config.js`; source in `cloudflare/worker.js`). The app tries that first, then the Supabase function if it is set, then a public proxy, and finally asks you to paste the page text or scan a screenshot. If a page has no schema.org Recipe data, the helper and the app fall back to a heading- and list-aware HTML heuristic and open the result on the review screen.
 - **In-app AI photo scanning.** Free on-device scanning is already in the app. The `scan-recipe` function remains a stub for Gemini 3.5 Flash-Lite, for later.
-- **Live supermarket prices, receipt AI, infant section, and voice commands** belong to later versions, as in the design spec.
+- **Live supermarket prices, receipt AI, and voice commands** belong to later versions, as in the design spec.
 
 ## Try it on your computer
 

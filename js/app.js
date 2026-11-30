@@ -1,5 +1,7 @@
 import * as storage from "./storage.js";
 import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
+import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./aisles.js";
+import { loadWeaning, weaningViewHtml } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
@@ -51,6 +53,7 @@ function navKey(view) {
   if (["recipes", "recipe", "add", "import", "edit"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
   if (view === "pantry") return "pantry";
+  if (view === "weaning") return "more";
   return "more";
 }
 
@@ -68,6 +71,7 @@ async function boot() {
   state.ready = true;
   const openedBundle = await openBundleFromUrl();
   if (!openedBundle) render();
+  void ensureWeaning();
   if (isSyncConfigured()) {
     const result = await syncNow(storage);
     if (result.ok) { await refresh(); render(); }
@@ -123,9 +127,58 @@ function addDays(iso, n) {
 
 async function aisleOrder() {
   const shop = state.settings?.preferred_shop || "tesco";
-  const rows = await storage.getAisleOrder(shop);
-  if (!rows.length) return DEFAULT_AISLES.slice();
-  return rows.map((r) => r.aisle);
+  return storage.getAislesForShop(shop);
+}
+
+function currentAisles() {
+  return normaliseAisleList(state._aisles || DEFAULT_AISLES);
+}
+
+function aisleSelectHtml(selected) {
+  return aisleSelectOptions(currentAisles(), selected).map((opt) =>
+    `<option value="${escapeHtml(opt.value)}" ${opt.selected ? "selected" : ""}>${escapeHtml(opt.label)}</option>`
+  ).join("");
+}
+
+async function persistAisles(list) {
+  const shop = state.settings?.preferred_shop || "tesco";
+  const saved = await storage.saveAislesForShop(shop, list);
+  state._aisles = saved;
+  state.settings = await storage.getSettings();
+  return saved;
+}
+
+async function ensureWeaning() {
+  if (state.weaning || state.weaningError) {
+    if (state.weaning && currentRoute().view === "weaning" && !document.querySelector(".weaning-disclaimer") && !document.querySelector(".empty")) {
+      render();
+    }
+    return;
+  }
+  if (state.weaningLoading) return;
+  state.weaningLoading = true;
+  try {
+    state.weaning = await loadWeaning();
+    state.weaningError = "";
+  } catch (err) {
+    state.weaningError = "I could not load the weaning guide.";
+  } finally {
+    state.weaningLoading = false;
+  }
+  if (currentRoute().view === "weaning") render();
+}
+
+function weaningView(route) {
+  if (state.weaningError && !state.weaning) {
+    return `<header class="topbar"><h1>Baby &amp; weaning</h1></header>
+      <p class="empty">${escapeHtml(state.weaningError)}</p>`;
+  }
+  if (!state.weaning) {
+    void ensureWeaning();
+    return `<header class="topbar"><h1>Baby &amp; weaning</h1></header>
+      <p class="empty">Loading the weaning guide…</p>`;
+  }
+  return weaningViewHtml(state.weaning, route);
 }
 
 function unitsSystem() {
@@ -182,6 +235,7 @@ function viewHtml(route) {
     case "pantry": return pantryView();
     case "more":
     case "settings": return moreView();
+    case "weaning": return weaningView(route);
     case "list":
     default: return listView();
   }
@@ -275,6 +329,11 @@ function itemRow(item) {
         <button class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}" style="background:none;border:0;padding:0;text-align:left">${escapeHtml(item.name)}</button>
         <div class="item-qty">${escapeHtml(item.display || "")}</div>
         ${item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
+        <label class="item-aisle-label">Aisle
+          <select class="item-aisle" data-action="set-item-aisle" data-ids="${escapeHtml(ids)}" aria-label="Aisle for ${escapeHtml(item.name)}">
+            ${aisleSelectHtml(item.aisle)}
+          </select>
+        </label>
       </div>
       <button type="button" class="item-remove" data-action="remove-item" data-ids="${escapeHtml(ids)}" aria-label="Remove ${escapeHtml(item.name)}">
         <span aria-hidden="true">×</span>
@@ -643,6 +702,9 @@ function ingredientEditRow(ing, i) {
         <input type="text" data-ing-field="unit-other" data-i="${i}" value="${escapeHtml(custom)}" placeholder="Other unit" aria-label="Other unit" ${other ? "" : "hidden"}>
         <input type="text" data-ing-field="note" data-i="${i}" value="${escapeHtml(ing.note || "")}" placeholder="Note (optional)" aria-label="Note">
       </div>
+      <label class="ing-aisle">Aisle
+        <select data-ing-field="aisle" data-i="${i}" aria-label="Aisle">${aisleSelectHtml(ing.aisle)}</select>
+      </label>
     </div>`;
 }
 
@@ -714,18 +776,27 @@ function moreView() {
   const shop = state.settings?.preferred_shop || "tesco";
   const units = state.settings?.units || METRIC;
   const aisles = state._aisles || DEFAULT_AISLES;
-  const aisleRows = aisles.map((a, i) => `
-    <div class="item">
-      <div class="item-main"><div class="item-name">${escapeHtml(a)}</div></div>
+  const aisleRows = aisles.map((a, i) => {
+    const locked = isOtherAisle(a);
+    return `
+    <div class="item aisle-row">
+      <div class="item-main"><div class="item-name">${escapeHtml(displayAisleName(a))}</div></div>
       <button class="btn" data-action="aisle-up" data-i="${i}" ${i === 0 ? "disabled" : ""}>Up</button>
       <button class="btn" data-action="aisle-down" data-i="${i}" ${i === aisles.length - 1 ? "disabled" : ""}>Down</button>
-    </div>`).join("");
+      ${locked ? "" : `<button class="btn" data-action="rename-aisle" data-aisle="${escapeHtml(a)}">Rename</button>
+      <button class="btn btn-danger" data-action="remove-aisle" data-aisle="${escapeHtml(a)}">Remove</button>`}
+    </div>`;
+  }).join("");
   const syncNote = isSyncConfigured()
     ? "Phone and laptop sync is on."
     : "Stored on this device for now. Sync will start once Supabase is connected.";
   return `
     <header class="topbar"><div><h1>More</h1><div class="sub">${escapeHtml(syncNote)}</div></div></header>
     ${flashHtml()}
+    <a class="card weaning-nav-card" href="#/weaning">
+      <h2>Baby &amp; weaning</h2>
+      <div class="muted">How to prepare everyday foods, from NHS guidance.</div>
+    </a>
     <div class="card">
       <label for="units">Units</label>
       <select id="units">
@@ -741,11 +812,15 @@ function moreView() {
         <span>Remind me to photograph the receipt after a shop</span>
       </label>
     </div>
-    <h2 class="aisle-heading">Aisle order for ${escapeHtml((SHOPS.find((s) => s.id === shop) || {}).label || shop)}</h2>
-    <p class="hint">Used when grouping your shopping list.</p>
+    <h2 class="aisle-heading">Aisle sections for ${escapeHtml((SHOPS.find((s) => s.id === shop) || {}).label || shop)}</h2>
+    <p class="hint">Add, rename or reorder sections to match how you shop. Removing a section moves its items to Other. Other cannot be removed.</p>
     ${aisleRows}
+    <div class="quick-add aisle-add">
+      <input type="text" id="new-aisle" placeholder="New section name" aria-label="New aisle section" maxlength="40">
+      <button type="button" class="btn btn-primary" data-action="add-aisle">Add section</button>
+    </div>
     <div class="toolbar">
-      <button class="btn" data-action="reset-aisles">Reset aisle order</button>
+      <button class="btn" data-action="reset-aisles">Reset to default sections</button>
     </div>
     <h2 class="aisle-heading">Backup</h2>
     <div class="toolbar">
@@ -765,7 +840,8 @@ function bind(root, route) {
   if (route.view === "import") void loadShared();
   if (route.view === "recipe" && route.id) void applyPantryDefaults(route.id);
   if (route.view === "plan") void loadPlan();
-  if (route.view === "list" || route.view === "more") void loadAisles();
+  if (route.view === "list" || route.view === "more" || route.view === "weaning" || route.view === "edit" || route.view === "add") void loadAisles();
+  if (route.view === "weaning") void ensureWeaning();
 }
 
 async function loadAisles() {
@@ -1254,19 +1330,74 @@ async function handleAction(action, btn) {
   }
   if (action === "aisle-up" || action === "aisle-down") {
     const i = Number(btn.getAttribute("data-i"));
-    const order = (state._aisles || DEFAULT_AISLES).slice();
-    const j = action === "aisle-up" ? i - 1 : i + 1;
-    if (j < 0 || j >= order.length) return;
-    const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
-    await storage.setAisleOrder(state.settings.preferred_shop, order);
-    state._aisles = order;
+    const result = moveAisle(state._aisles || DEFAULT_AISLES, i, action === "aisle-up" ? -1 : 1);
+    if (!result.ok) return;
+    await persistAisles(result.list);
     render();
     return;
   }
   if (action === "reset-aisles") {
-    await storage.setAisleOrder(state.settings.preferred_shop, DEFAULT_AISLES.slice());
-    state._aisles = DEFAULT_AISLES.slice();
+    const ok = window.confirm("Reset aisle sections to the default list? Custom sections will be removed, and items in those sections will move to Other.");
+    if (!ok) return;
+    const current = state._aisles || DEFAULT_AISLES;
+    const defaults = DEFAULT_AISLES.slice();
+    for (const name of current) {
+      if (!defaults.some((d) => d.toLowerCase() === String(name).toLowerCase())) {
+        await storage.reassignAisle(name, OTHER_AISLE);
+      }
+    }
+    await persistAisles(defaults);
+    await refresh();
     render();
+    return;
+  }
+  if (action === "add-aisle") {
+    const input = document.getElementById("new-aisle");
+    const result = addAisle(state._aisles || DEFAULT_AISLES, input?.value || "");
+    if (!result.ok) {
+      state.flash = result.reason === "duplicate" ? "That section is already on the list."
+        : result.reason === "other" ? "Other is already on the list and cannot be added again."
+        : "Type a name for the new section.";
+      render();
+      return;
+    }
+    await persistAisles(result.list);
+    render();
+    return;
+  }
+  if (action === "rename-aisle") {
+    const from = btn.getAttribute("data-aisle") || "";
+    if (isOtherAisle(from)) return;
+    const to = window.prompt("Rename section", displayAisleName(from));
+    if (to == null) return;
+    const result = renameAisle(state._aisles || DEFAULT_AISLES, from, to);
+    if (!result.ok) {
+      state.flash = result.reason === "duplicate" ? "That name is already used."
+        : result.reason === "other" ? "Other cannot be renamed."
+        : "Enter a new name for the section.";
+      render();
+      return;
+    }
+    await storage.reassignAisle(result.from, result.to);
+    await persistAisles(result.list);
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "remove-aisle") {
+    const name = btn.getAttribute("data-aisle") || "";
+    if (isOtherAisle(name)) return;
+    const ok = window.confirm("Remove “" + displayAisleName(name) + "”? Items in this section will move to Other.");
+    if (!ok) return;
+    const result = removeAisle(state._aisles || DEFAULT_AISLES, name);
+    if (!result.ok) return;
+    await storage.reassignAisle(name, OTHER_AISLE);
+    await persistAisles(result.list);
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "set-item-aisle") {
     return;
   }
   if (action === "export") {
@@ -1306,13 +1437,14 @@ function collectDraft() {
     const unit = choiceToUnit(choice, custom);
     const name = row.querySelector('[data-ing-field="name"]')?.value;
     const note = row.querySelector('[data-ing-field="note"]')?.value || "";
+    const aisleField = row.querySelector('[data-ing-field="aisle"]')?.value;
     const qty = String(quantity ?? "").trim();
     ingredients.push({
       quantity: qty === "" ? null : (Number.isFinite(Number(qty)) ? Number(qty) : parseFloat(qty) || qty),
       unit: unit || "",
       name: name || "",
       note,
-      aisle: guessAisle(name || ""),
+      aisle: aisleField || guessAisle(name || ""),
     });
   });
   state.draft = {
@@ -1436,6 +1568,28 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  if (e.target && e.target.matches("select.item-aisle")) {
+    const ids = (e.target.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const aisle = e.target.value;
+    const list = await storage.getActiveList();
+    for (const id of ids) {
+      const item = list.items.find((i) => i.id === id);
+      if (item) await storage.saveListItem({ ...item, aisle });
+    }
+    await refresh();
+    render();
+    return;
+  }
+  if (e.target && e.target.matches('[data-ing-field="name"]')) {
+    const row = e.target.closest(".ing-edit");
+    const aisleSel = row?.querySelector('[data-ing-field="aisle"]');
+    if (aisleSel && aisleSel.getAttribute("data-manual") !== "1") {
+      aisleSel.value = guessAisle(e.target.value || "");
+    }
+  }
+  if (e.target && e.target.matches('[data-ing-field="aisle"]')) {
+    e.target.setAttribute("data-manual", "1");
+  }
   if (e.target && e.target.matches && e.target.matches('[data-ing-field="unit-choice"]')) {
     const row = e.target.closest(".ing-edit");
     const extra = row?.querySelector(".ing-extra");
@@ -1541,6 +1695,19 @@ function onInput(e) {
       if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
     }, 200);
   }
+  if (e.target.id === "weaning-food-search") {
+    clearTimeout(onInput._t);
+    onInput._t = setTimeout(() => {
+      const usp = new URLSearchParams(currentRoute().params);
+      if (e.target.value) usp.set("q", e.target.value);
+      else usp.delete("q");
+      const q = usp.toString();
+      history.replaceState(null, "", "#/weaning/foods" + (q ? "?" + q : ""));
+      render();
+      const box = document.getElementById("weaning-food-search");
+      if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
+    }, 200);
+  }
 }
 
 
@@ -1619,6 +1786,8 @@ window.__recipesTest = {
   buildDocx,
   renderPrintHtml,
   tempsToCelsius,
+  loadWeaning,
+  persistAisles,
   refresh: async () => { await refresh(); render(); },
   state,
 };

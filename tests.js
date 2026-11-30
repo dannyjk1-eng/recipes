@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, guessAisle } from "./js/parse-recipe.js";
+import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName } from "./js/list-logic.js";
-import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL } from "./js/units.js";
+import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit } from "./js/units.js";
+import { fetchPageViaProxies, CORS_PROXIES } from "./js/sync.js";
 
 let passed = 0;
 let failed = 0;
@@ -125,6 +126,112 @@ try {
   failed += 1;
   console.log("  FAIL  live fetch — " + err);
 }
+
+
+
+section("HTML entities and notes");
+assert(decodeEntities("it&#39;s great") === "it's great", "decode &#39;");
+assert(decodeEntities("1 &amp; 2") === "1 & 2", "decode &amp;");
+const sugar = parseIngredientLine("1/4 cup brown sugar ((add more if you like it sweeter; use Monkfruit for Keto version))");
+assert(sugar.name === "brown sugar" && /add more/.test(sugar.note), "double brackets go to note", JSON.stringify(sugar));
+const sesame = parseIngredientLine("1 Tablespoon sesame oil ((see note))");
+assert(sesame.unit === "tbsp" && sesame.note.includes("see note") && sesame.name === "sesame oil", "see note", JSON.stringify(sesame));
+const ginger = parseIngredientLine("1/2 teaspoon fresh ginger (minced (see note))");
+assert(ginger.name === "fresh ginger" && /minced/.test(ginger.note) && /see note/.test(ginger.note), "nested parens", JSON.stringify(ginger));
+
+section("Quantity ranges");
+const heat = parseIngredientLine("1/2 - 1 teaspoon crushed red pepper ((1/2 for mild and 1 teaspoon for spicy))");
+assert(heat.quantity === 0.5 && heat.unit === "tsp", "range uses the low end", JSON.stringify(heat));
+assert(/range/.test(heat.note) && /1\/2/.test(heat.note) && heat.name === "crushed red pepper", "range kept in note", JSON.stringify(heat));
+assert(heat.aisle === "cupboard", "crushed red pepper is cupboard", heat.aisle);
+
+section("Aisle and UK wording");
+const season = parseIngredientLine("salt and pepper to taste");
+assert(season.aisle === "cupboard", "salt and pepper is cupboard", season.aisle + " / " + season.name);
+assert(/spring onion/.test(parseIngredientLine("1/2 cup sliced green onions").name), "green onions become spring onions", parseIngredientLine("1/2 cup sliced green onions").name);
+
+section("Unit dropdown mapping");
+assert(unitToChoice("tablespoons").choice === "tbsp", "tablespoons -> tbsp");
+assert(unitToChoice("cloves").choice === "clove", "cloves -> clove");
+assert(unitToChoice("cans").choice === "tin", "cans -> tin");
+assert(unitToChoice("pint").choice === "__other__" && unitToChoice("pint").custom === "pint", "pint is Other", JSON.stringify(unitToChoice("pint")));
+assert(choiceToUnit("g", "") === "g", "choice g");
+assert(choiceToUnit("__other__", "pint") === "pint", "other pint");
+
+section("URL extraction from shared text");
+assert(extractRecipeUrl("https://www.bbcgoodfood.com/recipes/chilli-con-carne-recipe") === "https://www.bbcgoodfood.com/recipes/chilli-con-carne-recipe", "bare url");
+assert(extractRecipeUrl("Cheater Korean Beef https://www.the-girl-who-ate-everything.com/cheater-korean-beef/") === "https://www.the-girl-who-ate-everything.com/cheater-korean-beef/", "url in title text");
+assert(extractRecipeUrl("Look at this:\nhttps://example.com/recipe/pie.") === "https://example.com/recipe/pie", "strip trailing period");
+assert(extractRecipeUrl("no link here") === "", "no url");
+
+section("OCR / pasted heuristic parser");
+const ocr = parseOcrText(`Easy soup
+Serves 2
+Ingredients
+1 onion
+400g tomatoes
+Method
+1. Simmer everything together.`);
+assert(ocr && ocr.title === "Easy soup", "ocr title", ocr && ocr.title);
+assert(ocr.servings === 2, "ocr servings");
+assert(ocr.ingredients.length === 2, "ocr ingredients", String(ocr?.ingredients?.length));
+assert(/Simmer/.test(ocr.method) && !/Serves/.test(ocr.method), "ocr method", ocr.method);
+const bullets = parseOcrText(`Easy soup
+Ingredients
+¢ 400g tomatoes
+e 1 onion
+Method
+Simmer.`);
+assert(bullets && bullets.ingredients.some((i) => i.name === "tomatoes" && i.quantity === 400), "ocr strips bullets", JSON.stringify(bullets && bullets.ingredients));
+
+section("Korean beef JSON-LD fixture");
+const koreanHtml = `<html><script type="application/ld+json">${JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  name: "Easy Korean Ground Beef Bowls",
+  recipeYield: "6",
+  recipeIngredient: [
+    "1 pound ground beef",
+    "3 cloves garlic (minced)",
+    "1/4 cup brown sugar ((add more if you like it sweeter; use Monkfruit for Keto version))",
+    "1/4 cup low-sodium soy sauce",
+    "1 Tablespoon sesame oil ((see note))",
+    "1/2 teaspoon fresh ginger (minced (see note))",
+    "1/2 - 1 teaspoon crushed red pepper ((1/2 for mild and 1 teaspoon for spicy))",
+    "salt and pepper to taste",
+    "1/2 cup sliced green onions",
+  ],
+  recipeInstructions: [
+    { "@type": "HowToStep", text: "If going for a low carb option, it&#39;s great over lettuce too!" },
+  ],
+})}</script></html>`;
+const korean = parseJsonLdFromHtml(koreanHtml);
+assert(korean && korean.title.includes("Korean"), "korean title", korean && korean.title);
+assert(korean.ingredients.length === 9, "nine ingredients");
+assert(korean.method.includes("it's great"), "decoded apostrophe in method", korean.method);
+assert(korean.ingredients.some((i) => /spring onion/.test(i.name)), "spring onions");
+assert(korean.ingredients.some((i) => i.name === "crushed red pepper" && i.quantity === 0.5), "range pepper");
+
+section("Proxy fallback");
+assert(Array.isArray(CORS_PROXIES) && CORS_PROXIES.length >= 1, "at least one working proxy is configured");
+assert(CORS_PROXIES.every((p) => typeof p.build === "function"), "proxies have builders");
+// Local fallback: first proxy fails, second returns a fixture page from the dev server if it is running.
+const localFixture = "http://127.0.0.1:4173/fixtures/sample-recipe.html";
+try {
+  const failed = { name: "dead", build: () => "http://127.0.0.1:9/nope" };
+  const okp = { name: "local", build: () => localFixture };
+  const via = await fetchPageViaProxies(localFixture, [failed, okp], 3000);
+  if (via.ok) {
+    const rec = parseJsonLdFromHtml(via.html) || parsePastedText(via.html);
+    assert(Boolean(rec && rec.title), "fallback proxy returned a recipe", rec && rec.title);
+    assert(via.via === "local", "used the second proxy", via.via);
+  } else {
+    console.log("  skip  local proxy fallback (dev server not serving fixture)");
+  }
+} catch (err) {
+  console.log("  skip  proxy fallback — " + err);
+}
+
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

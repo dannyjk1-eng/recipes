@@ -1,3 +1,5 @@
+import { parseJsonLdFromHtml, parsePastedText } from "./parse-recipe.js";
+
 /**
  * Supabase sync. Off until APP_CONFIG.syncEnabled is true and credentials exist.
  * Last-write-wins using updated_at. Every row is written with the signed-in user_id.
@@ -84,28 +86,117 @@ function ownsUserId(table) {
 }
 
 /**
- * Fetch a recipe URL via the edge function (needed because browsers block most sites with CORS).
+ * Public CORS proxies tried when the Supabase import function is not configured.
+ * Only proxies that returned a real recipe page from this environment are listed.
+ * Each attempt is aborted after about 8 seconds.
+ */
+export const CORS_PROXIES = [
+  { name: "corsfix", build: (url) => "https://proxy.corsfix.com/?" + url },
+];
+
+/**
+ * Fetch a recipe URL via the edge function when configured, otherwise through
+ * public CORS proxies. Browsers block most recipe sites with CORS.
  */
 export async function fetchRecipeFromUrl(url) {
-  const endpoint = importFunctionUrl();
-  if (!endpoint) {
-    return { ok: false, reason: "no-function", message: "The import function is not set up yet. Paste the page text instead." };
+  const target = String(url || "").trim();
+  if (!/^https?:\/\//i.test(target)) {
+    return { ok: false, reason: "bad-url", message: "Please paste a full website address, starting with https://" };
   }
+
+  const endpoint = importFunctionUrl();
+  if (endpoint) {
+    const viaFn = await fetchViaSupabase(endpoint, target);
+    if (viaFn.ok) return viaFn;
+    // Fall through to proxies if the function is unreachable.
+  }
+
+  const html = await fetchPageViaProxies(target);
+  if (!html.ok) {
+    return {
+      ok: false,
+      reason: html.reason || "proxy-failed",
+      message: html.message || "I could not open that page automatically. Paste the page text below instead, or scan a screenshot.",
+    };
+  }
+  const parsed = parseJsonLdFromHtml(html.html) || parsePastedText(html.html);
+  if (!parsed) {
+    return {
+      ok: false,
+      reason: "no-recipe",
+      message: "That page opened, but I could not find a recipe on it. Paste the ingredients and method, or scan a screenshot.",
+    };
+  }
+  if (!parsed.sourceUrl) parsed.sourceUrl = target;
+  return { ok: true, recipe: parsed, via: html.via };
+}
+
+async function fetchViaSupabase(endpoint, url) {
   const c = globalThis.APP_CONFIG || {};
   const headers = { "Content-Type": "application/json" };
   if (c.supabaseAnonKey) headers.Authorization = "Bearer " + c.supabaseAnonKey;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ url }),
-  });
-  if (!res.ok) {
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      return { ok: false, reason: "http", message: "Import failed (" + res.status + "). " + text.slice(0, 200) };
+    }
+    const data = await res.json();
+    if (!data || !data.recipe) {
+      return { ok: false, reason: "no-recipe", message: data?.message || "No recipe was found on that page." };
+    }
+    return { ok: true, recipe: data.recipe, via: "supabase" };
+  } catch (err) {
+    return { ok: false, reason: "network", message: String(err.message || err) };
+  }
+}
+
+export async function fetchPageViaProxies(url, proxies = CORS_PROXIES, timeoutMs = 8000) {
+  const errors = [];
+  for (const proxy of proxies) {
+    const proxyUrl = typeof proxy.build === "function" ? proxy.build(url) : proxy;
+    try {
+      const html = await fetchWithTimeout(proxyUrl, timeoutMs);
+      if (html && html.length > 200) {
+        return { ok: true, html, via: proxy.name || "proxy" };
+      }
+      errors.push((proxy.name || "proxy") + ": empty");
+    } catch (err) {
+      errors.push((proxy.name || "proxy") + ": " + (err.name === "AbortError" ? "timed out" : String(err.message || err)));
+    }
+  }
+  return {
+    ok: false,
+    reason: "proxy-failed",
+    message: "I could not open that page automatically. Paste the page text below instead, or scan a screenshot.",
+    errors,
+  };
+}
+
+async function fetchWithTimeout(url, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      cache: "no-store",
+      headers: { Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8" },
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
     const text = await res.text();
-    return { ok: false, reason: "http", message: "Import failed (" + res.status + "). " + text.slice(0, 200) };
+    // allorigins /get wrapper, if ever used
+    if (text.startsWith("{")) {
+      try {
+        const data = JSON.parse(text);
+        if (data && typeof data.contents === "string") return data.contents;
+      } catch { /* not a wrapper */ }
+    }
+    return text;
+  } finally {
+    clearTimeout(timer);
   }
-  const data = await res.json();
-  if (!data || !data.recipe) {
-    return { ok: false, reason: "no-recipe", message: data?.message || "No recipe was found on that page." };
-  }
-  return { ok: true, recipe: data.recipe };
 }

@@ -10,8 +10,9 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 
 ## What works now
 
-- Add, edit and delete recipes, with tags and a servings scaler
-- Import from pasted page text or schema.org Recipe JSON-LD
+- Add, edit and delete recipes, with tags, a servings scaler, and a compact unit dropdown
+- Import from a website address (via a public page-fetch helper, or the Supabase function once it is set up), pasted page text, or schema.org Recipe JSON-LD
+- Scan a screenshot or photo on the phone (free, on-device text reading)
 - Add ingredients to a shopping list, grouped by aisle, with merged amounts
 - Tick off items, edit them, quick-add extras, clear ticked items, save and load a weekly template
 - Metric or imperial units
@@ -29,8 +30,8 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 These are written, but switched off or stubbed until you create the services:
 
 - **Supabase sign-in and phone-to-laptop sync.** The SQL migration and the sync module are in this repo. Sync stays off until you fill in `config.js`.
-- **Import from a website address without pasting.** The edge function is in `supabase/functions/import-recipe`. Until it is deployed, paste the page text (or the JSON-LD) instead. The parser is already tested against a live BBC Good Food recipe.
-- **In-app AI photo scanning.** The `scan-recipe` function is a stub for Gemini 3.5 Flash-Lite. Until a Gemini key is set, share the photo into the app to keep it, or send it to Recipe Bot in chat (free).
+- **A more reliable link importer.** The Supabase `import-recipe` function is still the preferred path once it is deployed. Until then the app tries a public page-fetch helper. If that helper cannot open a site, paste the page text or scan a screenshot.
+- **In-app AI photo scanning.** Free on-device scanning is already in the app. The `scan-recipe` function remains a stub for Gemini 3.5 Flash-Lite, for later.
 - **Live supermarket prices, receipt AI, infant section, and voice commands** belong to later versions, as in the design spec.
 
 ## Try it on your computer

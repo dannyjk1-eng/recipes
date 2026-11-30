@@ -45,6 +45,12 @@ export function normaliseUnit(unit) {
     teaspoon: "tsp", teaspoons: "tsp", tablespoon: "tbsp", tablespoons: "tbsp",
     pint: "pint", pints: "pint",
     cup: "cup", cups: "cup",
+    clove: "clove", cloves: "clove",
+    pinch: "pinch", pinches: "pinch",
+    tin: "tin", tins: "tin", can: "tin", cans: "tin",
+    pack: "pack", packs: "pack",
+    slice: "slice", slices: "slice",
+    bunch: "bunch", bunches: "bunch",
   };
   const key = String(unit).trim().toLowerCase().replace(/\./g, "");
   return aliases[key] || aliases[u] || key;
@@ -141,4 +147,69 @@ export function staysAsWritten(unit) {
   return !isConvertible(u);
 }
 
+
+/** Compact unit list for the edit form. Imported units map here where possible. */
+export const UNIT_CHOICES = [
+  { value: "", label: "(none)" },
+  { value: "g", label: "g" },
+  { value: "kg", label: "kg" },
+  { value: "ml", label: "ml" },
+  { value: "l", label: "l" },
+  { value: "tsp", label: "tsp" },
+  { value: "tbsp", label: "tbsp" },
+  { value: "cup", label: "cup" },
+  { value: "oz", label: "oz" },
+  { value: "lb", label: "lb" },
+  { value: "pinch", label: "pinch" },
+  { value: "clove", label: "clove" },
+  { value: "tin", label: "tin" },
+  { value: "pack", label: "pack" },
+  { value: "slice", label: "slice" },
+  { value: "bunch", label: "bunch" },
+  { value: "__other__", label: "Other…" },
+];
+
+const TO_CHOICE = {
+  "": "",
+  g: "g", gram: "g", grams: "g",
+  kg: "kg", kilogram: "kg", kilograms: "kg",
+  ml: "ml", millilitre: "ml", millilitres: "ml", milliliter: "ml", milliliters: "ml",
+  l: "l", litre: "l", litres: "l", liter: "l", liters: "l",
+  tsp: "tsp", teaspoon: "tsp", teaspoons: "tsp",
+  tbsp: "tbsp", tablespoon: "tbsp", tablespoons: "tbsp",
+  cup: "cup", cups: "cup",
+  oz: "oz", ounce: "oz", ounces: "oz",
+  lb: "lb", pound: "lb", pounds: "lb", lbs: "lb",
+  pinch: "pinch", pinches: "pinch",
+  clove: "clove", cloves: "clove",
+  tin: "tin", tins: "tin", can: "tin", cans: "tin",
+  pack: "pack", packs: "pack",
+  slice: "slice", slices: "slice",
+  bunch: "bunch", bunches: "bunch",
+};
+
+/**
+ * Map any imported or typed unit onto the dropdown.
+ * Returns { choice, custom } where choice is a UNIT_CHOICES value.
+ */
+export function unitToChoice(unit) {
+  const raw = String(unit || "").trim();
+  if (!raw) return { choice: "", custom: "" };
+  const key = raw.toLowerCase().replace(/\./g, "");
+  const normalised = normaliseUnit(raw);
+  if (Object.prototype.hasOwnProperty.call(TO_CHOICE, key)) {
+    return { choice: TO_CHOICE[key], custom: "" };
+  }
+  if (Object.prototype.hasOwnProperty.call(TO_CHOICE, normalised)) {
+    return { choice: TO_CHOICE[normalised], custom: "" };
+  }
+  return { choice: "__other__", custom: normalised || raw };
+}
+
+export function choiceToUnit(choice, custom) {
+  if (choice === "__other__") return String(custom || "").trim();
+  return choice || "";
+}
+
 export { COUNT_UNITS };
+

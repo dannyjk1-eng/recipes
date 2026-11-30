@@ -13,6 +13,16 @@ const UNIT_WORDS = [
   "pinches", "pinch", "dashes", "dash",
 ];
 
+const QTY = "(?:\\d+\\s+)?(?:\\d+\\s*\\/\\s*\\d+|[\\d.]+|[½¼¾⅓⅔⅛⅜⅝⅞])";
+const MODIFIERS = "heaped|level|rounded|packed|scant|generous";
+
+const UK_NAME_SWAPS = [
+  [/\bgreen onions\b/gi, "spring onions"],
+  [/\bgreen onion\b/gi, "spring onion"],
+  [/\bscallions\b/gi, "spring onions"],
+  [/\bscallion\b/gi, "spring onion"],
+];
+
 /**
  * Parse schema.org Recipe JSON-LD (object, array, or @graph) into a plain recipe.
  */
@@ -28,7 +38,7 @@ export function parseJsonLd(data) {
     servings: servings || 4,
     method,
     ingredients,
-    sourceUrl: recipe.url || recipe.mainEntityOfPage?.["@id"] || recipe.mainEntityOfPage || "",
+    sourceUrl: textOf(recipe.url) || recipe.mainEntityOfPage?.["@id"] || textOf(recipe.mainEntityOfPage) || "",
     sourceName: textOf(recipe.author?.name) || "",
     description: textOf(recipe.description) || "",
     image: images[0] || "",
@@ -38,17 +48,21 @@ export function parseJsonLd(data) {
 
 export function parseJsonLdFromHtml(html) {
   if (!html) return null;
+  const decoded = decodeEntities(String(html));
   const scripts = [];
   const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let m;
-  while ((m = re.exec(html))) scripts.push(m[1].trim());
+  while ((m = re.exec(decoded))) scripts.push(m[1].trim());
+  // Also try the raw HTML in case entities sat only in the script text
+  if (!scripts.length) {
+    const reRaw = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    while ((m = reRaw.exec(String(html)))) scripts.push(decodeEntities(m[1].trim()));
+  }
   for (const block of scripts) {
     try {
-      const data = JSON.parse(block);
-      const parsed = parseJsonLd(data);
+      const parsed = parseJsonLd(JSON.parse(block));
       if (parsed) return parsed;
     } catch {
-      // Some sites wrap JSON-LD in comments or include invalid trailing commas.
       try {
         const cleaned = block.replace(/^\/\*/, "").replace(/\*\/$/, "");
         const parsed = parseJsonLd(JSON.parse(cleaned));
@@ -66,7 +80,7 @@ export function parseJsonLdFromHtml(html) {
  */
 export function parsePastedText(text) {
   if (!text || !String(text).trim()) return null;
-  const raw = String(text).trim();
+  const raw = decodeEntities(String(text)).trim();
   if (raw.startsWith("{") || raw.startsWith("[")) {
     try {
       const parsed = parseJsonLd(JSON.parse(raw));
@@ -75,16 +89,30 @@ export function parsePastedText(text) {
       /* fall through */
     }
   }
-  const htmlParsed = raw.includes("<script") ? parseJsonLdFromHtml(raw) : null;
+  const htmlParsed = /<script/i.test(raw) ? parseJsonLdFromHtml(raw) : null;
   if (htmlParsed) return htmlParsed;
+  return parseOcrText(raw);
+}
 
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const title = lines[0] || "Untitled recipe";
+/**
+ * Heuristic parser for OCR or typed recipe text: title, ingredients and method.
+ */
+export function parseOcrText(text) {
+  if (!text || !String(text).trim()) return null;
+  const raw = decodeEntities(String(text)).replace(/\r\n/g, "\n").trim();
+  const lines = raw.split(/\n/).map((l) => tidyOcrLine(l)).filter(Boolean);
+  if (!lines.length) return null;
+  let title = lines[0].replace(/^#\s*/, "");
+  if (/^(ingredients?|method|instructions?|directions?|serves?)\b/i.test(title) || looksLikeIngredient(title)) {
+    title = "Untitled recipe";
+  }
   const servings = findServingsInLines(lines) || 4;
-  const { ingredients, method } = splitIngredientsAndMethod(lines.slice(1));
+  const rest = (title === "Untitled recipe" ? lines : lines.slice(1))
+    .filter((l) => !/^(serves?\s+[\d½¼¾⅓⅔]+|\d+\s+servings)\b/i.test(l));
+  const { ingredients, method } = splitIngredientsAndMethod(rest);
   if (!ingredients.length && !method) return null;
   return {
-    title: title.replace(/^#\s*/, ""),
+    title,
     servings,
     method,
     ingredients: ingredients.map(parseIngredientLine),
@@ -98,39 +126,103 @@ export function parsePastedText(text) {
 
 export function parseIngredientLine(line) {
   const original = typeof line === "string" ? line : textOf(line);
-  const text = original.replace(/\s+/g, " ").trim();
-  if (!text) {
-    return { name: "", quantity: null, unit: "", originalText: original, aisle: "other" };
+  const decoded = decodeEntities(original).replace(/\s+/g, " ").trim();
+  if (!decoded) {
+    return { name: "", quantity: null, unit: "", originalText: original, aisle: "other", note: "" };
   }
-  const modifiers = "heaped|level|rounded|packed|scant|generous|rounded";
-  const qtyUnit = new RegExp(
-    "^((?:\\d+\\s+)?(?:\\d+\\s*\\/\\s*\\d+|[\\d\\.]+|[½¼¾⅓⅔⅛⅜⅝⅞]))\\s*" +
-      "(?:(?:" + modifiers + ")\\s+)?" +
-      "(?:(" + UNIT_WORDS.sort((a, b) => b.length - a.length).map(esc).join("|") + ")(?![A-Za-z]))?\\s*(?:of\\s+)?(.*)$",
+  const pulled = pullNotes(decoded);
+  let work = pulled.text;
+  const notes = [];
+  if (pulled.note) notes.push(pulled.note);
+
+  const unitPattern = UNIT_WORDS.slice().sort((a, b) => b.length - a.length).map(esc).join("|");
+  const rangeRe = new RegExp(
+    "^(" + QTY + ")(?:\\s*[-–—]\\s*|\\s+to\\s+)(" + QTY + ")\\s*(?:(?:" + MODIFIERS + ")\\s+)?(?:(" + unitPattern + ")(?![A-Za-z]))?\\s*(?:of\\s+)?(.*)$",
     "i"
   );
-  const m = text.match(qtyUnit);
-  if (m) {
-    const quantity = parseNumber(m[1]);
-    const unit = m[2] ? normaliseUnit(m[2]) : "";
-    const name = (m[3] || "").trim() || text;
-    return { name, quantity, unit, originalText: original, aisle: guessAisle(name) };
+  const plainRe = new RegExp(
+    "^(" + QTY + ")\\s*(?:(?:" + MODIFIERS + ")\\s+)?(?:(" + unitPattern + ")(?![A-Za-z]))?\\s*(?:of\\s+)?(.*)$",
+    "i"
+  );
+
+  let quantity = null;
+  let unit = "";
+  let name = work;
+  const range = work.match(rangeRe);
+  if (range) {
+    quantity = parseNumber(range[1]);
+    const high = range[2];
+    unit = range[3] ? normaliseUnit(range[3]) : "";
+    name = (range[4] || "").trim() || work;
+    const lowLabel = String(range[1]).trim();
+    const highLabel = String(high).trim();
+    const unitLabel = range[3] ? String(range[3]).trim() : "";
+    notes.unshift(("range " + lowLabel + "–" + highLabel + (unitLabel ? " " + unitLabel : "")).trim());
+  } else {
+    const m = work.match(plainRe);
+    if (m) {
+      quantity = parseNumber(m[1]);
+      unit = m[2] ? normaliseUnit(m[2]) : "";
+      name = (m[3] || "").trim() || work;
+    }
   }
-  return { name: text, quantity: null, unit: "", originalText: original, aisle: guessAisle(text) };
+
+  name = applyUkNames(name).replace(/[ ,;]+$/g, "").trim();
+  if (!name) name = applyUkNames(work);
+  return {
+    name,
+    quantity,
+    unit,
+    originalText: original,
+    aisle: guessAisle(name),
+    note: notes.filter(Boolean).join("; "),
+  };
+}
+
+export function extractRecipeUrl(text) {
+  if (!text) return "";
+  const raw = decodeEntities(String(text)).trim();
+  if (/^https?:\/\/\S+$/i.test(raw)) return raw.replace(/[.,);>\]]+$/g, "");
+  const matches = raw.match(/https?:\/\/[^\s<>"'\\\]]+/gi) || [];
+  const cleaned = matches.map((u) => u.replace(/[.,);:]+$/g, "")).filter((u) => /^https?:\/\//i.test(u));
+  if (cleaned.length) return cleaned[0];
+  if (/^www\.[^\s]+\.[^\s]+/i.test(raw)) return "https://" + raw.replace(/[.,);>\]]+$/g, "");
+  return "";
+}
+
+export function decodeEntities(str) {
+  if (str == null) return "";
+  const named = {
+    amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+    ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“",
+    frac12: "½", frac14: "¼", frac34: "¾",
+  };
+  return String(str).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (_, ent) => {
+    const e = ent.toLowerCase();
+    if (e.startsWith("#x")) {
+      const n = parseInt(e.slice(2), 16);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : _;
+    }
+    if (e.startsWith("#")) {
+      const n = parseInt(e.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : _;
+    }
+    return Object.prototype.hasOwnProperty.call(named, e) ? named[e] : _;
+  });
 }
 
 export function guessAisle(name) {
   const n = (name || "").toLowerCase();
   const groups = [
-    ["cupboard", /(\bcan\b|\btin\b|canned|purée|puree|passata|paste|stock cube|tomato puree|chopped tomato|chilli powder|chili powder|\bpowder\b)/],
-    ["fruit and veg", /(onion|garlic|pepper|chilli|chili|tomato|carrot|celery|leek|potato|mushroom|spinach|lettuce|salad|courgette|zucchini|aubergine|eggplant|cucumber|apple|banana|lemon|lime|orange|herb|parsley|coriander|cilantro|basil|mint|ginger|avocado|cabbage|broccoli|pea|bean sprout|spring onion|shallot)/],
-    ["meat", /(beef|mince|minced|steak|pork|lamb|chicken|turkey|bacon|sausage|ham|pancetta|chorizo|duck|meat|turkey)/],
+    ["cupboard", /(\bsalt and pepper\b|\bblack pepper\b|\bwhite pepper\b|\bpepper to taste\b|\bcrushed red pepper\b|\bred pepper flakes\b|\bchilli flakes\b|\bchili flakes\b|\bchilli powder\b|\bchili powder\b|\bpowder\b|\bsalt\b|\bcan\b|\btin\b|canned|purée|puree|passata|paste|stock cube|tomato puree|chopped tomato)/],
+    ["fruit and veg", /(onion|garlic|bell pepper|red pepper|green pepper|yellow pepper|sweet pepper|chilli|chili|tomato|carrot|celery|leek|potato|mushroom|spinach|lettuce|salad|courgette|zucchini|aubergine|eggplant|cucumber|apple|banana|lemon|lime|orange|herb|parsley|coriander|cilantro|basil|mint|ginger|avocado|cabbage|broccoli|pea|bean sprout|spring onion|shallot)/],
+    ["meat", /(beef|mince|minced|steak|pork|lamb|chicken|turkey|bacon|sausage|ham|pancetta|chorizo|duck|meat)/],
     ["fish", /(fish|salmon|cod|tuna|prawn|shrimp|haddock|mackerel|anchov)/],
     ["dairy", /(milk|cream|butter|cheese|yoghurt|yogurt|creme fraiche|crème fraîche|egg|parmesan|cheddar|mozzarella)/],
     ["bakery", /(bread|roll|bun|baguette|tortilla|wrap|pitta|pita|flour|pastry|naan)/],
     ["frozen", /(frozen|ice cream)/],
     ["household", /(bin bag|bin liner|kitchen roll|foil|cling film|washing up|sponge|cleaner)/],
-    ["cupboard", /(oil|stock|spice|cumin|paprika|cinnamon|salt|pepper|sugar|flour|rice|pasta|noodle|bean|lentil|chickpea|tin|can |canned|purée|puree|paste|sauce|vinegar|soy|honey|mustard|ketchup|mayon|coconut|chocolate|cocoa|baking|yeast|couscous|quinoa|oat|cereal)/],
+    ["cupboard", /(oil|stock|spice|cumin|paprika|cinnamon|sugar|rice|pasta|noodle|bean|lentil|chickpea|sauce|vinegar|soy|honey|mustard|ketchup|mayon|coconut|chocolate|cocoa|baking|yeast|couscous|quinoa|oat|cereal)/],
   ];
   for (const [aisle, re] of groups) {
     if (re.test(n)) return aisle;
@@ -149,6 +241,37 @@ export const DEFAULT_AISLES = [
   "household",
   "other",
 ];
+
+function applyUkNames(name) {
+  let out = name || "";
+  for (const [re, to] of UK_NAME_SWAPS) out = out.replace(re, to);
+  return out.trim();
+}
+
+
+function tidyOcrLine(line) {
+  let l = String(line).replace(/\s+/g, " ").trim();
+  l = l.replace(/^(?:[^\w\d½¼¾⅓⅔]+|[a-z]\s+)(?=[\d½¼¾⅓⅔])/i, "");
+  return l.trim();
+}
+
+function pullNotes(text) {
+  const notes = [];
+  let s = String(text);
+  s = s.replace(/\(\(([^()]*)\)\)/g, (_, inner) => {
+    if (inner.trim()) notes.push(inner.trim());
+    return " ";
+  });
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/\(([^()]*)\)/g, (_, inner) => {
+      if (inner.trim()) notes.push(inner.trim());
+      return " ";
+    });
+  } while (s !== prev);
+  return { text: s.replace(/\s+/g, " ").replace(/[ ,;]+$/g, "").trim(), note: notes.filter(Boolean).join("; ") };
+}
 
 function findRecipe(data) {
   if (!data) return null;
@@ -175,10 +298,10 @@ function isRecipe(obj) {
 
 function extractMethod(instructions) {
   if (!instructions) return "";
-  if (typeof instructions === "string") return instructions.trim();
+  if (typeof instructions === "string") return decodeEntities(instructions).trim();
   const steps = [];
   for (const item of asArray(instructions)) {
-    if (typeof item === "string") steps.push(item.trim());
+    if (typeof item === "string") steps.push(decodeEntities(item).trim());
     else if (item && item["@type"] === "HowToSection") {
       const heading = textOf(item.name);
       const inner = extractMethod(item.itemListElement || item.steps);
@@ -243,10 +366,11 @@ function splitIngredientsAndMethod(lines) {
       if (looksLikeIngredient(line)) ingredients.push(line);
       else if (ingredients.length) { mode = "method"; method.push(line); }
       else method.push(line);
-    } else if (mode === "ing") ingredients.push(line);
-    else method.push(line);
+    } else if (mode === "ing") {
+      if (methodHead.test(line)) { mode = "method"; continue; }
+      ingredients.push(line);
+    } else method.push(line);
   }
-  // If we never found a method heading and treated everything as method first, swap if needed.
   if (!ingredients.length && method.length) {
     const maybe = method.filter(looksLikeIngredient);
     if (maybe.length >= 3) {
@@ -257,8 +381,13 @@ function splitIngredientsAndMethod(lines) {
 }
 
 function looksLikeIngredient(line) {
-  if (line.length > 140) return false;
-  return /^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[\d\.]+|[½¼¾⅓⅔⅛⅜⅝⅞])|\d)/.test(line);
+  if (!line || line.length > 160) return false;
+  if (/^(ingredients?|method|instructions?|directions?|steps?|serves?)\b/i.test(line)) return false;
+  if (new RegExp("^" + QTY).test(line)) return true;
+  if (/^(a\s+)?(pinch|dash|handful|splash|knob)\b/i.test(line)) return true;
+  if (new RegExp("^(" + UNIT_WORDS.map(esc).join("|") + ")\\b", "i").test(line)) return true;
+  if (/^salt and pepper\b/i.test(line)) return true;
+  return false;
 }
 
 function findServingsInLines(lines) {
@@ -271,10 +400,10 @@ function findServingsInLines(lines) {
 
 function textOf(value) {
   if (value == null) return "";
-  if (typeof value === "string") return value.trim();
+  if (typeof value === "string") return decodeEntities(value).trim();
   if (Array.isArray(value)) return value.map(textOf).filter(Boolean).join(", ");
   if (typeof value === "object") return textOf(value.name || value.text || value["@value"] || "");
-  return String(value);
+  return decodeEntities(String(value));
 }
 
 function asArray(value) {

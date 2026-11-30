@@ -1,8 +1,9 @@
 import * as storage from "./storage.js";
-import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
+import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle } from "./list-logic.js";
-import { formatQuantity, convertQuantity, METRIC, IMPERIAL } from "./units.js";
+import { formatQuantity, convertQuantity, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
+import { ocrImage } from "./ocr.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -14,6 +15,7 @@ const SHOPS = [
 
 const state = {
   ready: false,
+  scanStatus: "",
   view: "list",
   params: new URLSearchParams(),
   id: null,
@@ -57,7 +59,8 @@ async function boot() {
     go("/import?shared=1");
   }
   state.ready = true;
-  render();
+  const openedBundle = await openBundleFromUrl();
+  if (!openedBundle) render();
   if (isSyncConfigured()) {
     const result = await syncNow(storage);
     if (result.ok) { await refresh(); render(); }
@@ -71,7 +74,12 @@ async function refresh() {
   state.pantry = await storage.listPantry();
 }
 
-window.addEventListener("hashchange", () => { state.servings = null; state.flash = ""; render(); });
+window.addEventListener("hashchange", async () => {
+  state.servings = null;
+  state.flash = "";
+  if (await openBundleFromUrl()) return;
+  render();
+});
 window.addEventListener("online", () => render());
 window.addEventListener("offline", () => render());
 
@@ -264,7 +272,7 @@ function recipeView(id) {
   const ings = scaled.map((ing, i) => `
     <label class="ingredient-line">
       <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
-      <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}</span>
+      <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
     </label>`).join("");
   return `
     <header class="topbar">
@@ -291,38 +299,56 @@ function recipeView(id) {
   `;
 }
 
-function addView() {
+function importFormHtml() {
+  const progress = state.scanStatus
+    ? `<p class="scan-progress" id="scan-progress">${escapeHtml(state.scanStatus)}</p>`
+    : "";
   return `
-    <header class="topbar"><h1>Add a recipe</h1></header>
     ${flashHtml()}
-    <p class="hint">Most recipes come from a website. Paste the address below. If the site cannot be reached, paste the page text instead. You can also type a recipe, share one in from your Pixel, or send it to Recipe Bot in chat.</p>
+    ${progress}
     <div class="card">
-      <label for="recipe-url">Website address</label>
+      <label for="recipe-url">Paste a website address</label>
       <div class="quick-add">
-        <input type="url" id="recipe-url" placeholder="https://…" inputmode="url">
+        <input type="url" id="recipe-url" placeholder="https://www.bbcgoodfood.com/…" inputmode="url" autocomplete="url">
         <button class="btn btn-primary" data-action="import-url">Import</button>
       </div>
-      <p class="muted">Needs the import function once Supabase is set up. Until then, use paste text.</p>
+      <p class="muted">Paste a link from a recipe website, or share the page into the app from your phone.</p>
+    </div>
+    <div class="card">
+      <label>Scan a screenshot or photo</label>
+      <p class="muted">The phone reads the text for free. Check it over before saving. Works best on a clear, well-lit picture.</p>
+      <div class="toolbar">
+        <button class="btn btn-primary" data-action="scan-photo" type="button">Scan screenshot or photo</button>
+      </div>
+      <input type="file" id="scan-file" accept="image/*" hidden>
+      <p class="muted">AI scanning, which is more accurate, can be switched on later.</p>
     </div>
     <div class="card">
       <label for="paste-text">Or paste the page text, or JSON-LD</label>
       <textarea id="paste-text" placeholder="Paste a recipe, or the page source"></textarea>
       <div class="toolbar">
         <button class="btn btn-primary" data-action="import-paste">Parse text</button>
-        <a class="btn" href="#/edit/new" style="text-decoration:none">Type it in</a>
+        <a class="btn" href="#/edit/new">Type it in</a>
       </div>
     </div>
-    <p class="hint"><a href="#/import">Open the import tray</a> if you shared a photo or link from your phone.</p>
+  `;
+}
+
+function addView() {
+  return `
+    <header class="topbar"><h1>Add a recipe</h1></header>
+    <p class="hint">Most recipes come from a website. Paste the address, share a page from your phone, or scan a screenshot.</p>
+    ${importFormHtml()}
   `;
 }
 
 function importView() {
   return `
     <header class="topbar"><h1>Import</h1></header>
-    ${flashHtml()}
-    <p class="hint" id="shared-status">Checking for something shared from your phone…</p>
-    <div class="card" id="shared-box"></div>
-    <p><a href="#/add">Add a recipe another way</a></p>
+    <p class="hint">Paste a recipe link, scan a screenshot or photo, or share a page from your phone.</p>
+    <p class="hint" id="shared-status" hidden>Checking for something shared from your phone…</p>
+    <div class="card" id="shared-box" hidden></div>
+    ${importFormHtml()}
   `;
 }
 
@@ -332,12 +358,7 @@ function editView(id) {
     : (state.draft && state.draft.id === id ? state.draft : state.recipes.find((r) => r.id === id));
   if (!recipe) return `<p class="empty">That recipe was not found.</p>`;
   const ings = (recipe.ingredients && recipe.ingredients.length ? recipe.ingredients : [blankIng()]);
-  const ingRows = ings.map((ing, i) => `
-    <div class="ing-edit">
-      <input type="text" data-ing-field="quantity" data-i="${i}" value="${escapeHtml(ing.quantity ?? "")}" placeholder="Qty" inputmode="decimal">
-      <input type="text" data-ing-field="unit" data-i="${i}" value="${escapeHtml(ing.unit || "")}" placeholder="Unit">
-      <input type="text" data-ing-field="name" data-i="${i}" value="${escapeHtml(ing.name || "")}" placeholder="Ingredient">
-    </div>`).join("");
+  const ingRows = ings.map((ing, i) => ingredientEditRow(ing, i)).join("");
   const tags = Array.from(new Set([...DEFAULT_TAG_NAMES, ...(recipe.tags || [])]));
   const tagChips = tags.map((t) => {
     const on = (recipe.tags || []).includes(t);
@@ -369,6 +390,28 @@ function editView(id) {
       <a class="btn" href="${isNew ? "#/recipes" : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
     </div>
   `;
+}
+
+
+function ingredientEditRow(ing, i) {
+  const mapped = unitToChoice(ing.unit);
+  const options = UNIT_CHOICES.map((c) =>
+    `<option value="${escapeHtml(c.value)}" ${mapped.choice === c.value ? "selected" : ""}>${escapeHtml(c.label)}</option>`
+  ).join("");
+  const other = mapped.choice === "__other__";
+  const custom = other ? (mapped.custom || ing.unit || "") : "";
+  const hasNote = Boolean(ing.note);
+  const hasExtra = other || hasNote;
+  return `
+    <div class="ing-edit">
+      <input type="text" data-ing-field="quantity" data-i="${i}" value="${escapeHtml(ing.quantity ?? "")}" placeholder="Qty" inputmode="decimal" aria-label="Quantity">
+      <select data-ing-field="unit-choice" data-i="${i}" aria-label="Unit">${options}</select>
+      <input type="text" data-ing-field="name" data-i="${i}" value="${escapeHtml(ing.name || "")}" placeholder="Ingredient" aria-label="Ingredient">
+      <div class="ing-extra"${hasExtra ? "" : " hidden"}>
+        <input type="text" data-ing-field="unit-other" data-i="${i}" value="${escapeHtml(custom)}" placeholder="Other unit" aria-label="Other unit" ${other ? "" : "hidden"}>
+        <input type="text" data-ing-field="note" data-i="${i}" value="${escapeHtml(ing.note || "")}" placeholder="Note (optional)" aria-label="Note">
+      </div>
+    </div>`;
 }
 
 function blankIng() {
@@ -530,21 +573,33 @@ async function loadShared() {
   if (!status || !box) return;
   const pending = await storage.getPendingShare();
   if (!pending) {
-    status.textContent = "Nothing is waiting to be imported. From your Pixel, open a recipe page or photo and choose Share, then Recipes.";
+    status.hidden = true;
     box.hidden = true;
     box.innerHTML = "";
     return;
   }
+  const extracted = extractRecipeUrl(pending.url) || extractRecipeUrl(pending.text);
+  if (extracted && !pending.hasImage && !state._autoImported) {
+    state._autoImported = true;
+    status.hidden = false;
+    status.textContent = "Importing the shared link…";
+    box.hidden = true;
+    await importFromUrl(extracted);
+    return;
+  }
+  status.hidden = false;
   box.hidden = false;
   const bits = [];
-  if (pending.url) bits.push(`<p>Shared link: ${escapeHtml(pending.url)}</p>`);
-  if (pending.text) bits.push(`<p>Shared text:</p><pre style="white-space:pre-wrap">${escapeHtml(pending.text)}</pre>`);
-  if (pending.hasImage) bits.push(`<p>A photo or scan is attached (${escapeHtml(pending.imageName || "image")}). In-app AI scanning arrives in Version 2. You can send it to Recipe Bot in chat, or keep it here until then.</p>`);
+  if (extracted) bits.push(`<p>Shared link: ${escapeHtml(extracted)}</p>`);
+  else if (pending.url) bits.push(`<p>Shared link: ${escapeHtml(pending.url)}</p>`);
+  if (pending.text && !extracted) bits.push(`<p>Shared text:</p><pre style="white-space:pre-wrap">${escapeHtml(pending.text)}</pre>`);
+  if (pending.hasImage) bits.push(`<p>A photo or scan is attached (${escapeHtml(pending.imageName || "image")}). You can read it on this phone for free.</p>`);
   if (pending.title) bits.push(`<p class="muted">${escapeHtml(pending.title)}</p>`);
   box.innerHTML = bits.join("") + `
     <div class="toolbar">
-      ${pending.url ? `<button class="btn btn-primary" data-action="import-shared-url">Import this link</button>` : ""}
-      ${pending.text ? `<button class="btn btn-primary" data-action="import-shared-text">Parse shared text</button>` : ""}
+      ${extracted ? `<button class="btn btn-primary" data-action="import-shared-url">Import this link</button>` : ""}
+      ${pending.hasImage ? `<button class="btn btn-primary" data-action="scan-shared-image">Scan this photo</button>` : ""}
+      ${pending.text && !extracted ? `<button class="btn btn-primary" data-action="import-shared-text">Parse shared text</button>` : ""}
       <button class="btn" data-action="clear-shared">Dismiss</button>
     </div>`;
   status.textContent = "Something was shared into the app.";
@@ -691,11 +746,24 @@ async function handleAction(action, btn) {
     return;
   }
   if (action === "import-url" || action === "import-shared-url") {
-    const url = action === "import-shared-url"
-      ? (await storage.getPendingShare())?.url
-      : document.getElementById("recipe-url")?.value.trim();
+    const pending = action === "import-shared-url" ? await storage.getPendingShare() : null;
+    const raw = action === "import-shared-url"
+      ? (pending?.url || pending?.text || "")
+      : (document.getElementById("recipe-url")?.value || "");
+    const url = extractRecipeUrl(raw);
     if (!url) { state.flash = "Paste a website address first."; render(); return; }
     await importFromUrl(url);
+    return;
+  }
+  if (action === "scan-photo" || action === "scan-shared-image") {
+    if (action === "scan-shared-image") {
+      const pending = await storage.getPendingShare();
+      if (pending?.imageBlob) await scanAndReview(pending.imageBlob);
+      else state.flash = "No photo was attached.";
+      if (!pending?.imageBlob) render();
+      return;
+    }
+    document.getElementById("scan-file")?.click();
     return;
   }
   if (action === "import-paste" || action === "import-shared-text") {
@@ -822,12 +890,17 @@ function collectDraft() {
   const ingredients = [];
   document.querySelectorAll(".ing-edit").forEach((row) => {
     const quantity = row.querySelector('[data-ing-field="quantity"]')?.value;
-    const unit = row.querySelector('[data-ing-field="unit"]')?.value;
+    const choice = row.querySelector('[data-ing-field="unit-choice"]')?.value;
+    const custom = row.querySelector('[data-ing-field="unit-other"]')?.value;
+    const unit = choiceToUnit(choice, custom);
     const name = row.querySelector('[data-ing-field="name"]')?.value;
+    const note = row.querySelector('[data-ing-field="note"]')?.value || "";
+    const qty = String(quantity ?? "").trim();
     ingredients.push({
-      quantity: quantity === "" || quantity == null ? null : Number(quantity),
+      quantity: qty === "" ? null : (Number.isFinite(Number(qty)) ? Number(qty) : parseFloat(qty) || qty),
       unit: unit || "",
       name: name || "",
+      note,
       aisle: guessAisle(name || ""),
     });
   });
@@ -845,15 +918,72 @@ function collectDraft() {
 
 async function importFromUrl(url) {
   state.flash = "Looking up that page…";
+  state.scanStatus = "";
   render();
   const result = await fetchRecipeFromUrl(url);
   if (!result.ok) {
-    state.flash = result.message || "Could not import that link. Paste the page text instead.";
-    go("/add");
-    render();
+    state.flash = result.message || "I could not open that page automatically. Paste the page text below instead, or scan a screenshot.";
+    const hash = location.hash || "";
+    if (!hash.includes("/import") && !hash.includes("/add")) go("/import");
+    else render();
     return;
   }
   await openDraftFromParsed(result.recipe, "link");
+}
+
+async function scanAndReview(image) {
+  state.scanStatus = "Loading the scanner…";
+  state.flash = "";
+  render();
+  const progressEl = () => document.getElementById("scan-progress");
+  try {
+    const text = await ocrImage(image, (msg) => {
+      state.scanStatus = msg;
+      const el = progressEl();
+      if (el) el.textContent = msg;
+    });
+    const parsed = parseOcrText(text);
+    if (!parsed) {
+      state.scanStatus = "";
+      state.flash = "I could not find a recipe in that photo. Try a clearer picture, or type it in.";
+      render();
+      return;
+    }
+    state.scanStatus = "";
+    await openDraftFromParsed(parsed, "scan");
+    state.flash = "Check the details, then save. A line or two may need a tidy-up.";
+    render();
+  } catch (err) {
+    state.scanStatus = "";
+    state.flash = String(err.message || err);
+    render();
+  }
+}
+
+export function decodeBundle(bundle) {
+  const b64 = String(bundle).replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const binary = atob(padded);
+  try {
+    return decodeURIComponent(escape(binary));
+  } catch {
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+async function openBundleFromUrl() {
+  const hashParams = new URLSearchParams((location.hash.split("?")[1] || ""));
+  const bundle = hashParams.get("bundle") || new URLSearchParams(location.search).get("bundle");
+  if (!bundle) return false;
+  try {
+    const json = decodeBundle(bundle);
+    await openDraftFromParsed(JSON.parse(json), "share");
+    return true;
+  } catch {
+    state.flash = "That share link could not be read.";
+    return false;
+  }
 }
 
 async function importFromText(text) {
@@ -888,6 +1018,25 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  if (e.target && e.target.matches && e.target.matches('[data-ing-field="unit-choice"]')) {
+    const row = e.target.closest(".ing-edit");
+    const extra = row?.querySelector(".ing-extra");
+    const other = row?.querySelector('[data-ing-field="unit-other"]');
+    const isOther = e.target.value === "__other__";
+    if (other) other.hidden = !isOther;
+    if (extra) {
+      const note = row.querySelector('[data-ing-field="note"]');
+      extra.hidden = !isOther && !(note && note.value);
+    }
+    if (isOther) other?.focus();
+    return;
+  }
+  if (e.target && e.target.id === "scan-file") {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (file) await scanAndReview(file);
+    return;
+  }
   if (e.target.id === "units") {
     await storage.saveSettings({ units: e.target.value });
     await refresh();
@@ -970,21 +1119,19 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-const bundle = new URLSearchParams((location.hash.split("?")[1] || "")).get("bundle")
-  || new URLSearchParams(location.search).get("bundle");
-if (bundle) {
-  try {
-    const json = decodeURIComponent(escape(atob(bundle.replace(/-/g, "+").replace(/_/g, "/"))));
-    openDraftFromParsed(JSON.parse(json), "share");
-  } catch { /* ignore a bad bundle */ }
-}
-
 boot();
 
 window.__recipesTest = {
   parseJsonLdFromHtml,
   parsePastedText,
+  parseOcrText,
+  extractRecipeUrl,
   importFromText,
+  importFromUrl,
+  openDraftFromParsed,
+  decodeBundle,
+  fetchRecipeFromUrl,
+  scanAndReview,
   storage,
   refresh: async () => { await refresh(); render(); },
   state,

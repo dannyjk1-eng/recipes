@@ -36,6 +36,7 @@ create table if not exists public.recipe_ingredients (
   aisle text,
   optional boolean not null default false,
   original_text text,
+  note text,
   position integer not null default 0,
   updated_at timestamptz not null default now()
 );

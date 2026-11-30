@@ -122,6 +122,8 @@ a.btn-primary { color: #fff; }
 .btn[disabled] { opacity: 0.5; cursor: default; }
 
 input[type="text"], input[type="search"], input[type="url"], input[type="number"],
+select,
+
 textarea, select {
   width: 100%;
   border: 1px solid var(--line);
@@ -263,9 +265,29 @@ label { display: block; font-size: 0.85rem; color: var(--muted); margin: 0.7rem 
 .edit-fields { display: grid; gap: 0.2rem; }
 .ing-edit {
   display: grid;
-  grid-template-columns: 4.5rem 4.2rem 1fr;
+  grid-template-columns: 4.2rem 5.4rem 1fr;
+  gap: 0.3rem 0.35rem;
+  margin-bottom: 0.55rem;
+  align-items: center;
+}
+.ing-edit select,
+.ing-edit input {
+  min-width: 0;
+  width: 100%;
+}
+.ing-extra {
+  grid-column: 1 / -1;
+  display: flex;
   gap: 0.35rem;
-  margin-bottom: 0.35rem;
+}
+.ing-extra input { flex: 1; }
+.scan-progress {
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+  margin-bottom: 0.8rem;
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .offline-note { font-size: 0.8rem; color: var(--muted); }

@@ -179,6 +179,7 @@ export async function saveRecipe(recipe) {
       aisle: ing.aisle || "other",
       optional: Boolean(ing.optional),
       original_text: ing.originalText || ing.original_text || "",
+      note: ing.note || "",
       position: ing.position != null ? ing.position : i,
     });
   }

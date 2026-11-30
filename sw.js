@@ -1,4 +1,4 @@
-const CACHE = "djk-recipes-v1";
+const CACHE = "djk-recipes-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,8 +11,23 @@ const ASSETS = [
   "./js/parse-recipe.js",
   "./js/list-logic.js",
   "./js/sync.js",
+  "./js/ocr.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+];
+
+const TESSERACT_HOSTS = [
+  "cdn.jsdelivr.net",
+  "tessdata.projectnaptha.com",
+];
+
+const PROXY_HOSTS = [
+  "proxy.corsfix.com",
+  "corsproxy.io",
+  "api.allorigins.win",
+  "api.codetabs.com",
+  "cors.eu.org",
+  "api.cors.lol",
 ];
 
 self.addEventListener("install", (event) => {
@@ -36,6 +51,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (event.request.method !== "GET") return;
+
+  if (isProxyHost(url.hostname)) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
+
+  if (TESSERACT_HOSTS.includes(url.hostname)) {
+    event.respondWith(cacheFirst(event.request));
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fresh = fetch(event.request).then((res) => {
@@ -49,6 +75,22 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+function isProxyHost(host) {
+  return PROXY_HOSTS.some((h) => host === h || host.endsWith("." + h));
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  const res = await fetch(request);
+  if (res && res.ok) {
+    const copy = res.clone();
+    const cache = await caches.open(CACHE);
+    cache.put(request, copy);
+  }
+  return res;
+}
 
 async function handleShare(request) {
   try {

@@ -25,9 +25,9 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
   const serve = servings || recipe.servings || 4;
   const scaled = scaleIngredients(recipe.ingredients || [], recipe.servings || serve, serve);
   const ingredients = scaled.map((ing) => {
-    const conv = convertQuantity(ing.quantity, ing.unit, system);
+    const conv = convertQuantity(ing.quantity, ing.unit, system, ing.name);
     return {
-      display: formatQuantity(conv.quantity, conv.unit),
+      display: formatQuantity(conv.quantity, conv.unit, { approx: conv.approx }),
       name: ing.name || "",
       note: ing.note || "",
     };

@@ -150,8 +150,8 @@ function unitsToggleHtml() {
 
 function convertIng(ing) {
   const system = state.settings?.units || METRIC;
-  const converted = convertQuantity(ing.quantity, ing.unit, system);
-  return { ...ing, ...converted, display: formatQuantity(converted.quantity, converted.unit) };
+  const converted = convertQuantity(ing.quantity, ing.unit, system, ing.name);
+  return { ...ing, ...converted, display: formatQuantity(converted.quantity, converted.unit, { approx: converted.approx }) };
 }
 
 function render() {

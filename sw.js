@@ -1,4 +1,4 @@
-const CACHE = "djk-recipes-v6";
+const CACHE = "djk-recipes-v7";
 const ASSETS = [
   "./",
   "./index.html",

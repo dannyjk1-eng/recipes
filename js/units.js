@@ -1,6 +1,7 @@
 /** Metric / imperial conversion for weights, volumes and lengths.
  * Temperatures in method text always display in °C (Fahrenheit is converted).
- * Spoons, cups, counts and 'to taste' stay as written. Stored values stay canonical.
+ * Spoons, counts and 'to taste' stay as written. In Metric, cups display as grams or ml.
+ * Imperial keeps cups as written. Stored values stay canonical.
  */
 
 export const METRIC = "metric";
@@ -11,6 +12,7 @@ const OZ_G = 28.3495;
 const LB_G = 453.592;
 const FLOZ_ML = 28.4131;
 const INCH_CM = 2.54;
+export const US_CUP_ML = 240;
 
 const TO_METRIC = {
   g: { unit: "g", factor: 1 },
@@ -77,8 +79,10 @@ export function isConvertible(unit) {
   return Boolean(TO_METRIC[u]);
 }
 
-export function convertQuantity(quantity, fromUnit, system) {
+export function convertQuantity(quantity, fromUnit, system, name) {
   const u = normaliseUnit(fromUnit);
+  const ingredient = typeof name === "string" ? name : (name && name.name) || "";
+  if (u === "cup") return convertCup(quantity, system, ingredient);
   if (!isConvertible(u) || quantity == null || Number.isNaN(Number(quantity))) {
     return { quantity, unit: fromUnit || "" };
   }
@@ -89,6 +93,112 @@ export function convertQuantity(quantity, fromUnit, system) {
   if (dest.unit === u) return { quantity: Number(quantity), unit: dest.unit };
   return { quantity: roundConverted(dest.quantity, dest.unit), unit: dest.unit };
 }
+
+/**
+ * US cup = 240 ml. In Metric, known dry ingredients become grams, liquids
+ * become ml, and unknown solids become ml marked with ≈. Imperial keeps cups.
+ */
+export function convertCup(quantity, system, name) {
+  if (quantity == null || Number.isNaN(Number(quantity))) {
+    return { quantity, unit: "cup" };
+  }
+  const cups = Number(quantity);
+  if (system !== METRIC) return { quantity: cups, unit: "cup" };
+  return cupToMetric(cups, name);
+}
+
+export function cupToMetric(cups, name) {
+  if (isLiquidIngredient(name)) {
+    return metricVolumeFromCups(cups, false);
+  }
+  const density = densityPerCup(name);
+  if (density != null) {
+    const grams = Number(cups) * density;
+    if (grams >= 1000) return { quantity: roundConverted(grams / 1000, "kg"), unit: "kg", approx: false };
+    return { quantity: roundCupGrams(grams), unit: "g", approx: false };
+  }
+  return metricVolumeFromCups(cups, true);
+}
+
+function metricVolumeFromCups(cups, approx) {
+  const ml = Number(cups) * US_CUP_ML;
+  if (ml >= 1000) return { quantity: roundConverted(ml / 1000, "l"), unit: "l", approx };
+  return { quantity: roundConverted(ml, "ml"), unit: "ml", approx };
+}
+
+/** Grams from a cup conversion: nearest 5, or nearest 1 below 20 g. */
+export function roundCupGrams(n) {
+  if (!Number.isFinite(n)) return n;
+  const sign = n < 0 ? -1 : 1;
+  const abs = Math.abs(n);
+  const out = abs < 20 ? Math.round(abs) : Math.round(abs / 5) * 5;
+  return sign * out;
+}
+
+/**
+ * Grams per US cup (240 ml), most specific names first.
+ * Values are commonly cited kitchen weights (King Arthur, USDA, BBC-style).
+ */
+function wordRe(pattern) {
+  return new RegExp("\\b(?:" + pattern + ")\\b", "i");
+}
+
+const CUP_DENSITIES = [
+  { re: wordRe("self[- ]?rais(?:ing|ing) flour|self[- ]?rising flour"), g: 125 },
+  { re: wordRe("(?:plain|all[- ]?purpose|ap|white) flour"), g: 125 },
+  { re: wordRe("(?:bread|strong) flour"), g: 130 },
+  { re: wordRe("(?:wholemeal|whole[- ]?wheat|wholewheat) flour"), g: 120 },
+  { re: wordRe("cornflour|corn starch|cornstarch"), g: 120 },
+  { re: wordRe("polenta|cornmeal"), g: 160 },
+  { re: wordRe("flour"), g: 125 },
+  { re: wordRe("(?:icing|powdered|confectioners'?|confectioners) sugar"), g: 120 },
+  { re: wordRe("(?:caster|castor|superfine) sugar"), g: 200 },
+  { re: wordRe("(?:light brown|dark brown|soft brown|brown|muscovado|demerara) sugar"), g: 200 },
+  { re: wordRe("(?:granulated|white) sugar"), g: 200 },
+  { re: wordRe("sugar"), g: 200 },
+  { re: wordRe("cream cheese"), g: 225 },
+  { re: wordRe("butter|margarine"), g: 227 },
+  { re: wordRe("(?:basmati|jasmine|risotto|arborio)?\\s*rice"), g: 185 },
+  { re: wordRe("rolled oats|porridge oats|oatmeal|oats"), g: 90 },
+  { re: wordRe("cocoa powder|cocoa"), g: 85 },
+  { re: wordRe("honey"), g: 340 },
+  { re: wordRe("maple syrup|golden syrup|treacle|molasses|agave"), g: 340 },
+  { re: wordRe("peanut butter|almond butter|nut butter"), g: 270 },
+  { re: wordRe("(?:grated|shredded)\\s+(?:cheese|cheddar|parmesan|mozzarella|pecorino)"), g: 100 },
+  { re: wordRe("parmesan|cheddar|mozzarella"), g: 100 },
+  { re: wordRe("(?:desiccated|shredded|dried) coconut"), g: 80 },
+  { re: wordRe("breadcrumb|breadcrumbs|panko"), g: 60 },
+  { re: wordRe("(?:chopped |ground )?(?:almonds|walnuts|pecans|hazelnuts|peanuts|nuts)"), g: 120 },
+  { re: wordRe("red lentils|puy lentils|lentils"), g: 190 },
+  { re: wordRe("frozen peas|peas"), g: 140 },
+  { re: wordRe("frozen (?:sweet)?corn|sweetcorn"), g: 140 },
+  { re: wordRe("quinoa"), g: 170 },
+  { re: wordRe("couscous"), g: 180 },
+  { re: wordRe("chocolate chips|choc chips|chocolate"), g: 170 },
+  { re: wordRe("raisins|sultanas|dried fruit|currants"), g: 150 },
+  { re: wordRe("jam|marmalade"), g: 320 },
+  { re: wordRe("chickpeas|garbanzo"), g: 200 },
+  { re: wordRe("dried beans|black beans|kidney beans"), g: 190 },
+];
+
+const LIQUID_RE = wordRe("water|sparkling water|coconut milk|evaporated milk|buttermilk|almond milk|oat milk|soy milk|skimmed milk|semi[- ]skimmed milk|whole milk|milk|double cream|single cream|whipping cream|sour cream|heavy cream|cream|yogurt|yoghurt|cr[eè]me fra[iî]che|stock|broth|bouillon|olive oil|vegetable oil|sunflower oil|rapeseed oil|sesame oil|oil|soy sauce|fish sauce|worcestershire|ketchup|passata|tomato juice|lemon juice|lime juice|orange juice|apple juice|juice|red wine|white wine|wine|cider vinegar|wine vinegar|balsamic|vinegar|beer|cider|coffee|tea|sauce");
+
+export function isLiquidIngredient(name) {
+  const n = String(name || "").toLowerCase();
+  if (!n.trim()) return false;
+  if (wordRe("cream cheese|ice cream|coconut cream").test(n)) return false;
+  return LIQUID_RE.test(n);
+}
+
+export function densityPerCup(name) {
+  const n = String(name || "").toLowerCase();
+  if (!n.trim()) return null;
+  for (const row of CUP_DENSITIES) {
+    if (row.re.test(n)) return row.g;
+  }
+  return null;
+}
+
 
 function pickDisplayUnit(baseQty, baseUnit, system) {
   if (baseUnit === "g") {
@@ -141,7 +251,7 @@ export function roundQty(n) {
   return Math.round(n * 100) / 100;
 }
 
-export function formatQuantity(quantity, unit) {
+export function formatQuantity(quantity, unit, options) {
   if (quantity == null || quantity === "") {
     return unit ? String(unit) : "";
   }
@@ -150,7 +260,8 @@ export function formatQuantity(quantity, unit) {
   const u = normaliseUnit(unit);
   // Pounds are shown to 1 decimal place, not as a fraction (1.3 lb, not 1⅓ lb).
   const shown = (u === "lb" || u === "kg") ? formatDecimal(n, u === "lb" ? 1 : 2) : formatNumber(n);
-  return [shown, unit].filter(Boolean).join(" ");
+  const text = [shown, unit].filter(Boolean).join(" ");
+  return options && options.approx ? "≈ " + text : text;
 }
 
 function formatDecimal(n, places) {

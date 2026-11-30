@@ -23,7 +23,7 @@ export function mergeListItems(items, options = {}) {
     if (!item || item.skipped) continue;
     const key = mergeKey(item, system);
     const existing = groups.get(key);
-    const converted = convertForMerge(item);
+    const converted = convertForMerge(item, system);
     if (!existing) {
       groups.set(key, {
         key,
@@ -47,10 +47,10 @@ export function mergeListItems(items, options = {}) {
   }
   return Array.from(groups.values()).map((row) => {
     // Merge happens in metric; convert the total for display only.
-    const shown = convertQuantity(row.quantity, row.unit, system);
+    const shown = convertQuantity(row.quantity, row.unit, system, row.name);
     return {
       ...row,
-      display: formatQuantity(shown.quantity, shown.unit),
+      display: formatQuantity(shown.quantity, shown.unit, { approx: shown.approx }),
       sourceText: row.sources.join(", "),
     };
   });
@@ -80,8 +80,8 @@ export function groupByAisle(mergedItems, aisleOrder = DEFAULT_AISLES) {
 
 export function mergeKey(item, system = METRIC) {
   const name = normaliseName(item.name);
-  const converted = convertForMerge(item);
-  const unitFamily = unitFamilyOf(converted.unit);
+  const converted = convertForMerge(item, system);
+  const unitFamily = unitFamilyOf(converted.unit, converted.approx);
   return name + "|" + unitFamily;
 }
 
@@ -101,16 +101,27 @@ function displayName(name) {
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
-function convertForMerge(item) {
+function convertForMerge(item, system = METRIC) {
   const unit = normaliseUnit(item.unit || "");
+  if (unit === "cup") {
+    // Imperial keeps cups as cups, so they do not merge with grams or ml.
+    if (system !== METRIC) {
+      return { quantity: item.quantity == null ? null : Number(item.quantity), unit: "cup" };
+    }
+    const conv = convertQuantity(item.quantity, "cup", METRIC, item.name);
+    // Unknown solids stay in the cup family so they are not mixed with liquids.
+    if (conv.approx) return { quantity: item.quantity == null ? null : Number(item.quantity), unit: "cup", approx: true };
+    return conv;
+  }
   if (item.quantity == null || !isConvertible(unit)) {
     return { quantity: item.quantity == null ? null : Number(item.quantity), unit };
   }
-  return convertQuantity(item.quantity, unit, METRIC);
+  return convertQuantity(item.quantity, unit, METRIC, item.name);
 }
 
-function unitFamilyOf(unit) {
+function unitFamilyOf(unit, approx) {
   const u = normaliseUnit(unit);
+  if (approx && u === "cup") return "cup";
   if (["g", "kg", "oz", "lb"].includes(u)) return "weight";
   if (["ml", "l", "fl oz", "pint"].includes(u)) return "volume";
   if (["cm", "mm", "inch"].includes(u)) return "length";

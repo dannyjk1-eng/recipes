@@ -4,7 +4,7 @@ import * as storage from "./js/storage.js";
 import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName, listIngredientsFromRecipe } from "./js/list-logic.js";
 import { buildDocx, listZipEntries, readZipEntry, recipeExportModel, renderPrintHtml, recipeFilename } from "./js/export-docx.js";
-import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML, tempsToCelsius, fahrenheitToCelsius } from "./js/units.js";
+import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML, tempsToCelsius, fahrenheitToCelsius, US_CUP_ML, densityPerCup, isLiquidIngredient, cupToMetric } from "./js/units.js";
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
 import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
 
@@ -49,12 +49,77 @@ assert(fromOz.unit === "g" && fromOz.quantity === 115, "g nearest 5 above 100 wh
 const stayG = convertQuantity(103, "g", METRIC);
 assert(stayG.unit === "g" && stayG.quantity === 103, "stored grams are not re-rounded in metric", JSON.stringify(stayG));
 const cup = convertQuantity(1, "cup", IMPERIAL);
-assert(cup.unit === "cup" && cup.quantity === 1, "cups stay as written", JSON.stringify(cup));
+assert(cup.unit === "cup" && cup.quantity === 1, "cups stay as written in imperial", JSON.stringify(cup));
 assert(staysAsWritten("tbsp") && staysAsWritten("tsp") && staysAsWritten("to taste"), "spoons and to taste stay as written");
 const inch = convertQuantity(2.54, "cm", IMPERIAL);
 assert(inch.unit === "inch" && Math.abs(inch.quantity - 1) < 0.05, "2.54 cm is about 1 inch", JSON.stringify(inch));
 const backCm = convertQuantity(1, "inch", METRIC);
 assert(backCm.unit === "cm" && Math.abs(backCm.quantity - 2.5) <= 0.1, "1 inch is about 2.5 cm", JSON.stringify(backCm));
+
+section("Cups to metric");
+assert(US_CUP_ML === 240, "US cup is 240 ml");
+assert(densityPerCup("plain flour") === 125 && densityPerCup("self-raising flour") === 125, "flour is 125 g per cup");
+assert(densityPerCup("caster sugar") === 200 && densityPerCup("granulated sugar") === 200 && densityPerCup("brown sugar") === 200, "sugars are 200 g per cup");
+assert(densityPerCup("icing sugar") === 120, "icing sugar is 120 g per cup");
+assert(densityPerCup("butter") === 227, "butter is 227 g per cup");
+assert(densityPerCup("rice") === 185 && densityPerCup("oats") === 90 && densityPerCup("cocoa") === 85, "rice, oats and cocoa densities");
+assert(densityPerCup("honey") === 340, "honey is 340 g per cup");
+assert(densityPerCup("grated cheese") === 100, "grated cheese is 100 g per cup");
+assert(densityPerCup("desiccated coconut") === 80, "desiccated coconut is 80 g per cup");
+assert(densityPerCup("breadcrumbs") === 60 && densityPerCup("chopped nuts") === 120, "breadcrumbs and nuts");
+assert(densityPerCup("lentils") === 190 && densityPerCup("frozen peas") === 140, "lentils and frozen peas");
+assert(isLiquidIngredient("milk") && isLiquidIngredient("chicken stock") && isLiquidIngredient("soy sauce") && isLiquidIngredient("olive oil"), "common liquids are recognised");
+assert(!isLiquidIngredient("cream cheese") && !isLiquidIngredient("plain flour"), "cream cheese and flour are not liquids");
+const flourCup = convertQuantity(1, "cup", METRIC, "plain flour");
+assert(flourCup.unit === "g" && flourCup.quantity === 125, "1 cup plain flour is 125 g", JSON.stringify(flourCup));
+const butterCup = convertQuantity(1, "cup", METRIC, "butter");
+assert(butterCup.unit === "g" && butterCup.quantity === 225, "1 cup butter (227 g) rounds to 225 g", JSON.stringify(butterCup));
+const halfFlour = convertQuantity(0.5, "cup", METRIC, "plain flour");
+assert(halfFlour.unit === "g" && halfFlour.quantity === 65, "½ cup flour is 65 g", JSON.stringify(halfFlour));
+const thirdSugar = convertQuantity(1 / 3, "cup", METRIC, "caster sugar");
+assert(thirdSugar.unit === "g" && thirdSugar.quantity === 65, "⅓ cup caster sugar is 65 g", JSON.stringify(thirdSugar));
+const fiveFourths = convertQuantity(1.25, "cup", METRIC, "plain flour");
+assert(fiveFourths.unit === "g" && fiveFourths.quantity === 155, "1¼ cups flour is 155 g", JSON.stringify(fiveFourths));
+const smallG = convertQuantity(0.125, "cup", METRIC, "plain flour");
+assert(smallG.unit === "g" && smallG.quantity === 16, "⅛ cup flour (15.6 g) rounds to 16 g below 20", JSON.stringify(smallG));
+const milkCup = convertQuantity(1, "cup", METRIC, "milk");
+assert(milkCup.unit === "ml" && milkCup.quantity === 240 && !milkCup.approx, "1 cup milk is 240 ml", JSON.stringify(milkCup));
+const soyCup = convertQuantity(0.25, "cup", METRIC, "low-sodium soy sauce");
+assert(soyCup.unit === "ml" && soyCup.quantity === 60, "¼ cup soy sauce is 60 ml", JSON.stringify(soyCup));
+const unknownCup = convertQuantity(1, "cup", METRIC, "zaatar blend");
+assert(unknownCup.unit === "ml" && unknownCup.quantity === 240 && unknownCup.approx, "unknown solid falls back to ml", JSON.stringify(unknownCup));
+assert(formatQuantity(unknownCup.quantity, unknownCup.unit, { approx: true }) === "≈ 240 ml", "unknown cups show an approximate marker");
+assert(convertQuantity(1, "cup", IMPERIAL, "plain flour").unit === "cup", "imperial keeps cups");
+assert(convertQuantity(2, "tbsp", METRIC, "plain flour").unit === "tbsp", "tablespoons stay as written");
+assert(convertQuantity(1, "tsp", METRIC, "caster sugar").unit === "tsp", "teaspoons stay as written");
+
+const cupMerge = mergeListItems([
+  { name: "plain flour", quantity: 1, unit: "cup", aisle: "cupboard", sourceTitle: "Cake" },
+  { name: "plain flour", quantity: 125, unit: "g", aisle: "cupboard", sourceTitle: "Biscuits" },
+], { system: METRIC });
+const flourRow = cupMerge.find((r) => /flour/i.test(r.name));
+assert(flourRow && flourRow.display === "250 g", "1 cup flour merges with 125 g flour in metric", flourRow && flourRow.display);
+const milkMerge = mergeListItems([
+  { name: "milk", quantity: 1, unit: "cup", aisle: "dairy", sourceTitle: "Pancakes" },
+  { name: "milk", quantity: 100, unit: "ml", aisle: "dairy", sourceTitle: "Sauce" },
+], { system: METRIC });
+const milkRow = milkMerge.find((r) => /milk/i.test(r.name));
+assert(milkRow && milkRow.display === "340 ml", "1 cup milk merges with 100 ml milk", milkRow && milkRow.display);
+const impCups = mergeListItems([
+  { name: "plain flour", quantity: 1, unit: "cup", aisle: "cupboard" },
+], { system: IMPERIAL });
+assert(impCups[0] && /cup/.test(impCups[0].display), "imperial list keeps cups", impCups[0] && impCups[0].display);
+const exportCups = recipeExportModel({
+  title: "Cup cake",
+  servings: 1,
+  ingredients: [
+    { name: "plain flour", quantity: 1, unit: "cup" },
+    { name: "milk", quantity: 1, unit: "cup" },
+  ],
+  method: "Mix.",
+}, { system: METRIC });
+assert(exportCups.ingredients.some((i) => i.display === "125 g" && /flour/i.test(i.name)), "metric export shows flour in grams", JSON.stringify(exportCups.ingredients));
+assert(exportCups.ingredients.some((i) => i.display === "240 ml" && /milk/i.test(i.name)), "metric export shows milk in ml", JSON.stringify(exportCups.ingredients));
 
 section("Method text conversion");
 const method = "Bake at 180°C (gas mark 4) for 20 minutes. Roll to 2.5 cm thick.";
@@ -654,6 +719,28 @@ section("Stocks, sauces and spice mixes");
   assert(exported.uses.some((u) => u.title === "Madras spice mix"), "export lists linked bases");
   const mixModel = recipeExportModel({ ...mix, kindLabel: "Spice mix" }, {});
   assert(mixModel.yieldText === "1 jar" && /3 months/.test(mixModel.storageNote), "export includes yield and storage");
+
+  const sauce = await storage.saveRecipe({
+    title: "Tomato sauce",
+    kind: "base",
+    subtype: "sauce",
+    yieldText: "1 litre",
+    storageNote: "Keeps 3 days in the fridge, or 3 months frozen.",
+    servings: 1,
+    method: "Simmer the tomatoes until thick.",
+    ingredients: [{ name: "tinned tomatoes", quantity: 800, unit: "g", aisle: "cupboard" }],
+    comments: [{ text: "Used a tin of cherry tomatoes — sweeter, no extra sugar needed.", author: "Danny", createdAt: "2026-11-30T20:30:00.000Z" }],
+    tags: [],
+  });
+  assert(sauce.kind === "base" && sauce.subtype === "sauce" && sauce.comments.length === 1, "a sauce can have comments");
+  assert(sauce.comments[0].text.includes("cherry tomatoes") && sauce.comments[0].author === "Danny", "sauce comment text and author are kept");
+  const sauceExport = recipeExportModel({ ...sauce, kindLabel: "Sauce" }, { includeNotes: true });
+  assert(sauceExport.comments.length === 1 && /cherry tomatoes/.test(sauceExport.comments[0].text), "sauce comments are included in the export model");
+  const saucePrint = renderPrintHtml({ ...sauce, kindLabel: "Sauce" }, { includeNotes: true });
+  assert(/Tomato sauce/.test(saucePrint) && /Notes/.test(saucePrint) && /cherry tomatoes/.test(saucePrint), "print/PDF of a sauce includes notes", saucePrint);
+  const sauceDocx = await buildDocx({ ...sauce, kindLabel: "Sauce" }, { includeNotes: true });
+  const sauceXml = readZipEntry(sauceDocx, "word/document.xml");
+  assert(/Tomato sauce/.test(sauceXml) && /cherry tomatoes/.test(sauceXml) && /Notes/.test(sauceXml), "Word export of a sauce includes notes");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

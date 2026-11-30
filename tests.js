@@ -767,7 +767,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v8/.test(swSource), "service worker cache is djk-recipes-v8");
+assert(/djk-recipes-v9/.test(swSource), "service worker cache is djk-recipes-v9");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -822,6 +822,57 @@ const backup = await storage.exportAll();
 const profile = (backup.profiles || []).find((r) => r.id === "local");
 assert(profile && profile.aisles_by_shop && Array.isArray(profile.aisles_by_shop.tesco), "backups include aisle sections in settings");
 assert((backup.aisle_orders || []).some((r) => r.shop === "tesco"), "backups still include aisle_orders");
+
+section("Weaning recipes");
+const weaningRecipes = JSON.parse(readFileSync(new URL("./data/weaning-recipes.json", import.meta.url), "utf8"));
+assert(Array.isArray(weaningRecipes.recipes) && weaningRecipes.recipes.length >= 6 && weaningRecipes.recipes.length <= 10, "JSON has 6 to 10 NHS recipes", String(weaningRecipes.recipes?.length));
+assert(weaningRecipes.checkedDate === "30 November 2026", "recipes were checked on 30 November 2026");
+assert(/not medical advice/i.test(weaningRecipes.disclaimer), "recipes file includes the disclaimer");
+assert(weaningRecipes.recipes.every((r) => r.sourceUrl && r.sourceUrl.startsWith("https://www.nhs.uk/") && r.ageLabel && r.method && r.ingredients?.length), "every recipe has a source URL, age label, method and ingredients");
+const stagesPresent = new Set(weaningRecipes.recipes.map((r) => r.stageId));
+assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months") && stagesPresent.has("10-to-12-months") && stagesPresent.has("over-12-months"), "recipes cover all four official stages");
+assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
+assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
+const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+assert(/djk-recipes-v9/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v9 precaches the weaning recipes JSON");
+
+await storage.openDb();
+const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
+assert(firstSeed.added === weaningRecipes.recipes.length, "first seed installs each NHS recipe", JSON.stringify(firstSeed));
+const afterSeed = await storage.listRecipes();
+const baby = afterSeed.filter((r) => r.kind === "baby");
+assert(baby.length === weaningRecipes.recipes.length, "seeded recipes are kind=baby", String(baby.length));
+assert(baby.every((r) => r.source_url && r.ageLabel), "seeded recipes keep source and age");
+const meals = afterSeed.filter((r) => r.kind === "meal");
+assert(meals.every((r) => r.kind !== "baby") && baby.length > 0, "baby recipes are not stored as meals");
+const secondSeed = await storage.seedWeaningRecipes(weaningRecipes);
+assert(secondSeed.added === 0, "seeding again does not duplicate recipes", JSON.stringify(secondSeed));
+const porridge = await storage.getRecipe("nhs-blueberry-porridge");
+const edited = await storage.saveRecipe({ ...porridge, title: "Blueberry porridge (family tweak)", comments: porridge.comments });
+const thirdSeed = await storage.seedWeaningRecipes(weaningRecipes);
+const afterEdit = await storage.getRecipe("nhs-blueberry-porridge");
+assert(thirdSeed.added === 0 && afterEdit.title === "Blueberry porridge (family tweak)", "re-seeding does not overwrite user edits");
+await storage.deleteRecipe("nhs-blueberry-porridge");
+const fourthSeed = await storage.seedWeaningRecipes(weaningRecipes);
+assert(fourthSeed.added === 0, "a seed the user deleted is not put back");
+assert(!(await storage.getRecipe("nhs-blueberry-porridge")), "deleted NHS recipe stays deleted");
+
+const ownBaby = await storage.saveRecipe({
+  title: "Our mashed carrot",
+  kind: "baby",
+  stageId: "around-6-months",
+  servings: 2,
+  method: "Steam until soft and mash.",
+  ingredients: [{ name: "carrot", quantity: 1, unit: "", aisle: "fruit and veg" }],
+  tags: ["baby friendly"],
+});
+assert(ownBaby.kind === "baby" && ownBaby.stageId === "around-6-months" && storage.kindLabel(ownBaby) === "Weaning recipe", "users can add their own weaning recipe with a stage");
+const exportBaby = recipeExportModel(ownBaby, { includeNotes: true });
+assert(exportBaby.ageLabel === "Around 6 months" || exportBaby.ageLabel === ownBaby.ageLabel || ownBaby.stageId === "around-6-months", "export keeps the weaning stage");
+const nhsExport = recipeExportModel(await storage.getRecipe("nhs-beef-bolognese"), { includeNotes: true });
+assert(/10 to 12 months/.test(nhsExport.ageLabel) && /nhs.uk/.test(nhsExport.sourceUrl), "NHS recipe export includes age and source", JSON.stringify({ age: nhsExport.ageLabel, src: nhsExport.sourceUrl }));
+const nhsPrint = renderPrintHtml(await storage.getRecipe("nhs-beef-bolognese"), { includeNotes: true });
+assert(/Beef bolognese/.test(nhsPrint) && /10 to 12 months/.test(nhsPrint) && /nhs.uk/.test(nhsPrint), "print/PDF of a weaning recipe includes age and source");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

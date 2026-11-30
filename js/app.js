@@ -1,7 +1,7 @@
 import * as storage from "./storage.js";
 import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./aisles.js";
-import { loadWeaning, weaningViewHtml } from "./weaning.js";
+import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
@@ -48,12 +48,20 @@ function go(hash) {
   location.hash = hash.startsWith("#") ? hash : "#" + hash;
 }
 
+function isBabyContext() {
+  const route = currentRoute();
+  if (route.view === "weaning") return true;
+  if (route.params.get("kind") === "baby") return true;
+  const rec = (route.id && state.recipes.find((r) => r.id === route.id)) || state.draft;
+  return storage.normaliseRecipeKind(rec || {}).kind === "baby";
+}
+
 function navKey(view) {
   if (["list"].includes(view)) return "list";
+  if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "weaning";
   if (["recipes", "recipe", "add", "import", "edit"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
-  if (view === "pantry") return "pantry";
-  if (view === "weaning") return "more";
+  if (view === "pantry") return "more";
   return "more";
 }
 
@@ -61,6 +69,12 @@ async function boot() {
   await storage.openDb();
   await storage.migrateRecipeKinds();
   await storage.ensureDefaultTags();
+  try {
+    const seedData = await storage.loadWeaningRecipesData();
+    await storage.seedWeaningRecipes(seedData);
+  } catch (err) {
+    console.warn("Weaning recipes were not seeded.", err);
+  }
   state.settings = await storage.getSettings();
   await refresh();
   const pending = await storage.getPendingShare();
@@ -169,16 +183,73 @@ async function ensureWeaning() {
 }
 
 function weaningView(route) {
+  if ((route.id || "") === "recipes") return weaningRecipesView();
   if (state.weaningError && !state.weaning) {
     return `<header class="topbar"><h1>Baby &amp; weaning</h1></header>
+      ${weaningSubnavHtml("guide")}
       <p class="empty">${escapeHtml(state.weaningError)}</p>`;
   }
   if (!state.weaning) {
     void ensureWeaning();
     return `<header class="topbar"><h1>Baby &amp; weaning</h1></header>
+      ${weaningSubnavHtml("guide")}
       <p class="empty">Loading the weaning guide…</p>`;
   }
   return weaningViewHtml(state.weaning, route);
+}
+
+function weaningRecipesHref(patch = {}) {
+  const usp = new URLSearchParams(currentRoute().params);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v == null || v === "") usp.delete(k);
+    else usp.set(k, String(v));
+  }
+  const q = usp.toString();
+  return "/weaning/recipes" + (q ? "?" + q : "");
+}
+
+function weaningRecipesView() {
+  void ensureWeaning();
+  const q = (state.params.get("q") || "").toLowerCase();
+  const stage = state.params.get("stage") || "";
+  let list = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === "baby");
+  if (stage) list = list.filter((r) => (r.stageId || "") === stage);
+  if (q) list = list.filter((r) => (r.title + " " + (r.ageLabel || "") + " " + (r.tags || []).join(" ")).toLowerCase().includes(q));
+  const stageChips = `<div class="chips weaning-stages" role="group" aria-label="Weaning stage">
+    <a class="chip${stage ? "" : " active"}" href="#${weaningRecipesHref({ stage: "" })}">All stages</a>
+    ${storage.BABY_STAGES.map((s) => {
+      const on = stage === s.id;
+      return `<a class="chip${on ? " active" : ""}" href="#${weaningRecipesHref({ stage: on ? "" : s.id })}">${escapeHtml(s.label)}</a>`;
+    }).join("")}
+  </div>`;
+  const cards = list.length
+    ? list.map((r) => `
+        <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
+          <h2>${escapeHtml(r.title)}</h2>
+          <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+          ${r.source_url ? `<div class="muted">NHS Best Start in Life</div>` : ""}
+        </a>`).join("")
+    : `<p class="empty">No weaning recipes in this stage yet. Add your own, or reset to the NHS starters if you removed them.</p>`;
+  const disclaimer = state.weaning
+    ? disclaimerHtml(state.weaning, "top")
+    : `<p class="weaning-disclaimer">General guidance from the NHS, not medical advice. Ask your health visitor or GP about your baby, especially with allergies or medical conditions.</p>`;
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Weaning recipes</h1>
+        <div class="sub">${list.length} recipe${list.length === 1 ? "" : "s"} from NHS Start for Life, plus any you add</div>
+      </div>
+      <div class="toolbar" style="margin:0">
+        <button type="button" class="btn btn-primary" data-action="add-in-section">Add</button>
+      </div>
+    </header>
+    ${weaningSubnavHtml("recipes")}
+    ${flashHtml()}
+    ${disclaimer}
+    ${stageChips}
+    <input type="search" id="weaning-recipe-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search weaning recipes" aria-label="Search weaning recipes">
+    ${cards}
+  `;
 }
 
 function unitsSystem() {
@@ -348,6 +419,11 @@ function recipeCardMeta(r) {
     if (info.yieldText) bits.push("Makes " + info.yieldText);
     return bits.join(" · ");
   }
+  if (info.kind === "baby") {
+    const bits = [info.ageLabel || storage.babyStageLabel(info.stageId) || "Weaning recipe"];
+    bits.push("Serves " + (r.servings || 1));
+    return bits.join(" · ");
+  }
   return "Serves " + (r.servings || 4) + " · " + ((r.tags || []).join(", ") || "No tags");
 }
 
@@ -365,8 +441,15 @@ function recipesView() {
   const q = (state.params.get("q") || "").toLowerCase();
   const tag = state.params.get("tag") || "";
   const section = state.params.get("kind") === "base" ? "base" : "meal";
+  const showBaby = state.params.get("show") === "weaning";
   const subtype = state.params.get("subtype") || "";
-  let list = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === section);
+  let list = state.recipes.filter((r) => {
+    const kind = storage.normaliseRecipeKind(r).kind;
+    if (section === "base") return kind === "base";
+    if (kind === "meal") return true;
+    if (kind === "baby") return showBaby;
+    return false;
+  });
   if (section === "base" && subtype) list = list.filter((r) => r.subtype === subtype);
   if (q) list = list.filter((r) => (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q));
   if (tag) list = list.filter((r) => (r.tags || []).includes(tag));
@@ -434,6 +517,7 @@ function recipesView() {
     ${flashHtml()}
     ${kindToggle}
     ${subtypeChips}
+    ${section === "meal" ? `<div class="chips" style="margin-top:0">${`<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>`}</div>` : ""}
     ${exportNotes}
     <input type="search" id="recipe-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
     <div class="chips" style="margin-top:0.8rem">${chips}</div>
@@ -455,9 +539,14 @@ function recipeView(id) {
       <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
     </label>`).join("");
   const subBits = [
-    info.kind === "base" ? storage.kindLabel(recipe) : ((recipe.tags || []).join(" · ") || "Untagged"),
-    recipe.source_url ? "from a link" : "",
+    info.kind === "baby" ? (info.ageLabel || storage.babyStageLabel(info.stageId) || "Weaning recipe")
+      : (info.kind === "base" ? storage.kindLabel(recipe) : ((recipe.tags || []).join(" · ") || "Untagged")),
+    recipe.source_url ? (info.kind === "baby" ? "" : "from a link") : "",
   ].filter(Boolean);
+  const babySourceHtml = info.kind === "baby"
+    ? `<p class="weaning-recipe-source">${recipe.source_url ? `Source: <a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener">${escapeHtml(recipe.source_url)}</a>` : "Source not recorded."}${info.checkedDate ? ` · Checked ${escapeHtml(info.checkedDate)}` : ""}</p>`
+    : "";
+  const babyDisclaimer = info.kind === "baby" && state.weaning ? disclaimerHtml(state.weaning, "top") : (info.kind === "baby" ? `<p class="weaning-disclaimer">${escapeHtml(disclaimerText(state.weaning) || "General guidance from the NHS, not medical advice. Ask your health visitor or GP about your baby, especially with allergies or medical conditions.")}</p>` : "");
   const usesHtml = uses.length
     ? `<p class="uses-line">Uses: ${uses.map((b) => `<a href="#/recipe/${b.id}">${escapeHtml(b.title)}</a>`).join(", ")}</p>`
     : "";
@@ -481,12 +570,16 @@ function recipeView(id) {
   return `
     <header class="topbar">
       <div>
+        ${info.kind === "baby" ? `<p class="back-link"><a href="#/weaning/recipes">Weaning recipes</a></p>` : ""}
         <h1>${escapeHtml(recipe.title)}</h1>
         <div class="sub">${escapeHtml(subBits.join(" · "))}</div>
       </div>
       ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
+    ${babyDisclaimer}
+    ${recipe.description && info.kind === "baby" ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
+    ${babySourceHtml}
     ${amountHtml}
     ${usesHtml}
     <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
@@ -638,7 +731,7 @@ function editView(id) {
     </div>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="save-recipe">Save</button>
-      <a class="btn" href="${isNew ? "#/recipes" : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
+      <a class="btn" href="${isNew ? (storage.normaliseRecipeKind(recipe).kind === "baby" ? "#/weaning/recipes" : "#/recipes") : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
     </div>
   `;
 }
@@ -648,6 +741,7 @@ function kindFieldsHtml(recipe) {
   const info = storage.normaliseRecipeKind(recipe);
   const kindToggle = `<div class="kind-toggle" role="group" aria-label="Recipe type">
       <button type="button" class="unit-seg${info.kind === "meal" ? " is-on" : ""}" data-action="set-kind" data-kind="meal" aria-pressed="${info.kind === "meal"}">Meal</button>
+      <button type="button" class="unit-seg${info.kind === "baby" ? " is-on" : ""}" data-action="set-kind" data-kind="baby" aria-pressed="${info.kind === "baby"}">Weaning</button>
       <button type="button" class="unit-seg${info.kind === "base" ? " is-on" : ""}" data-action="set-kind" data-kind="base" aria-pressed="${info.kind === "base"}">Stock, sauce or spice mix</button>
     </div>`;
   if (info.kind === "base") {
@@ -675,6 +769,18 @@ function kindFieldsHtml(recipe) {
         </label>`;
       }).join("")}</div>`
     : `<p class="muted">Add a stock, sauce or spice mix first, then you can link it here.</p>`;
+  if (info.kind === "baby") {
+    const stageOpts = [`<option value="">Not set</option>`].concat(storage.BABY_STAGES.map((s) =>
+      `<option value="${s.id}" ${info.stageId === s.id ? "selected" : ""}>${escapeHtml(s.label)}</option>`
+    )).join("");
+    return `
+    <label>Type</label>
+    ${kindToggle}
+    <label for="ed-stage">Age stage (optional)</label>
+    <select id="ed-stage">${stageOpts}</select>
+    <label for="ed-servings">Servings</label>
+    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 4)}">`;
+  }
   return `
     <label>Type</label>
     ${kindToggle}
@@ -793,9 +899,13 @@ function moreView() {
   return `
     <header class="topbar"><div><h1>More</h1><div class="sub">${escapeHtml(syncNote)}</div></div></header>
     ${flashHtml()}
-    <a class="card weaning-nav-card" href="#/weaning">
+    <a class="card weaning-nav-card" href="#/weaning/recipes">
       <h2>Baby &amp; weaning</h2>
-      <div class="muted">How to prepare everyday foods, from NHS guidance.</div>
+      <div class="muted">Guide and NHS weaning recipes — also on the Weaning tab.</div>
+    </a>
+    <a class="card weaning-nav-card" href="#/pantry">
+      <h2>Pantry</h2>
+      <div class="muted">Foods you already have, used to untick ingredients on a recipe.</div>
     </a>
     <div class="card">
       <label for="units">Units</label>
@@ -1040,16 +1150,22 @@ async function handleAction(action, btn) {
   }
   if (action === "set-kind") {
     collectDraft();
-    const kind = btn.getAttribute("data-kind") === "base" ? "base" : "meal";
+    const raw = btn.getAttribute("data-kind");
+    const kind = raw === "base" || raw === "baby" ? raw : "meal";
     const subtype = kind === "base" ? (state.draft.subtype || "sauce") : "";
     state.draft = { ...state.draft, kind, subtype, servings: kind === "base" ? (state.draft.servings || 1) : (state.draft.servings || 4) };
     render();
     return;
   }
   if (action === "add-in-section") {
-    const section = currentRoute().params.get("kind") === "base" ? "base" : "meal";
+    const route = currentRoute();
+    const isBaby = route.view === "weaning" || route.params.get("kind") === "baby";
+    const section = route.params.get("kind") === "base" ? "base" : (isBaby ? "baby" : "meal");
     if (section === "base") {
       state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [], comments: [], kind: "base", subtype: "sauce", yieldText: "", storageNote: "", componentIds: [] };
+      go("/edit/new");
+    } else if (section === "baby") {
+      state.draft = { title: "", servings: 4, method: "", ingredients: [blankIng()], tags: ["baby friendly"], comments: [], kind: "baby", stageId: route.params.get("stage") || "", ageLabel: "", componentIds: [] };
       go("/edit/new");
     } else {
       go("/add");
@@ -1423,6 +1539,10 @@ function collectDraft() {
   const servings = Number(document.getElementById("ed-servings")?.value || existing.servings || (info.kind === "base" ? 1 : 4));
   const method = document.getElementById("ed-method")?.value ?? existing.method;
   const subtype = document.getElementById("ed-subtype")?.value || info.subtype;
+  const stageId = document.getElementById("ed-stage")?.value ?? info.stageId;
+  const ageLabel = info.kind === "baby"
+    ? (info.ageLabel && (stageId === info.stageId) ? info.ageLabel : (storage.babyStageLabel(stageId) || info.ageLabel || ""))
+    : info.ageLabel;
   const yieldText = document.getElementById("ed-yield")?.value ?? info.yieldText;
   const storageNote = document.getElementById("ed-storage")?.value ?? info.storageNote;
   const componentBoxes = document.querySelectorAll("[data-component-id]");
@@ -1461,6 +1581,9 @@ function collectDraft() {
     yieldText,
     storageNote,
     componentIds: info.kind === "base" ? [] : componentIds,
+    stageId,
+    ageLabel,
+    checkedDate: existing.checkedDate || info.checkedDate || "",
   };
 }
 
@@ -1705,6 +1828,19 @@ function onInput(e) {
       history.replaceState(null, "", "#/weaning/foods" + (q ? "?" + q : ""));
       render();
       const box = document.getElementById("weaning-food-search");
+      if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
+    }, 200);
+  }
+  if (e.target.id === "weaning-recipe-search") {
+    clearTimeout(onInput._t);
+    onInput._t = setTimeout(() => {
+      const usp = new URLSearchParams(currentRoute().params);
+      if (e.target.value) usp.set("q", e.target.value);
+      else usp.delete("q");
+      const q = usp.toString();
+      history.replaceState(null, "", "#/weaning/recipes" + (q ? "?" + q : ""));
+      render();
+      const box = document.getElementById("weaning-recipe-search");
       if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
     }, 200);
   }

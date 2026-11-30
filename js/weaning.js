@@ -61,6 +61,23 @@ function heading(text) {
   return `<h2 class="aisle-heading">${escapeHtml(text)}</h2>`;
 }
 
+export function weaningSubnavHtml(active) {
+  const tab = (id, href, label) => {
+    const on = active === id;
+    return `<a class="unit-seg${on ? " is-on" : ""}" href="${href}" ${on ? 'aria-current="page"' : ""}>${label}</a>`;
+  };
+  return `<div class="kind-toggle weaning-subnav" role="tablist" aria-label="Baby and weaning">
+    ${tab("guide", "#/weaning", "Guide")}
+    ${tab("recipes", "#/weaning/recipes", "Recipes")}
+  </div>`;
+}
+
+function withSubnav(active, html) {
+  if (!html.includes("</header>")) return weaningSubnavHtml(active) + html;
+  return html.replace("</header>", "</header>\n    " + weaningSubnavHtml(active), 1);
+}
+
+
 export function disclaimerHtml(data, position = "top") {
   const text = disclaimerText(data);
   if (!text) return "";
@@ -388,23 +405,25 @@ export function weaningViewHtml(data, route) {
     return `<header class="topbar"><h1>Baby &amp; weaning</h1></header>
       <p class="empty">The weaning guide could not be loaded.</p>`;
   }
-  if (page === "foods") return foodsHtml(data, { q, stage });
-  if (page === "food") return foodDetailHtml(data, extra, stage);
-  if (page === "avoid") return avoidHtml(data);
-  if (page === "allergens") return allergensHtml(data);
-  if (page === "choking") return chokingHtml(data);
-  return overviewHtml(data, stage);
+  let html;
+  if (page === "foods") html = foodsHtml(data, { q, stage });
+  else if (page === "food") html = foodDetailHtml(data, extra, stage);
+  else if (page === "avoid") html = avoidHtml(data);
+  else if (page === "allergens") html = allergensHtml(data);
+  else if (page === "choking") html = chokingHtml(data);
+  else html = overviewHtml(data, stage);
+  return withSubnav("guide", html);
 }
 
 export const WEANING_VIEWS = ["overview", "foods", "food", "avoid", "allergens", "choking"];
 
 export function htmlForWeaningView(data, view, opts = {}) {
   switch (view) {
-    case "foods": return foodsHtml(data, opts);
-    case "food": return foodDetailHtml(data, opts.foodId || "grapes", opts.stage);
-    case "avoid": return avoidHtml(data);
-    case "allergens": return allergensHtml(data);
-    case "choking": return chokingHtml(data);
-    default: return overviewHtml(data, opts.stage);
+    case "foods": return withSubnav("guide", foodsHtml(data, opts));
+    case "food": return withSubnav("guide", foodDetailHtml(data, opts.foodId || "grapes", opts.stage));
+    case "avoid": return withSubnav("guide", avoidHtml(data));
+    case "allergens": return withSubnav("guide", allergensHtml(data));
+    case "choking": return withSubnav("guide", chokingHtml(data));
+    default: return withSubnav("guide", overviewHtml(data, opts.stage));
   }
 }

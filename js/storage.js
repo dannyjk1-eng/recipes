@@ -130,26 +130,46 @@ export const BASE_SUBTYPES = [
   { value: "spice-mix", label: "Spice mix", plural: "Spice mixes" },
 ];
 
+export const BABY_STAGES = [
+  { id: "around-6-months", label: "Around 6 months" },
+  { id: "7-to-9-months", label: "7 to 9 months" },
+  { id: "10-to-12-months", label: "10 to 12 months" },
+  { id: "over-12-months", label: "12 months and over" },
+];
+
+export const WEANING_RECIPES_URL = "./data/weaning-recipes.json";
+
 export function normaliseRecipeKind(recipe = {}) {
-  const kind = recipe.kind === "base" ? "base" : "meal";
+  const kind = recipe.kind === "base" || recipe.kind === "baby" ? recipe.kind : "meal";
   const allowed = new Set(BASE_SUBTYPES.map((s) => s.value));
   const subtype = kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
   const componentIds = Array.isArray(recipe.componentIds)
     ? recipe.componentIds.filter(Boolean)
     : (Array.isArray(recipe.component_ids) ? recipe.component_ids.filter(Boolean) : []);
+  const stageAllowed = new Set(BABY_STAGES.map((s) => s.id));
+  const stageId = stageAllowed.has(recipe.stageId) ? recipe.stageId : (stageAllowed.has(recipe.stage_id) ? recipe.stage_id : "");
+  const ageLabel = String(recipe.ageLabel || recipe.age_label || "").trim();
   return {
     kind,
     subtype,
     yieldText: String(recipe.yieldText || recipe.yield_text || "").trim(),
     storageNote: String(recipe.storageNote || recipe.storage_note || "").trim(),
     componentIds,
+    stageId,
+    ageLabel,
+    checkedDate: String(recipe.checkedDate || recipe.checked_date || "").trim(),
   };
 }
 
 export function kindLabel(recipe) {
   const { kind, subtype } = normaliseRecipeKind(recipe);
-  if (kind !== "base") return "Meal";
-  return (BASE_SUBTYPES.find((s) => s.value === subtype) || { label: "Sauce" }).label;
+  if (kind === "base") return (BASE_SUBTYPES.find((s) => s.value === subtype) || { label: "Sauce" }).label;
+  if (kind === "baby") return "Weaning recipe";
+  return "Meal";
+}
+
+export function babyStageLabel(stageId, fallback = "") {
+  return (BABY_STAGES.find((s) => s.id === stageId) || {}).label || fallback || "";
 }
 
 export function linkedBases(recipe, recipes = []) {
@@ -162,7 +182,7 @@ export async function migrateRecipeKinds() {
   const recipes = await getAll("recipes");
   let n = 0;
   for (const r of recipes) {
-    if (r.kind === "meal" || r.kind === "base") continue;
+    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby") continue;
     const extra = normaliseRecipeKind({ ...r, kind: "meal" });
     await put("recipes", { ...r, kind: "meal", subtype: extra.subtype, yieldText: extra.yieldText, storageNote: extra.storageNote, componentIds: extra.componentIds });
     n += 1;
@@ -268,6 +288,9 @@ export async function saveRecipe(recipe) {
     yieldText: kindInfo.yieldText,
     storageNote: kindInfo.storageNote,
     componentIds: kindInfo.componentIds,
+    stageId: kindInfo.stageId,
+    ageLabel: kindInfo.ageLabel,
+    checkedDate: kindInfo.checkedDate,
     created_at: recipe.created_at || timestamp,
     updated_at: timestamp,
   });
@@ -592,6 +615,63 @@ export async function getPendingShare() {
 
 export async function clearPendingShare() {
   return remove("pending_shares", "latest");
+}
+
+export async function loadWeaningRecipesData(url = WEANING_RECIPES_URL) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not load weaning recipes.");
+  return res.json();
+}
+
+export function seedRecipeFromGuide(seed) {
+  const kindInfo = normaliseRecipeKind({ ...seed, kind: "baby" });
+  return {
+    id: seed.id,
+    title: seed.title,
+    servings: seed.servings || 4,
+    method: seed.method || "",
+    ingredients: seed.ingredients || [],
+    tags: seed.tags || ["baby friendly"],
+    comments: [],
+    description: seed.description || "",
+    kind: "baby",
+    stageId: kindInfo.stageId || seed.stageId || "",
+    ageLabel: kindInfo.ageLabel || seed.ageLabel || "",
+    checkedDate: seed.checkedDate || "",
+    source: "nhs-seed",
+    sourceUrl: seed.sourceUrl || seed.source_url || "",
+    source_url: seed.sourceUrl || seed.source_url || "",
+  };
+}
+
+/**
+ * Install built-in NHS weaning recipes once each. Existing rows (including
+ * user edits) are left alone. A seed that the user later deletes is not put back.
+ */
+export async function seedWeaningRecipes(data) {
+  const seeds = Array.isArray(data?.recipes) ? data.recipes : [];
+  let installed = await getMeta("weaning_recipe_seeds", []);
+  if (!Array.isArray(installed)) installed = [];
+  const installedSet = new Set(installed);
+  const existing = await listRecipes();
+  const byId = new Set(existing.map((r) => r.id));
+  const byUrl = new Set(existing.map((r) => r.source_url || r.sourceUrl).filter(Boolean));
+  let added = 0;
+  const nextInstalled = [...installedSet];
+  for (const seed of seeds) {
+    if (!seed?.id) continue;
+    if (installedSet.has(seed.id)) continue;
+    const url = seed.sourceUrl || seed.source_url || "";
+    if (byId.has(seed.id) || (url && byUrl.has(url))) {
+      nextInstalled.push(seed.id);
+      continue;
+    }
+    await saveRecipe(seedRecipeFromGuide(seed));
+    nextInstalled.push(seed.id);
+    added += 1;
+  }
+  await setMeta("weaning_recipe_seeds", nextInstalled);
+  return { added, installed: nextInstalled.length };
 }
 
 export async function exportAll() {

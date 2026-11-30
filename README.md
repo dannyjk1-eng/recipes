@@ -2,7 +2,7 @@
 
 A personal recipe catalogue and weekly shopping list. It runs as a simple website you can use on a laptop and install on an Android phone. The shopping list keeps working in the shop without a signal.
 
-This is Version 8. It is plain HTML, CSS and JavaScript, with no framework and no build step. A muted “Built by DJK” line sits in the footer.
+This is Version 9. It is plain HTML, CSS and JavaScript, with no framework and no build step. A muted “Built by DJK” line sits in the footer.
 
 Planned public address, once the repository is on GitHub Pages: https://dannyjk1-eng.github.io/recipes/
 
@@ -19,11 +19,12 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 - Print / Save as PDF from a recipe, or export one or more recipes to a Word (.docx) file
 - Notes and comments on each recipe, included in backups and, if you tick the box, in the PDF and Word file
 - Stocks, sauces and spice mixes as a recipe subsection, which you can link from a meal
-- Pantry (cupboard) list, used to pre-untick ingredients you already have
+- Pantry (cupboard) list, under More, used to pre-untick ingredients you already have
 - Weekly meal planner, and add that week to the list
 - Share a single recipe (system share sheet, or a copied link)
 - Custom aisle sections per shop (Tesco, Morrisons, Lidl): add, rename, reorder or remove sections (Other stays). Removing a section moves its items to Other
-- Baby and weaning section, from NHS guidance only (checked 30 November 2026), available offline
+- Baby and weaning guide, from NHS guidance only (checked 30 November 2026), available offline
+- Weaning recipes tab, with starter NHS Start for Life recipes you can add to the list, plus your own baby recipes
 - Reminder to photograph a receipt after you clear ticked items
 - Backup export and import
 - Installable as a PWA, with a versioned service worker cache

@@ -101,3 +101,24 @@ Food card IDs: `banana`, `avocado`, `broccoli`, `carrot`, `sweet-potato`, `apple
 
 - `/workspace/weaning-content/weaning.json`
 - `/workspace/weaning-content/SOURCES.md` (this file)
+
+
+## Weaning recipes transcribed for the app (fetched 30 November 2026)
+
+These 9 recipes were copied from official NHS Best Start in Life recipe pages fetched on **30 November 2026** (Europe/London). Ingredients, methods, age labels, portion counts and tips were taken from the page (including the schema.org Recipe data on the page). Nothing was invented, and no age label was changed.
+
+The listing page used to choose them: [Recipes and meal ideas](https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/).
+
+| Recipe | NHS age label | URL |
+| --- | --- | --- |
+| Root vegetable mash | 6 months or older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/root-vegetable-mash/ |
+| Steamed apple and pear | 6 months or older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/steamed-apple-and-pear/ |
+| Smashed avocado and banana | 6 months or older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/smashed-avocado-and-banana/ |
+| Veggie finger foods | 6 months and older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/veggie-finger-foods/ |
+| Blueberry porridge | 7 to 9 months | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/blueberry-porridge/ |
+| Pasta bolognese | 7 to 9 months | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/pasta-bolognese/ |
+| Beef bolognese | 10 to 12 months | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/beef-bolognese/ |
+| Squash and lentil soup | 10 to 12 months | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/squash-and-lentil-soup/ |
+| Fish curry | 12 months and older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/ |
+
+The file is `/workspace/weaning-content/recipes.json` (also shipped in the app as `data/weaning-recipes.json`).

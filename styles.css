@@ -508,6 +508,12 @@ a.chip.active { color: #fff; }
 .weaning-checked { margin: 0 0 0.3rem; }
 .back-link { margin: 0 0 0.25rem; font-size: 0.88rem; }
 .back-link a { font-weight: 650; text-decoration: none; }
+
+.kind-toggle { flex-wrap: wrap; }
+.kind-toggle .unit-seg { flex: 1 1 auto; }
+.weaning-subnav { margin: 0 0 0.85rem; }
+.weaning-recipe-source { font-size: 0.88rem; color: var(--muted); margin: 0 0 0.85rem; word-break: break-word; }
+
 .chips-row { margin: 0 0 0.7rem; }
 .item-aisle-label {
   display: block;

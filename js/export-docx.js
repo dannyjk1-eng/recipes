@@ -49,6 +49,8 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
     yieldText: recipe.yieldText || "",
     storageNote: recipe.storageNote || "",
     uses,
+    ageLabel: recipe.ageLabel || recipe.age_label || "",
+    checkedDate: recipe.checkedDate || recipe.checked_date || "",
   };
 }
 
@@ -57,7 +59,7 @@ export function renderPrintHtml(recipes, options = {}) {
   return models.map((m, i) => {
     const kindLine = m.kind === "base"
       ? `<p class="print-meta">${escapeHtml([m.kindLabel, m.yieldText ? "Makes " + m.yieldText : ""].filter(Boolean).join(" · "))}</p>`
-      : `<p class="print-meta">Serves ${escapeHtml(m.servings)}</p>`;
+      : `<p class="print-meta">${escapeHtml([m.ageLabel, "Serves " + m.servings].filter(Boolean).join(" · "))}</p>`;
     const tags = m.tags.length ? `<p class="print-meta">${escapeHtml(m.tags.join(" · "))}</p>` : "";
     const storage = m.storageNote ? `<p class="print-meta">${escapeHtml(m.storageNote)}</p>` : "";
     const uses = m.uses && m.uses.length
@@ -78,7 +80,7 @@ export function renderPrintHtml(recipes, options = {}) {
         }).join("")}`
       : "";
     const source = m.sourceUrl
-      ? `<p class="print-source">Source: ${escapeHtml(m.sourceUrl)}</p>`
+      ? `<p class="print-source">Source: ${escapeHtml(m.sourceUrl)}${m.checkedDate ? " · Checked " + escapeHtml(m.checkedDate) : ""}</p>`
       : "";
     return `<article class="print-recipe${i < models.length - 1 ? " print-break" : ""}">
       <h1>${escapeHtml(m.title)}</h1>

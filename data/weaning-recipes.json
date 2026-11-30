@@ -1,0 +1,602 @@
+{
+  "version": 1,
+  "title": "Weaning recipes",
+  "language": "en-GB",
+  "checkedDate": "30 November 2026",
+  "checkedDateIso": "2026-11-30",
+  "disclaimer": "General guidance from the NHS, not medical advice. Ask your health visitor or GP about your baby, especially with allergies or medical conditions.",
+  "listingUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/",
+  "listingTitle": "Recipes and meal ideas — NHS Best Start in Life",
+  "recipes": [
+    {
+      "id": "nhs-root-vegetable-mash",
+      "title": "Root vegetable mash",
+      "description": "A great duo of sweet potato and carrot, introducing a combination of flavours for your baby.",
+      "ageLabel": "6 months or older",
+      "stageId": "around-6-months",
+      "servings": 8,
+      "servingsText": "8 (approx)",
+      "prep": "5 mins",
+      "cook": "20 mins",
+      "ingredients": [
+        {
+          "originalText": "1 medium sweet potato, peeled and chopped",
+          "name": "medium sweet potato, peeled and chopped",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "1 medium carrot, peeled and chopped",
+          "name": "medium carrot, peeled and chopped",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        }
+      ],
+      "method": "1. Place the carrot in a saucepan of water, bring to boil, and cook for about 5 minutes. Put the lid on the pan to speed up the boiling.\n2. Add the sweet potato and cook for another 10 to 15 mins until tender. Drain the vegetables.\n3. Blend into a purée (or mash with a fork) until you have a soft smooth texture. If the mixture is too thick, add a little full-fat milk or baby’s usual milk.\n4. Cool down before serving. Freeze any leftovers in small pots or ice cube trays.\n\nUse other root vegetable that you might have at home too, such as parsnips, butternut squash, cassava, celeriac or swede.",
+      "tips": [
+        "Use other root vegetable that you might have at home too, such as parsnips, butternut squash, cassava, celeriac or swede."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/root-vegetable-mash/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-steamed-apple-and-pear",
+      "title": "Steamed apple and pear",
+      "description": "Warm steamed apple and pears, cut into finger-sized sticks. A great way to introduce finger foods to your baby.",
+      "ageLabel": "6 months or older",
+      "stageId": "around-6-months",
+      "servings": 4,
+      "servingsText": "4 (approx)",
+      "prep": "5 mins",
+      "cook": "10 mins",
+      "ingredients": [
+        {
+          "originalText": "1/2 medium apple, peeled and cored",
+          "name": "medium apple, peeled and cored",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "1/2 small pear, peeled",
+          "name": "small pear, peeled",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        }
+      ],
+      "method": "1. Chop the apple and pear into finger-sized wedges, big enough for baby to grasp, with half sticking out the top of their hand.\n2. Bring a pan of water to the boil and steam the pear fingers for 8 minutes.\n3. Add the apple fingers and cook for a further 2 minutes until fruit has softened (but not collapsed). Allow to cool before serving.\n\nAny unused fruit will make a great snack for other members of the family, just chop it up into bite-sized chunks.\nTry serving with full-fat yoghurt and a sprinkling of cinnamon over the fruit for extra flavour.",
+      "tips": [
+        "Any unused fruit will make a great snack for other members of the family, just chop it up into bite-sized chunks.",
+        "Try serving with full-fat yoghurt and a sprinkling of cinnamon over the fruit for extra flavour."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/steamed-apple-and-pear/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-smashed-avocado-and-banana",
+      "title": "Smashed avocado and banana",
+      "description": "This quick and easy no-cook recipe has a surprisingly tasty combination of avocado and banana, mashed to make a creamy delicious mix.",
+      "ageLabel": "6 months or older",
+      "stageId": "around-6-months",
+      "servings": 8,
+      "servingsText": "8",
+      "prep": "10 mins",
+      "cook": null,
+      "ingredients": [
+        {
+          "originalText": "1 medium ripe banana, chopped",
+          "name": "medium ripe banana, chopped",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "1 ripe avocado",
+          "name": "ripe avocado",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        }
+      ],
+      "method": "1. Place the chopped banana and avocado in a mixing bowl.\n2. Blend or mash together with a fork until smooth.\n3. Cover any leftovers and store in the fridge. Banana and avocado brown quickly so try to eat it within the same day.\n\nTry adding full-fat yoghurt to the mixture for a creamier option.",
+      "tips": [
+        "Try adding full-fat yoghurt to the mixture for a creamier option."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/smashed-avocado-and-banana/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-veggie-finger-foods",
+      "title": "Veggie finger foods",
+      "description": "Introduce your baby to these quick and simple finger foods.",
+      "ageLabel": "6 months and older",
+      "stageId": "around-6-months",
+      "servings": 7,
+      "servingsText": "7 (approx)",
+      "prep": "5 mins",
+      "cook": "8 mins",
+      "ingredients": [
+        {
+          "originalText": "1 medium broccoli (stalks removed, washed and chopped into small chunks)",
+          "name": "medium broccoli",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "stalks removed, washed and chopped into small chunks"
+        }
+      ],
+      "method": "1. Bring a pan of water to the boil, place chopped broccoli florets in the pan and cook for around 8 minutes until tender.\n2. Allow to cool before serving.\n3. You can also use frozen mixed veg such as carrot and cauliflower. Cook it in the same way as the broccoli and serve as soft finger foods (remember not to refreeze).\n\nTo save time, put the veg in a microwavable bowl, add a little water, cover with clingfilm (pierced with a few holes) and microwave until soft (about 3 to 5 mins).",
+      "tips": [
+        "To save time, put the veg in a microwavable bowl, add a little water, cover with clingfilm (pierced with a few holes) and microwave until soft (about 3 to 5 mins)."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/veggie-finger-foods/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-blueberry-porridge",
+      "title": "Blueberry porridge",
+      "description": "A deliciously creamy warm breakfast with added fruit. If you're making this for children over 5 years, simply swap to lower-fat milks and yoghurts.",
+      "ageLabel": "7 to 9 months",
+      "stageId": "7-to-9-months",
+      "servings": 1,
+      "servingsText": "1",
+      "prep": "5 mins",
+      "cook": "5 mins",
+      "ingredients": [
+        {
+          "originalText": "2tbsp (20g) porridge oats",
+          "name": "porridge oats",
+          "quantity": 2,
+          "unit": "tbsp",
+          "aisle": "cupboard",
+          "note": "20g"
+        },
+        {
+          "originalText": "120ml full-fat milk",
+          "name": "full-fat milk",
+          "quantity": 120,
+          "unit": "ml",
+          "aisle": "dairy",
+          "note": ""
+        },
+        {
+          "originalText": "1/4 medium banana",
+          "name": "medium banana",
+          "quantity": 0.25,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "10g frozen berries",
+          "name": "frozen berries",
+          "quantity": 10,
+          "unit": "g",
+          "aisle": "frozen",
+          "note": ""
+        },
+        {
+          "originalText": "1tsp plain full-fat yoghurt",
+          "name": "plain full-fat yoghurt",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "dairy",
+          "note": ""
+        }
+      ],
+      "method": "1. Put the porridge oats and milk into a saucepan. Heat up, stirring constantly, until the porridge thickens. Then reduce the heat and simmer gently for 2 to 3 minutes, stirring until the oats are cooked.\n2. Slice the banana into finger-sized sticks.\n3. Stir the blueberries into the porridge and heat through until completely soft.\n4. Add a little more milk if your baby prefers it a little runnier.\n5. Pour the porridge into a bowl, add the yogurt and serve with the banana sticks.\n\nTry adding a sprinkle of cinnamon once the porridge is cooked for a warm wintery flavour.",
+      "tips": [
+        "Try adding a sprinkle of cinnamon once the porridge is cooked for a warm wintery flavour."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/blueberry-porridge/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-pasta-bolognese",
+      "title": "Pasta bolognese",
+      "description": "A family classic of beef bolognese with spaghetti to introduce to your baby. You can freeze the extra portions for handy future meals.",
+      "ageLabel": "7 to 9 months",
+      "stageId": "7-to-9-months",
+      "servings": 4,
+      "servingsText": "4 (approx)",
+      "prep": "10 mins",
+      "cook": "35 mins",
+      "ingredients": [
+        {
+          "originalText": "½ onion, peeled (30g)",
+          "name": "onion, peeled",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "30g"
+        },
+        {
+          "originalText": "½ small pepper (30g)",
+          "name": "small pepper",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "other",
+          "note": "30g"
+        },
+        {
+          "originalText": "1 tsp vegetable oil",
+          "name": "vegetable oil",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "90g minced beef, lean",
+          "name": "minced beef, lean",
+          "quantity": 90,
+          "unit": "g",
+          "aisle": "meat",
+          "note": ""
+        },
+        {
+          "originalText": "2 mushrooms (30g)",
+          "name": "mushrooms",
+          "quantity": 2,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "30g"
+        },
+        {
+          "originalText": "150g chopped canned tomatoes",
+          "name": "chopped canned tomatoes",
+          "quantity": 150,
+          "unit": "g",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "5 basil leaves, chopped (optional)",
+          "name": "basil leaves, chopped",
+          "quantity": 5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "optional"
+        },
+        {
+          "originalText": "40ml water",
+          "name": "water",
+          "quantity": 40,
+          "unit": "ml",
+          "aisle": "other",
+          "note": ""
+        },
+        {
+          "originalText": "15g spaghetti (1 portion)",
+          "name": "spaghetti",
+          "quantity": 15,
+          "unit": "g",
+          "aisle": "other",
+          "note": "1 portion"
+        }
+      ],
+      "method": "1. Finely dice the onion and pepper. Heat the vegetable oil in a saucepan, add the onion and cook for 1-2 minutes until softened.\n2. Add the mince to the pan and cook for 3-5mins until starting to brown.\n3. Dice the mushrooms, then add to the pan along with the tomatoes, basil (if using) and water.\n4. Cook for 20 to 30 minutes until the meat and veg are cooked and the sauce has thickened.\n5. In the meantime bring a pan of water to the boil, add the spaghetti and cook for 10 to 12 minutes until soft. Then drain.\n6. Put the pasta in a bowl, place ¼ of the bolognese mix over the top and serve with a fork. Blend or mash the meal if preferred.\n\nSwap the beef mince for lentils or soya mince for a vegetarian alternative.",
+      "tips": [
+        "Swap the beef mince for lentils or soya mince for a vegetarian alternative."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/pasta-bolognese/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-beef-bolognese",
+      "title": "Beef bolognese",
+      "description": "A classic that can be enjoyed with the rest of the family too – simply serve as is instead of chopping up. Freeze extra portions for handy future meals.",
+      "ageLabel": "10 to 12 months",
+      "stageId": "10-to-12-months",
+      "servings": 4,
+      "servingsText": "4 (approx)",
+      "prep": "10 mins",
+      "cook": "35 mins",
+      "ingredients": [
+        {
+          "originalText": "½ onion, peeled (30g)",
+          "name": "onion, peeled",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "30g"
+        },
+        {
+          "originalText": "½ small pepper (30g)",
+          "name": "small pepper",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "other",
+          "note": "30g"
+        },
+        {
+          "originalText": "1 tsp vegetable oil",
+          "name": "vegetable oil",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "90g minced beef, lean",
+          "name": "minced beef, lean",
+          "quantity": 90,
+          "unit": "g",
+          "aisle": "meat",
+          "note": ""
+        },
+        {
+          "originalText": "2 mushrooms (30g)",
+          "name": "mushrooms",
+          "quantity": 2,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "30g"
+        },
+        {
+          "originalText": "150g chopped tinned tomatoes",
+          "name": "chopped tinned tomatoes",
+          "quantity": 150,
+          "unit": "g",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "5 basil leaves, chopped (optional)",
+          "name": "basil leaves, chopped",
+          "quantity": 5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "optional"
+        },
+        {
+          "originalText": "40ml water",
+          "name": "water",
+          "quantity": 40,
+          "unit": "ml",
+          "aisle": "other",
+          "note": ""
+        },
+        {
+          "originalText": "15g spaghetti (1 portion)",
+          "name": "spaghetti",
+          "quantity": 15,
+          "unit": "g",
+          "aisle": "other",
+          "note": "1 portion"
+        }
+      ],
+      "method": "1. Finely dice the onion and pepper. Heat the vegetable oil in a saucepan, add the onion and cook for 1 to 2 minutes until softened.\n2. Add the mince to the pan and cook for 3 to 5 minutes until starting to brown.\n3. Dice the mushrooms, then add to the pan along with the tomatoes, basil (if using) and water.\n4. Cook for 20 to 30 minutes until the meat and veg are cooked and the sauce has thickened.\n5. In the meantime, bring a pan of water to the boil, add the spaghetti and cook for 10 to 12 minutes until soft. Then drain.\n6. Put the pasta in a bowl, place quarter of the bolognese mix over the top and serve with a fork. Chop the meal if preferred.\n\nSwap the beef mince for lentils or soya mince for a vegetarian alternative.",
+      "tips": [
+        "Swap the beef mince for lentils or soya mince for a vegetarian alternative."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/beef-bolognese/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-squash-and-lentil-soup",
+      "title": "Squash and lentil soup",
+      "description": "A delicious blend of vegetables and lentils served with slices of wholemeal bread – something the whole family can enjoy. Freeze the extra portions for handy future meals.",
+      "ageLabel": "10 to 12 months",
+      "stageId": "10-to-12-months",
+      "servings": 4,
+      "servingsText": "4 (infant)",
+      "prep": "10 mins",
+      "cook": "20 mins",
+      "ingredients": [
+        {
+          "originalText": "160g butternut squash, peeled (approx handful)",
+          "name": "butternut squash, peeled",
+          "quantity": 160,
+          "unit": "g",
+          "aisle": "dairy",
+          "note": "approx handful"
+        },
+        {
+          "originalText": "¼ large red pepper, deseeded (50g)",
+          "name": "large red pepper, deseeded",
+          "quantity": 0.25,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "50g"
+        },
+        {
+          "originalText": "¼ medium onion, peeled (40g)",
+          "name": "medium onion, peeled",
+          "quantity": 0.25,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "40g"
+        },
+        {
+          "originalText": "1 tsp vegetable oil",
+          "name": "vegetable oil",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "½ tsp mixed dried herbs",
+          "name": "mixed dried herbs",
+          "quantity": 0.5,
+          "unit": "tsp",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "260ml water",
+          "name": "water",
+          "quantity": 260,
+          "unit": "ml",
+          "aisle": "other",
+          "note": ""
+        },
+        {
+          "originalText": "30g dried red lentils",
+          "name": "dried red lentils",
+          "quantity": 30,
+          "unit": "g",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "Small slice wholemeal bread (1 portion)",
+          "name": "Small slice wholemeal bread",
+          "quantity": null,
+          "unit": "",
+          "aisle": "bakery",
+          "note": "1 portion"
+        }
+      ],
+      "method": "1. De-seed butternut squash and pepper and dice into small pieces. Dice the onion.\n2. Heat the oil in a pan and add the butternut squash, pepper and onion. Cook until starting to soften, approx 5 minutes.\n3. Add the dried herbs, water and lentils. Bring to the boil, cover and simmer gently for 15 to 20 minutes until the veg is soft and the lentils are cooked. Add a little more water during cooking if needed.\n4. Set aside to cool a little before mashing until smooth but with some soft lumps for your baby to try lumpier textures. Then put ¼ of the soup into a bowl, and freeze the other three portions for other days.\n5. Toast the slice of bread and cut into toasted fingers to go on the side. Serve the soup with a spoon to encourage your baby to practice self-feeding.\n\nYou can swap the butternut squash for sweet potato or pumpkin. Or why not go for a mix for your baby to try different flavour combinations.",
+      "tips": [
+        "You can swap the butternut squash for sweet potato or pumpkin. Or why not go for a mix for your baby to try different flavour combinations."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/squash-and-lentil-soup/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    },
+    {
+      "id": "nhs-fish-curry",
+      "title": "Fish curry",
+      "description": "This Jamaican fish curry is full of flavours for your baby to explore, including cod, curry powder and plantain. Freeze the extra portions for handy future meals.",
+      "ageLabel": "12 months and older",
+      "stageId": "over-12-months",
+      "servings": 4,
+      "servingsText": "4 (approx)",
+      "prep": "10 mins",
+      "cook": "25 mins",
+      "ingredients": [
+        {
+          "originalText": "½ medium potato, peeled (50g)",
+          "name": "medium potato, peeled",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "50g"
+        },
+        {
+          "originalText": "¼ medium onion, peeled (40g)",
+          "name": "medium onion, peeled",
+          "quantity": 0.25,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "40g"
+        },
+        {
+          "originalText": "½ small red pepper, deseeded (55g)",
+          "name": "small red pepper, deseeded",
+          "quantity": 0.5,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": "55g"
+        },
+        {
+          "originalText": "1 garlic clove, peeled",
+          "name": "garlic clove, peeled",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg",
+          "note": ""
+        },
+        {
+          "originalText": "1 ½ heaped tbsp plantain, peeled (35g)",
+          "name": "plantain, peeled",
+          "quantity": 1.5,
+          "unit": "tbsp",
+          "aisle": "other",
+          "note": "35g"
+        },
+        {
+          "originalText": "170g large cod (1 large)",
+          "name": "large cod",
+          "quantity": 170,
+          "unit": "g",
+          "aisle": "fish",
+          "note": "1 large"
+        },
+        {
+          "originalText": "1 tsp vegetable oil",
+          "name": "vegetable oil",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "150ml water",
+          "name": "water",
+          "quantity": 150,
+          "unit": "ml",
+          "aisle": "other",
+          "note": ""
+        },
+        {
+          "originalText": "½ tsp curry powder",
+          "name": "curry powder",
+          "quantity": 0.5,
+          "unit": "tsp",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "135g tinned chopped tomatoes",
+          "name": "tinned chopped tomatoes",
+          "quantity": 135,
+          "unit": "g",
+          "aisle": "cupboard",
+          "note": ""
+        },
+        {
+          "originalText": "1 ½ tbsp frozen peas (35g)",
+          "name": "frozen peas",
+          "quantity": 1.5,
+          "unit": "tbsp",
+          "aisle": "fruit and veg",
+          "note": "35g"
+        },
+        {
+          "originalText": "35g white rice (1 portion)",
+          "name": "white rice",
+          "quantity": 35,
+          "unit": "g",
+          "aisle": "cupboard",
+          "note": "1 portion"
+        }
+      ],
+      "method": "1. Dice the potatoes. Boil for 10 to 15 minutes in unsalted water until cooked. Then drain.\n2. Meanwhile, chop the onions, peppers, garlic and plantain. Cut the fish into chunks, removing any bones.\n3. Heat the oil in a pan, add the onions and peppers and cook for 5 minutes until softened.\n4. Stir in garlic, water, curry powder, tomatoes and plantain. Bring to the boil, then reduce the heat and simmer for 5 minutes until slightly thickened.\n5. Add the peas, fish and potatoes. Cook gently for a further 5 to 10 minutes until the fish is cooked.\n6. In the meantime, bring a pan of water to the boil and cook the rice for 15 to 20 minutes. Then drain.\n7. Serve quarter of the fish curry in a bowl with the rice.\n\nTry serving with brown rice sometimes, instead of white.",
+      "tips": [
+        "Try serving with brown rice sometimes, instead of white."
+      ],
+      "sourceUrl": "https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/",
+      "sourceName": "NHS Best Start in Life",
+      "checkedDate": "30 November 2026",
+      "checkedDateIso": "2026-11-30"
+    }
+  ]
+}

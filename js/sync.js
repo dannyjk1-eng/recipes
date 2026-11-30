@@ -32,6 +32,11 @@ export function importFunctionUrl() {
   return c.importFunctionUrl || "";
 }
 
+export function importHelperUrl() {
+  const c = globalThis.APP_CONFIG || {};
+  return String(c.importHelperUrl || "").trim();
+}
+
 export async function syncNow(storage) {
   if (!isSyncConfigured()) {
     return { ok: false, skipped: true, reason: "sync-disabled" };
@@ -104,6 +109,13 @@ export async function fetchRecipeFromUrl(url) {
     return { ok: false, reason: "bad-url", message: "Please paste a full website address, starting with https://" };
   }
 
+  const helper = importHelperUrl();
+  if (helper) {
+    const viaHelper = await fetchViaHelper(helper, target);
+    if (viaHelper.ok) return viaHelper;
+    // Fall through if the helper is unreachable or found no recipe.
+  }
+
   const endpoint = importFunctionUrl();
   if (endpoint) {
     const viaFn = await fetchViaSupabase(endpoint, target);
@@ -129,6 +141,47 @@ export async function fetchRecipeFromUrl(url) {
   }
   if (!parsed.sourceUrl) parsed.sourceUrl = target;
   return { ok: true, recipe: parsed, via: html.via };
+}
+
+async function fetchViaHelper(helperBase, url) {
+  const base = String(helperBase).replace(/\/+$/, "");
+  const helperUrl = base + "/?url=" + encodeURIComponent(url);
+  try {
+    const res = await fetch(helperUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { /* not JSON */ }
+    if (!res.ok) {
+      return {
+        ok: false,
+        reason: "helper-http",
+        message: (data && data.error) || ("The import helper responded with " + res.status + "."),
+      };
+    }
+    if (data && data.ok && data.recipe) {
+      const recipe = data.recipe;
+      if (!recipe.sourceUrl) recipe.sourceUrl = data.finalUrl || url;
+      return { ok: true, recipe, via: "helper", finalUrl: data.finalUrl };
+    }
+    if (data && data.html) {
+      const parsed = parseJsonLdFromHtml(data.html) || parsePastedText(data.html);
+      if (parsed) {
+        if (!parsed.sourceUrl) parsed.sourceUrl = data.finalUrl || url;
+        return { ok: true, recipe: parsed, via: "helper-html", finalUrl: data.finalUrl };
+      }
+    }
+    return {
+      ok: false,
+      reason: "no-recipe",
+      message: (data && data.error) || "That page opened, but I could not find a recipe on it. Paste the ingredients and method, or scan a screenshot.",
+    };
+  } catch (err) {
+    return { ok: false, reason: "helper-network", message: String(err.message || err) };
+  }
 }
 
 async function fetchViaSupabase(endpoint, url) {

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName } from "./js/list-logic.js";
 import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit } from "./js/units.js";
-import { fetchPageViaProxies, CORS_PROXIES } from "./js/sync.js";
+import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
+import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
 
 let passed = 0;
 let failed = 0;
@@ -230,6 +231,176 @@ try {
   }
 } catch (err) {
   console.log("  skip  proxy fallback — " + err);
+}
+
+
+
+
+section("Worker SSRF guards");
+assert(isSafeTargetUrl("https://www.bbcgoodfood.com/recipes/x").ok, "https recipe url is allowed");
+assert(!isSafeTargetUrl("file:///etc/passwd").ok, "file: blocked");
+assert(!isSafeTargetUrl("ftp://example.com/a").ok, "ftp blocked");
+assert(!isSafeTargetUrl("http://localhost/secret").ok, "localhost blocked");
+assert(!isSafeTargetUrl("http://127.0.0.1/").ok, "127.0.0.1 blocked");
+assert(!isSafeTargetUrl("http://10.0.0.4/x").ok, "10.x blocked");
+assert(!isSafeTargetUrl("http://192.168.1.1/x").ok, "192.168 blocked");
+assert(!isSafeTargetUrl("http://172.16.5.1/x").ok, "172.16 blocked");
+assert(!isSafeTargetUrl("http://169.254.169.254/latest/").ok, "link-local metadata blocked");
+assert(!isSafeTargetUrl("http://[::1]/").ok, "IPv6 loopback blocked");
+assert(!isSafeTargetUrl("http://2130706433/").ok, "decimal loopback blocked");
+assert(isBlockedHostname("host.docker.internal"), "docker hostname blocked");
+assert(isBlockedHostname("metadata.google.internal"), "metadata hostname blocked");
+assert(!isSafeTargetUrl("https://user:pass@example.com/").ok, "userinfo blocked");
+assert(isAllowedOrigin("https://dannyjk1-eng.github.io"), "live origin allowed");
+assert(isAllowedOrigin("http://localhost:4173"), "localhost testing allowed");
+assert(isAllowedOrigin("http://127.0.0.1:4173"), "127.0.0.1 testing allowed");
+assert(!isAllowedOrigin("https://evil.example"), "other origins blocked");
+const cors = corsHeaders("https://dannyjk1-eng.github.io");
+assert(cors["Access-Control-Allow-Origin"] === "https://dannyjk1-eng.github.io", "CORS reflects allowed origin");
+assert(!corsHeaders("https://evil.example")["Access-Control-Allow-Origin"], "CORS omits disallowed origin");
+const scan = handleFutureScan(null, {});
+assert(scan && scan.ok === false && /GEMINI_API_KEY/.test(scan.error), "scan hook is a placeholder");
+
+section("Worker JSON-LD extraction");
+const workerKoreanHtml = `<html><script type="application/ld+json">${JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", name: "Example" },
+    {
+      "@type": "Recipe",
+      name: "Easy Korean Ground Beef Bowls",
+      recipeYield: "6",
+      recipeIngredient: ["1 pound ground beef", "1/2 cup sliced green onions"],
+      recipeInstructions: [
+        { "@type": "HowToSection", name: "Cook", itemListElement: [
+          { "@type": "HowToStep", text: "Brown the beef." },
+          { "@type": "HowToStep", text: "If going low carb, it&#39;s great over lettuce too!" },
+        ] },
+      ],
+    },
+  ],
+})}</script></html>`;
+const extracted = extractRecipeFromHtml(workerKoreanHtml, "https://example.com/korean");
+assert(extracted && /Korean/.test(extracted.title), "extracts recipe from @graph", extracted && extracted.title);
+assert(extracted.servings === 6, "servings 6", String(extracted && extracted.servings));
+assert(extracted.ingredients.length === 2, "two ingredient lines");
+assert(/Brown the beef/.test(extracted.method) && /it's great/.test(extracted.method), "HowToSection steps and entities", extracted.method);
+
+section("Worker request handling and redirects");
+{
+  const origFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), redirect: opts && opts.redirect });
+    if (String(url).includes("redirect.example")) {
+      return new Response(null, { status: 302, headers: { Location: "http://127.0.0.1/secret" } });
+    }
+    return new Response("<html>no recipe</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+  };
+  try {
+    const blocked = await worker.fetch(new Request("https://helper.test/?url=" + encodeURIComponent("http://127.0.0.1/")));
+    const blockedBody = await blocked.json();
+    assert(blocked.status === 422 && blockedBody.ok === false, "handler rejects localhost", JSON.stringify(blockedBody));
+    const redirect = await importRecipe("https://redirect.example/page");
+    assert(redirect.ok === false && /not allowed/i.test(redirect.error || ""), "redirect to loopback blocked", JSON.stringify(redirect));
+    const options = await worker.fetch(new Request("https://helper.test/", {
+      method: "OPTIONS",
+      headers: { Origin: "https://dannyjk1-eng.github.io" },
+    }));
+    assert(options.status === 204, "OPTIONS preflight 204", String(options.status));
+    assert(options.headers.get("Access-Control-Allow-Origin") === "https://dannyjk1-eng.github.io", "preflight CORS");
+    const denied = await worker.fetch(new Request("https://helper.test/", {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example" },
+    }));
+    assert(denied.status === 403, "disallowed origin preflight 403", String(denied.status));
+    const put = await worker.fetch(new Request("https://helper.test/?url=https://example.com", { method: "PUT" }));
+    assert(put.status === 405, "PUT is not allowed", String(put.status));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+}
+
+section("App helper-first import");
+{
+  const origFetch = globalThis.fetch;
+  const origConfig = globalThis.APP_CONFIG;
+  const calls = [];
+  globalThis.APP_CONFIG = {
+    importHelperUrl: "https://recipe-import.example.workers.dev",
+    importFunctionUrl: "https://example.supabase.co/functions/v1/import-recipe",
+    supabaseAnonKey: "test-key",
+    syncEnabled: false,
+  };
+  globalThis.fetch = async (url, opts) => {
+    const href = String(url);
+    calls.push({ href, method: (opts && opts.method) || "GET" });
+    if (href.includes("recipe-import.example.workers.dev")) {
+      return new Response(JSON.stringify({
+        ok: true,
+        recipe: { title: "Helper chilli", servings: 4, method: "Cook.", ingredients: [{ originalText: "500g mince", name: "500g mince" }] },
+        finalUrl: "https://www.bbcgoodfood.com/recipes/chilli-con-carne-recipe",
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response("unexpected " + href, { status: 500 });
+  };
+  try {
+    const result = await fetchRecipeFromUrl("https://www.bbcgoodfood.com/recipes/chilli-con-carne-recipe");
+    assert(result.ok && result.via === "helper" && result.recipe.title === "Helper chilli", "uses helper first", JSON.stringify(result));
+    assert(calls.length === 1 && calls[0].href.includes("recipe-import.example.workers.dev"), "did not fall through", JSON.stringify(calls));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.APP_CONFIG = origConfig;
+  }
+}
+
+section("App helper failure falls through");
+{
+  const origFetch = globalThis.fetch;
+  const origConfig = globalThis.APP_CONFIG;
+  const calls = [];
+  globalThis.APP_CONFIG = { importHelperUrl: "https://recipe-import.example.workers.dev", importFunctionUrl: "", syncEnabled: false };
+  globalThis.fetch = async (url) => {
+    const href = String(url);
+    calls.push(href);
+    if (href.includes("recipe-import.example.workers.dev")) {
+      return new Response("down", { status: 503 });
+    }
+    if (href.includes("corsfix") || href.includes("proxy")) {
+      const html = "<html><!-- " + "x".repeat(180) + " --><script type='application/ld+json'>" + JSON.stringify({
+        "@type": "Recipe", name: "Proxy soup", recipeYield: "2", recipeIngredient: ["1 onion"], recipeInstructions: "Simmer.",
+      }) + "</script></html>";
+      return new Response(html, { status: 200 });
+    }
+    return new Response("nope", { status: 500 });
+  };
+  try {
+    const result = await fetchRecipeFromUrl("https://www.example.com/soup");
+    assert(result.ok && result.via === "corsfix" && /soup/i.test(result.recipe.title), "falls through to proxy", JSON.stringify(result));
+    assert(calls.some((c) => c.includes("recipe-import.example.workers.dev")), "helper was tried first");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.APP_CONFIG = origConfig;
+  }
+}
+
+section("Live worker fetch (Korean beef)");
+try {
+  const live = await importRecipe("https://www.the-girl-who-ate-everything.com/cheater-korean-beef/");
+  assert(live.ok, "live fetch ok", JSON.stringify(live).slice(0, 300));
+  if (live.recipe) {
+    assert(/korean/i.test(live.recipe.title), "live title", live.recipe.title);
+    assert((live.recipe.ingredients || []).length >= 6, "live ingredients", String((live.recipe.ingredients || []).length));
+    assert(/beef|lettuce|simmer|brown/i.test(live.recipe.method || ""), "live method present");
+    console.log("  live worker recipe:", live.recipe.title, "·", live.recipe.ingredients.length, "ingredients ·", live.finalUrl);
+  } else {
+    const parsed = (await import("./js/parse-recipe.js")).parseJsonLdFromHtml(live.html || "");
+    assert(Boolean(parsed), "live html could be parsed by the app", String((live.html || "").length));
+    if (parsed) console.log("  live html fallback parsed:", parsed.title);
+  }
+} catch (err) {
+  failed += 1;
+  console.log("  FAIL  live worker fetch — " + err);
 }
 
 

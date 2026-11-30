@@ -30,7 +30,7 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 These are written, but switched off or stubbed until you create the services:
 
 - **Supabase sign-in and phone-to-laptop sync.** The SQL migration and the sync module are in this repo. Sync stays off until you fill in `config.js`.
-- **A more reliable link importer.** The Supabase `import-recipe` function is still the preferred path once it is deployed. Until then the app tries a public page-fetch helper. If that helper cannot open a site, paste the page text or scan a screenshot.
+- **A more reliable link importer.** The live app uses the free Cloudflare Worker at `https://recipe-import.djk-recipes.workers.dev` (`importHelperUrl` in `config.js`; source in `cloudflare/worker.js`). The app tries that first, then the Supabase function if it is set, then a public proxy, and finally asks you to paste the page text or scan a screenshot.
 - **In-app AI photo scanning.** Free on-device scanning is already in the app. The `scan-recipe` function remains a stub for Gemini 3.5 Flash-Lite, for later.
 - **Live supermarket prices, receipt AI, infant section, and voice commands** belong to later versions, as in the design spec.
 
@@ -107,6 +107,7 @@ Until then, the quickest way to add a photo or a document scan is to share it in
 - `sw.js`, `manifest.json`, `icons/` — install and offline cache
 - `config.js` — Supabase settings (no secrets)
 - `supabase/migrations/001_init.sql` — database and row-level security
+- `cloudflare/worker.js` — Cloudflare Worker that fetches a recipe page for the app
 - `supabase/functions/import-recipe` — fetch a recipe page (avoids CORS)
 - `supabase/functions/scan-recipe` — Gemini stub for later
 - `tests.js` — headless tests

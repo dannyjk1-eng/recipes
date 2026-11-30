@@ -1,4 +1,4 @@
-const CACHE = "djk-recipes-v2";
+const CACHE = "djk-recipes-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,7 @@ const PROXY_HOSTS = [
   "api.codetabs.com",
   "cors.eu.org",
   "api.cors.lol",
+  "workers.dev",
 ];
 
 self.addEventListener("install", (event) => {

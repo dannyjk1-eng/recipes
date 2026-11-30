@@ -1,7 +1,8 @@
 import * as storage from "./storage.js";
 import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
-import { scaleIngredients, mergeListItems, groupByAisle } from "./list-logic.js";
-import { formatQuantity, convertQuantity, convertMethodText, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
+import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
+import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
+import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
 import { ocrImage } from "./ocr.js";
 
@@ -27,6 +28,10 @@ const state = {
   draft: null,
   servings: null,
   toast: null,
+  selectMode: false,
+  selectedIds: new Set(),
+  includeNotesInExport: true,
+  editingCommentId: null,
 };
 
 function routeFromHash() {
@@ -51,6 +56,7 @@ function navKey(view) {
 
 async function boot() {
   await storage.openDb();
+  await storage.migrateRecipeKinds();
   await storage.ensureDefaultTags();
   state.settings = await storage.getSettings();
   await refresh();
@@ -78,6 +84,7 @@ async function refresh() {
 window.addEventListener("hashchange", async () => {
   state.servings = null;
   state.flash = "";
+  state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
   render();
 });
@@ -186,12 +193,12 @@ function flashHtml() {
 
 let toastTimer = null;
 
-function showUndoToast(message, items) {
+function showUndoToast(message, items, extra = {}) {
   if (toastTimer) {
     clearTimeout(toastTimer);
     toastTimer = null;
   }
-  state.toast = { message, items: (items || []).map((item) => ({ ...item })) };
+  state.toast = { message, items: (items || []).map((item) => ({ ...item })), ...extra };
   toastTimer = setTimeout(() => {
     state.toast = null;
     toastTimer = null;
@@ -275,34 +282,100 @@ function itemRow(item) {
     </div>`;
 }
 
+function recipeCardMeta(r) {
+  const info = storage.normaliseRecipeKind(r);
+  if (info.kind === "base") {
+    const bits = [storage.kindLabel(r)];
+    if (info.yieldText) bits.push("Makes " + info.yieldText);
+    return bits.join(" · ");
+  }
+  return "Serves " + (r.servings || 4) + " · " + ((r.tags || []).join(", ") || "No tags");
+}
+
+function recipesHref(patch = {}) {
+  const usp = new URLSearchParams(currentRoute().params);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v == null || v === "") usp.delete(k);
+    else usp.set(k, String(v));
+  }
+  const q = usp.toString();
+  return "/recipes" + (q ? "?" + q : "");
+}
+
 function recipesView() {
   const q = (state.params.get("q") || "").toLowerCase();
   const tag = state.params.get("tag") || "";
-  let list = state.recipes;
+  const section = state.params.get("kind") === "base" ? "base" : "meal";
+  const subtype = state.params.get("subtype") || "";
+  let list = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === section);
+  if (section === "base" && subtype) list = list.filter((r) => r.subtype === subtype);
   if (q) list = list.filter((r) => (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q));
   if (tag) list = list.filter((r) => (r.tags || []).includes(tag));
   const chips = DEFAULT_TAG_NAMES.map((name) => {
     const active = tag === name ? " active" : "";
     return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(name)}</button>`;
   }).join("") + (tag ? `<button class="chip" data-action="filter-tag" data-tag="">All</button>` : "");
+  const selectMode = state.selectMode;
+  const selected = state.selectedIds || new Set();
   const cards = list.length
-    ? list.map((r) => `
+    ? list.map((r) => {
+        if (selectMode) {
+          const on = selected.has(r.id);
+          return `
+        <div class="card recipe-card select-card">
+          <label class="select-row">
+            <input type="checkbox" data-action="toggle-recipe-select" data-id="${escapeHtml(r.id)}" ${on ? "checked" : ""}>
+            <span>
+              <h2>${escapeHtml(r.title)}</h2>
+              <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+            </span>
+          </label>
+        </div>`;
+        }
+        return `
         <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
           <h2>${escapeHtml(r.title)}</h2>
-          <div class="muted">Serves ${escapeHtml(r.servings)} · ${(r.tags || []).join(", ") || "No tags"}</div>
-        </a>`).join("")
-    : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`;
+          <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+        </a>`;
+      }).join("")
+    : (section === "base"
+      ? `<p class="empty">No stocks, sauces or spice mixes yet. Add your own combination and method, then link it from a meal.</p>`
+      : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
+  const headerActions = selectMode
+    ? `<button type="button" class="btn" data-action="cancel-select">Cancel</button>
+        <button type="button" class="btn btn-primary" data-action="export-selected-docx" ${selected.size ? "" : "disabled"}>Export ${selected.size || ""} to Word</button>`
+    : `<button type="button" class="btn" data-action="toggle-select">Select</button>
+        <button type="button" class="btn btn-primary" data-action="add-in-section">Add</button>`;
+  const kindToggle = `<div class="kind-toggle" role="group" aria-label="Recipe type">
+      <a class="unit-seg${section === "meal" ? " is-on" : ""}" href="#${recipesHref({ kind: "", subtype: "" })}" aria-pressed="${section === "meal"}">Meals</a>
+      <a class="unit-seg${section === "base" ? " is-on" : ""}" href="#${recipesHref({ kind: "base", subtype: "" })}" aria-pressed="${section === "base"}">Stocks &amp; sauces</a>
+    </div>`;
+  const subtypeChips = section === "base"
+    ? `<div class="chips" style="margin-top:0.6rem">${storage.BASE_SUBTYPES.map((s) => {
+        const on = subtype === s.value;
+        return `<a class="chip${on ? " active" : ""}" href="#${recipesHref({ kind: "base", subtype: on ? "" : s.value })}">${escapeHtml(s.plural)}</a>`;
+      }).join("")}</div>`
+    : "";
+  const exportNotes = selectMode
+    ? `<label class="export-notes-opt">
+        <input type="checkbox" id="export-notes" ${state.includeNotesInExport !== false ? "checked" : ""}>
+        Include notes in the Word file
+      </label>`
+    : "";
   return `
     <header class="topbar">
       <div>
-        <h1>Recipes</h1>
-        <div class="sub">${state.recipes.length} saved</div>
+        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : "Recipes"}</h1>
+        <div class="sub">${list.length} saved${selectMode ? " · select to export" : ""}</div>
       </div>
       <div class="toolbar" style="margin:0">
-        <a class="btn btn-primary" href="#/add" style="text-decoration:none">Add</a>
+        ${headerActions}
       </div>
     </header>
     ${flashHtml()}
+    ${kindToggle}
+    ${subtypeChips}
+    ${exportNotes}
     <input type="search" id="recipe-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
     <div class="chips" style="margin-top:0.8rem">${chips}</div>
     ${cards}
@@ -312,7 +385,9 @@ function recipesView() {
 function recipeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
   if (!recipe) return `<header class="topbar"><h1>Recipe</h1></header><p class="empty">That recipe was not found.</p>`;
-  const servings = state.servings || recipe.servings || 4;
+  const info = storage.normaliseRecipeKind(recipe);
+  const uses = storage.linkedBases(recipe, state.recipes);
+  const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
   const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
   const methodText = convertMethodText(recipe.method || "", unitsSystem());
   const ings = scaled.map((ing, i) => `
@@ -320,23 +395,54 @@ function recipeView(id) {
       <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
       <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
     </label>`).join("");
+  const subBits = [
+    info.kind === "base" ? storage.kindLabel(recipe) : ((recipe.tags || []).join(" · ") || "Untagged"),
+    recipe.source_url ? "from a link" : "",
+  ].filter(Boolean);
+  const usesHtml = uses.length
+    ? `<p class="uses-line">Uses: ${uses.map((b) => `<a href="#/recipe/${b.id}">${escapeHtml(b.title)}</a>`).join(", ")}</p>`
+    : "";
+  const alsoHtml = (info.kind === "meal" && uses.length)
+    ? `<div class="card" id="base-box">${uses.map((b) => `
+        <label class="ingredient-line">
+          <input type="checkbox" data-base="${escapeHtml(b.id)}">
+          <span>Also add ingredients for <strong>${escapeHtml(b.title)}</strong></span>
+        </label>`).join("")}</div>`
+    : "";
+  const amountHtml = info.kind === "base"
+    ? `<div class="yield-block">
+        ${info.yieldText ? `<p class="yield-line">Makes ${escapeHtml(info.yieldText)}</p>` : ""}
+        ${info.storageNote ? `<p class="storage-note">${escapeHtml(info.storageNote)}</p>` : ""}
+      </div>`
+    : `<div class="servings">
+      <button type="button" data-action="servings" data-delta="-1" aria-label="Fewer servings">−</button>
+      <span>Serves ${escapeHtml(servings)}</span>
+      <button type="button" data-action="servings" data-delta="1" aria-label="More servings">+</button>
+    </div>`;
   return `
     <header class="topbar">
       <div>
         <h1>${escapeHtml(recipe.title)}</h1>
-        <div class="sub">${(recipe.tags || []).join(" · ") || "Untagged"}${recipe.source_url ? " · from a link" : ""}</div>
+        <div class="sub">${escapeHtml(subBits.join(" · "))}</div>
       </div>
       ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
-    <div class="servings">
-      <button type="button" data-action="servings" data-delta="-1" aria-label="Fewer servings">−</button>
-      <span>Serves ${escapeHtml(servings)}</span>
-      <button type="button" data-action="servings" data-delta="1" aria-label="More servings">+</button>
-    </div>
+    ${amountHtml}
+    ${usesHtml}
     <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
     <div class="card" id="ing-box">${ings || "<p class='muted'>No ingredients.</p>"}</div>
+    ${alsoHtml}
     ${methodText ? `<section><h2 class="aisle-heading">Method</h2><div class="card method">${escapeHtml(methodText)}</div></section>` : ""}
+    ${notesSectionHtml(recipe)}
+    <div class="toolbar export-toolbar">
+      <button type="button" class="btn" data-action="print-recipe">Print / Save as PDF</button>
+      <button type="button" class="btn" data-action="export-recipe-docx">Word (.docx)</button>
+    </div>
+    <label class="export-notes-opt">
+      <input type="checkbox" id="export-notes" ${state.includeNotesInExport !== false ? "checked" : ""}>
+      Include notes in the PDF and Word file
+    </label>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="add-to-list">Add to shopping list</button>
       <a class="btn" href="#/edit/${recipe.id}" style="text-decoration:none">Edit</a>
@@ -344,6 +450,46 @@ function recipeView(id) {
       <button class="btn btn-danger" data-action="delete-recipe">Delete</button>
     </div>
   `;
+}
+
+function notesSectionHtml(recipe) {
+  const comments = storage.normaliseComments(recipe.comments != null ? recipe.comments : recipe.notes, recipe.created_at);
+  const cards = comments.map((c) => {
+    if (state.editingCommentId === c.id) {
+      return `<div class="card note-card" data-note-id="${escapeHtml(c.id)}">
+        <label for="edit-note-text">Edit comment</label>
+        <textarea id="edit-note-text">${escapeHtml(c.text)}</textarea>
+        <label for="edit-note-author">Your name (optional)</label>
+        <input id="edit-note-author" type="text" value="${escapeHtml(c.author || "")}" autocomplete="name">
+        <div class="toolbar">
+          <button type="button" class="btn btn-primary" data-action="save-comment" data-id="${escapeHtml(c.id)}">Save</button>
+          <button type="button" class="btn" data-action="cancel-edit-comment">Cancel</button>
+        </div>
+      </div>`;
+    }
+    const meta = [storage.formatCommentDate(c.createdAt), c.author].filter(Boolean).join(" · ");
+    return `<div class="card note-card">
+      ${meta ? `<div class="note-meta">${escapeHtml(meta)}</div>` : ""}
+      <p class="note-text">${escapeHtml(c.text)}</p>
+      <div class="toolbar">
+        <button type="button" class="btn" data-action="edit-comment" data-id="${escapeHtml(c.id)}">Edit</button>
+        <button type="button" class="btn" data-action="delete-comment" data-id="${escapeHtml(c.id)}">Delete</button>
+      </div>
+    </div>`;
+  }).join("");
+  return `<section class="notes-section" id="notes">
+    <h2 class="aisle-heading">Notes & comments</h2>
+    ${cards || `<p class="muted">No comments yet. Add how it turned out, or a tweak you'd make next time.</p>`}
+    <div class="card note-form">
+      <label for="note-text">Add a comment</label>
+      <textarea id="note-text" placeholder="How it turned out, tweaks you'd make…"></textarea>
+      <label for="note-author">Your name (optional)</label>
+      <input id="note-author" type="text" placeholder="Leave blank if you like" autocomplete="name">
+      <div class="toolbar">
+        <button type="button" class="btn btn-primary" data-action="add-comment">Add comment</button>
+      </div>
+    </div>
+  </section>`;
 }
 
 function importFormHtml() {
@@ -416,8 +562,7 @@ function editView(id) {
     ${flashHtml()}
     <label for="ed-title">Title</label>
     <input id="ed-title" value="${escapeHtml(recipe.title || "")}">
-    <label for="ed-servings">Servings</label>
-    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 4)}">
+    ${kindFieldsHtml(recipe)}
     <label>Ingredients</label>
     <div id="ed-ings">${ingRows}</div>
     <div class="toolbar">
@@ -439,6 +584,46 @@ function editView(id) {
   `;
 }
 
+
+function kindFieldsHtml(recipe) {
+  const info = storage.normaliseRecipeKind(recipe);
+  const kindToggle = `<div class="kind-toggle" role="group" aria-label="Recipe type">
+      <button type="button" class="unit-seg${info.kind === "meal" ? " is-on" : ""}" data-action="set-kind" data-kind="meal" aria-pressed="${info.kind === "meal"}">Meal</button>
+      <button type="button" class="unit-seg${info.kind === "base" ? " is-on" : ""}" data-action="set-kind" data-kind="base" aria-pressed="${info.kind === "base"}">Stock, sauce or spice mix</button>
+    </div>`;
+  if (info.kind === "base") {
+    const opts = storage.BASE_SUBTYPES.map((s) =>
+      `<option value="${s.value}" ${info.subtype === s.value ? "selected" : ""}>${escapeHtml(s.label)}</option>`
+    ).join("");
+    return `
+    <label>Type</label>
+    ${kindToggle}
+    <label for="ed-subtype">Which kind?</label>
+    <select id="ed-subtype">${opts}</select>
+    <label for="ed-yield">Yield</label>
+    <input id="ed-yield" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 1 litre, or 1 jar">
+    <label for="ed-storage">Storage / shelf life</label>
+    <input id="ed-storage" value="${escapeHtml(info.storageNote)}" placeholder="e.g. 3 days in the fridge, or 3 months frozen">`;
+  }
+  const currentId = recipe.id;
+  const bases = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === "base" && r.id !== currentId);
+  const uses = bases.length
+    ? `<div class="card uses-picker">${bases.map((b) => {
+        const on = info.componentIds.includes(b.id);
+        return `<label class="ingredient-line">
+          <input type="checkbox" data-component-id="${escapeHtml(b.id)}" ${on ? "checked" : ""}>
+          <span>${escapeHtml(b.title)} <span class="muted">(${escapeHtml(storage.kindLabel(b))})</span></span>
+        </label>`;
+      }).join("")}</div>`
+    : `<p class="muted">Add a stock, sauce or spice mix first, then you can link it here.</p>`;
+  return `
+    <label>Type</label>
+    ${kindToggle}
+    <label for="ed-servings">Servings</label>
+    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 4)}">
+    <label>Uses (optional)</label>
+    ${uses}`;
+}
 
 function ingredientEditRow(ing, i) {
   const mapped = unitToChoice(ing.unit);
@@ -774,12 +959,25 @@ async function handleAction(action, btn) {
     return;
   }
   if (action === "filter-tag") {
-    const tag = btn.getAttribute("data-tag") || "";
-    const q = currentRoute().params.get("q") || "";
-    const usp = new URLSearchParams();
-    if (q) usp.set("q", q);
-    if (tag) usp.set("tag", tag);
-    go("/recipes" + (usp.toString() ? "?" + usp : ""));
+    go(recipesHref({ tag: btn.getAttribute("data-tag") || "" }));
+    return;
+  }
+  if (action === "set-kind") {
+    collectDraft();
+    const kind = btn.getAttribute("data-kind") === "base" ? "base" : "meal";
+    const subtype = kind === "base" ? (state.draft.subtype || "sauce") : "";
+    state.draft = { ...state.draft, kind, subtype, servings: kind === "base" ? (state.draft.servings || 1) : (state.draft.servings || 4) };
+    render();
+    return;
+  }
+  if (action === "add-in-section") {
+    const section = currentRoute().params.get("kind") === "base" ? "base" : "meal";
+    if (section === "base") {
+      state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [], comments: [], kind: "base", subtype: "sauce", yieldText: "", storageNote: "", componentIds: [] };
+      go("/edit/new");
+    } else {
+      go("/add");
+    }
     return;
   }
   if (action === "servings") {
@@ -793,12 +991,18 @@ async function handleAction(action, btn) {
     const recipe = state.recipes.find((r) => r.id === currentRoute().id);
     if (!recipe) return;
     const servings = state.servings || recipe.servings || 4;
-    const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings);
     const box = document.getElementById("ing-box");
-    const chosen = scaled.filter((_, i) => {
+    const includeIngredientIndexes = (recipe.ingredients || []).map((_, i) => i).filter((i) => {
       const cb = box?.querySelector(`input[data-ing="${i}"]`);
       return cb ? cb.checked : true;
-    }).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
+    });
+    const includeBaseIds = [...document.querySelectorAll("input[data-base]:checked")].map((el) => el.getAttribute("data-base"));
+    const chosen = listIngredientsFromRecipe(recipe, {
+      servings,
+      includeIngredientIndexes,
+      includeBaseIds,
+      recipes: state.recipes,
+    });
     await storage.addItemsToList(chosen, recipe.title);
     await refresh();
     state.flash = `Added ${chosen.length} item${chosen.length === 1 ? "" : "s"} to the list.`;
@@ -816,13 +1020,20 @@ async function handleAction(action, btn) {
   if (action === "share-recipe") {
     const recipe = state.recipes.find((r) => r.id === currentRoute().id);
     if (!recipe) return;
-    const bundle = btoa(unescape(encodeURIComponent(JSON.stringify({
+    const payload = {
       title: recipe.title,
       servings: recipe.servings,
       method: recipe.method,
       ingredients: recipe.ingredients,
       tags: recipe.tags,
-    })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      sourceUrl: recipe.sourceUrl || recipe.source_url || "",
+      ...storage.normaliseRecipeKind(recipe),
+    };
+    const comments = storage.normaliseComments(recipe.comments);
+    if (comments.length) payload.comments = comments;
+    const uses = storage.linkedBases(recipe, state.recipes).map((b) => ({ title: b.title, subtype: b.subtype }));
+    if (uses.length) payload.uses = uses;
+    const bundle = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const url = new URL(location.href);
     url.hash = "#/add?bundle=" + bundle;
     const text = `${recipe.title}\n\n` + (recipe.ingredients || []).map((i) => `${formatQuantity(i.quantity, i.unit)} ${i.name}`.trim()).join("\n") + (recipe.method ? "\n\n" + recipe.method : "");
@@ -834,7 +1045,110 @@ async function handleAction(action, btn) {
     render();
     return;
   }
-  if (action === "import-url" || action === "import-shared-url") {
+  if (action === "toggle-select") {
+    state.selectMode = true;
+    state.selectedIds = new Set();
+    render();
+    return;
+  }
+  if (action === "cancel-select") {
+    state.selectMode = false;
+    state.selectedIds = new Set();
+    render();
+    return;
+  }
+  if (action === "toggle-recipe-select") {
+    const id = btn.getAttribute("data-id");
+    if (!state.selectedIds) state.selectedIds = new Set();
+    if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+    else state.selectedIds.add(id);
+    render();
+    return;
+  }
+  if (action === "print-recipe") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    rememberExportNotes();
+    openPrintView([recipe], { servings: state.servings || recipe.servings });
+    return;
+  }
+  if (action === "export-recipe-docx") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    rememberExportNotes();
+    await exportRecipesDocx([recipe], recipeFilename(recipe.title), recipe.title, { servings: state.servings || recipe.servings });
+    return;
+  }
+  if (action === "export-selected-docx") {
+    const ids = state.selectedIds || new Set();
+    const picked = state.recipes.filter((r) => ids.has(r.id));
+    if (!picked.length) {
+      state.flash = "Select at least one recipe to export.";
+      render();
+      return;
+    }
+    rememberExportNotes();
+    const name = picked.length === 1 ? recipeFilename(picked[0].title) : "recipes.docx";
+    const title = picked.length === 1 ? picked[0].title : "Recipes";
+    await exportRecipesDocx(picked, name, title);
+    return;
+  }
+  if (action === "add-comment") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    const text = (document.getElementById("note-text")?.value || "").trim();
+    if (!text) { state.flash = "Write a comment first."; render(); return; }
+    const author = (document.getElementById("note-author")?.value || "").trim();
+    const comments = storage.normaliseComments(recipe.comments);
+    comments.push({ id: storage.newId(), text, author, createdAt: storage.nowIso(), updatedAt: null });
+    await storage.saveRecipe({ ...recipe, comments });
+    await refresh();
+    state.flash = "Comment added.";
+    render();
+    return;
+  }
+  if (action === "edit-comment") {
+    state.editingCommentId = btn.getAttribute("data-id");
+    render();
+    document.getElementById("edit-note-text")?.focus();
+    return;
+  }
+  if (action === "cancel-edit-comment") {
+    state.editingCommentId = null;
+    render();
+    return;
+  }
+  if (action === "save-comment") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    const id = btn.getAttribute("data-id");
+    const text = (document.getElementById("edit-note-text")?.value || "").trim();
+    if (!text) { state.flash = "Write a comment first."; render(); return; }
+    const author = (document.getElementById("edit-note-author")?.value || "").trim();
+    const comments = storage.normaliseComments(recipe.comments).map((c) => (
+      c.id === id ? { ...c, text, author, updatedAt: storage.nowIso() } : c
+    ));
+    await storage.saveRecipe({ ...recipe, comments });
+    state.editingCommentId = null;
+    await refresh();
+    state.flash = "Comment updated.";
+    render();
+    return;
+  }
+  if (action === "delete-comment") {
+    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+    if (!recipe) return;
+    const id = btn.getAttribute("data-id");
+    if (!window.confirm("Delete this comment?")) return;
+    const comments = storage.normaliseComments(recipe.comments);
+    const removed = comments.filter((c) => c.id === id);
+    await storage.saveRecipe({ ...recipe, comments: comments.filter((c) => c.id !== id) });
+    showUndoToast("Comment deleted.", removed, { kind: "comment", recipeId: recipe.id });
+    await refresh();
+    render();
+    return;
+  }
+    if (action === "import-url" || action === "import-shared-url") {
     const pending = action === "import-shared-url" ? await storage.getPendingShare() : null;
     const raw = action === "import-shared-url"
       ? (pending?.url || pending?.text || "")
@@ -974,8 +1288,16 @@ function collectDraft() {
   const id = currentRoute().id;
   const existing = state.draft && (id === "new" || state.draft.id === id) ? state.draft : (state.recipes.find((r) => r.id === id) || { tags: [], ingredients: [] });
   const title = document.getElementById("ed-title")?.value ?? existing.title;
-  const servings = Number(document.getElementById("ed-servings")?.value || existing.servings || 4);
+  const info = storage.normaliseRecipeKind(existing);
+  const servings = Number(document.getElementById("ed-servings")?.value || existing.servings || (info.kind === "base" ? 1 : 4));
   const method = document.getElementById("ed-method")?.value ?? existing.method;
+  const subtype = document.getElementById("ed-subtype")?.value || info.subtype;
+  const yieldText = document.getElementById("ed-yield")?.value ?? info.yieldText;
+  const storageNote = document.getElementById("ed-storage")?.value ?? info.storageNote;
+  const componentBoxes = document.querySelectorAll("[data-component-id]");
+  const componentIds = componentBoxes.length
+    ? [...componentBoxes].filter((el) => el.checked).map((el) => el.getAttribute("data-component-id"))
+    : info.componentIds;
   const ingredients = [];
   document.querySelectorAll(".ing-edit").forEach((row) => {
     const quantity = row.querySelector('[data-ing-field="quantity"]')?.value;
@@ -1002,6 +1324,11 @@ function collectDraft() {
     ingredients: ingredients.length ? ingredients : existing.ingredients,
     tags: existing.tags || [],
     source: existing.source || (id === "new" ? "typed" : existing.source),
+    kind: info.kind,
+    subtype,
+    yieldText,
+    storageNote,
+    componentIds: info.kind === "base" ? [] : componentIds,
   };
 }
 
@@ -1095,12 +1422,14 @@ async function openDraftFromParsed(parsed, source) {
   state.draft = {
     title: parsed.title,
     servings: parsed.servings || 4,
-    method: parsed.method || "",
+    method: tempsToCelsius(parsed.method || ""),
     ingredients,
     tags: parsed.tags || [],
+    comments: storage.normaliseComments(parsed.comments),
     source,
     sourceUrl: parsed.sourceUrl || parsed.source_url || "",
     description: parsed.description || "",
+    ...storage.normaliseRecipeKind(parsed),
   };
   await storage.clearPendingShare();
   go("/edit/new");
@@ -1124,6 +1453,18 @@ async function onChange(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (file) await scanAndReview(file);
+    return;
+  }
+  if (e.target && e.target.id === "export-notes") {
+    state.includeNotesInExport = e.target.checked;
+    return;
+  }
+  if (e.target && e.target.matches && e.target.matches('[data-action="toggle-recipe-select"]')) {
+    const id = e.target.getAttribute("data-id");
+    if (!state.selectedIds) state.selectedIds = new Set();
+    if (e.target.checked) state.selectedIds.add(id);
+    else state.selectedIds.delete(id);
+    render();
     return;
   }
   if (e.target.id === "units") {
@@ -1202,6 +1543,59 @@ function onInput(e) {
   }
 }
 
+
+function currentIncludeNotes() {
+  const box = document.getElementById("export-notes");
+  if (box) state.includeNotesInExport = box.checked;
+  return state.includeNotesInExport !== false;
+}
+
+function rememberExportNotes() {
+  currentIncludeNotes();
+}
+
+function exportOptions(extra = {}) {
+  return {
+    system: unitsSystem(),
+    includeNotes: currentIncludeNotes(),
+    ...extra,
+  };
+}
+
+function enrichForExport(recipe) {
+  const info = storage.normaliseRecipeKind(recipe);
+  return {
+    ...recipe,
+    ...info,
+    kindLabel: storage.kindLabel(recipe),
+    uses: storage.linkedBases(recipe, state.recipes).map((b) => ({ title: b.title, subtype: b.subtype, id: b.id })),
+  };
+}
+
+function openPrintView(recipes, extra = {}) {
+  const root = document.getElementById("print-root");
+  if (!root) return;
+  root.innerHTML = renderPrintHtml(recipes.map(enrichForExport), exportOptions(extra));
+  root.hidden = false;
+  const hide = () => { root.hidden = true; };
+  window.addEventListener("afterprint", hide, { once: true });
+  window.print();
+}
+
+async function exportRecipesDocx(recipes, filename, title, extra = {}) {
+  try {
+    const bytes = await buildDocx(recipes.map(enrichForExport), exportOptions(extra));
+    const result = await offerDocxFile(bytes, filename, title);
+    if (result === "downloaded") {
+      state.flash = "Word file saved. You can also share it from your downloads.";
+      render();
+    }
+  } catch (err) {
+    state.flash = "I could not build that Word file. " + String(err.message || err);
+    render();
+  }
+}
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -1222,6 +1616,9 @@ window.__recipesTest = {
   fetchRecipeFromUrl,
   scanAndReview,
   storage,
+  buildDocx,
+  renderPrintHtml,
+  tempsToCelsius,
   refresh: async () => { await refresh(); render(); },
   state,
 };

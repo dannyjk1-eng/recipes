@@ -1,4 +1,11 @@
 import { parseJsonLdFromHtml, parsePastedText, parseRecipeFromHtml } from "./parse-recipe.js";
+import { tempsToCelsius } from "./units.js";
+
+function celsiusRecipe(recipe) {
+  if (recipe && recipe.method) recipe.method = tempsToCelsius(recipe.method);
+  return recipe;
+}
+
 
 /**
  * Supabase sync. Off until APP_CONFIG.syncEnabled is true and credentials exist.
@@ -165,7 +172,7 @@ async function fetchViaHelper(helperBase, url) {
     if (data && data.ok && data.recipe) {
       const recipe = data.recipe;
       if (!recipe.sourceUrl) recipe.sourceUrl = data.finalUrl || url;
-      return { ok: true, recipe, via: "helper", finalUrl: data.finalUrl };
+      return { ok: true, recipe: celsiusRecipe(recipe), via: "helper", finalUrl: data.finalUrl };
     }
     if (data && data.html) {
       const parsed = parseRecipeFromHtml(data.html) || parsePastedText(data.html);
@@ -202,7 +209,7 @@ async function fetchViaSupabase(endpoint, url) {
     if (!data || !data.recipe) {
       return { ok: false, reason: "no-recipe", message: data?.message || "No recipe was found on that page." };
     }
-    return { ok: true, recipe: data.recipe, via: "supabase" };
+    return { ok: true, recipe: celsiusRecipe(data.recipe), via: "supabase" };
   } catch (err) {
     return { ok: false, reason: "network", message: String(err.message || err) };
   }

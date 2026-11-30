@@ -369,3 +369,101 @@ label { display: block; font-size: 0.85rem; color: var(--muted); margin: 0.7rem 
 @media (min-width: 720px) {
   .app-shell { padding-top: 0.5rem; }
 }
+
+
+.kind-toggle {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--paper);
+  margin: 0 0 0.85rem;
+}
+.kind-toggle .unit-seg {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+a.unit-seg { color: inherit; }
+a.chip { text-decoration: none; color: inherit; }
+a.chip.active { color: #fff; }
+
+.select-row {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+}
+.select-row input {
+  margin-top: 0.4rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+}
+.select-row h2 { margin: 0 0 0.15rem; font-size: 1.05rem; }
+
+.export-notes-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.15rem 0 0.85rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.export-notes-opt input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent);
+}
+
+.notes-section { margin-top: 0.35rem; }
+.note-card .note-meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-bottom: 0.35rem;
+}
+.note-card .note-text { margin: 0 0 0.35rem; white-space: pre-wrap; }
+.note-form textarea { min-height: 5.5rem; }
+
+.uses-line { margin: 0.35rem 0 0.75rem; }
+.uses-line a { font-weight: 650; }
+.yield-line { font-weight: 650; margin: 0.35rem 0 0.2rem; font-size: 1.05rem; }
+.storage-note { color: var(--muted); margin: 0 0 0.85rem; }
+.yield-block { margin: 0.2rem 0 0.4rem; }
+.uses-picker { padding: 0.3rem 0.7rem; }
+.export-toolbar { margin-top: 0.85rem; }
+
+#print-root { display: none; }
+
+@media print {
+  @page { size: A4; margin: 16mm; }
+  html, body {
+    background: #fff;
+    color: #111;
+  }
+  .app-shell, .tabbar, .site-footer { display: none !important; }
+  #print-root,
+  #print-root[hidden] {
+    display: block !important;
+    padding: 0;
+    max-width: none;
+  }
+  .print-recipe { break-inside: avoid; }
+  .print-recipe.print-break { break-after: page; page-break-after: always; }
+  .print-recipe h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
+  .print-recipe h2 {
+    font-size: 0.95rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 1.1rem 0 0.4rem;
+  }
+  .print-meta, .print-source, .print-footer, .print-note { color: #555; margin: 0.15rem 0; }
+  .print-footer { margin-top: 1.6rem; font-size: 0.8rem; }
+  .print-method { white-space: pre-wrap; }
+  .print-ings { padding-left: 1.15rem; margin: 0; }
+  .print-ings li { margin: 0.2rem 0; }
+  .print-comment { margin: 0.4rem 0 0.7rem; }
+}

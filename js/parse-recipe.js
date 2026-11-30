@@ -1,4 +1,11 @@
-import { parseNumber, normaliseUnit } from "./units.js";
+import { parseNumber, normaliseUnit, tempsToCelsius } from "./units.js";
+
+
+function withCelsiusMethod(recipe) {
+  if (!recipe) return recipe;
+  if (recipe.method) recipe.method = tempsToCelsius(recipe.method);
+  return recipe;
+}
 
 const UNIT_WORDS = [
   "fluid ounces", "fluid ounce", "fl oz", "floz",
@@ -33,7 +40,7 @@ export function parseJsonLd(data) {
   const method = extractMethod(recipe.recipeInstructions);
   const servings = extractServings(recipe.recipeYield ?? recipe.yield);
   const images = extractImages(recipe.image);
-  return {
+  return withCelsiusMethod({
     title: textOf(recipe.name) || "Untitled recipe",
     servings: servings || 4,
     method,
@@ -43,7 +50,7 @@ export function parseJsonLd(data) {
     description: textOf(recipe.description) || "",
     image: images[0] || "",
     tags: inferTags(recipe),
-  };
+  });
 }
 
 export function parseJsonLdFromHtml(html) {
@@ -113,7 +120,7 @@ export function parseOcrText(text) {
     .filter((l) => !/^(serves?\s+[\d½¼¾⅓⅔]+|\d+\s+servings)\b/i.test(l));
   const { ingredients, method } = splitIngredientsAndMethod(rest);
   if (!ingredients.length && !method) return null;
-  return {
+  return withCelsiusMethod({
     title,
     servings,
     method,
@@ -123,7 +130,7 @@ export function parseOcrText(text) {
     description: "",
     image: "",
     tags: [],
-  };
+  });
 }
 
 export function parseIngredientLine(line) {
@@ -814,7 +821,7 @@ export function parseHtmlRecipeHeuristic(html, pageUrl) {
   const ingredients = picked.ingredients.map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
   const methodSteps = picked.method.map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (ingredients.length < 2) return null;
-  return {
+  return withCelsiusMethod({
     title: title || "Untitled recipe",
     servings: servings || 4,
     method: methodSteps.join("\n\n"),
@@ -825,7 +832,7 @@ export function parseHtmlRecipeHeuristic(html, pageUrl) {
     image: "",
     tags: [],
     confidence: "low",
-  };
+  });
 }
 
 

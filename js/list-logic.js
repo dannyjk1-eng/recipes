@@ -128,3 +128,28 @@ function addQuantities(aQty, aUnit, bQty, bUnit) {
 }
 
 export { DEFAULT_AISLES };
+
+/**
+ * Ingredients to add to the shopping list from a recipe, plus any opted-in
+ * linked base recipes (stocks, sauces, spice mixes). Base ingredients are
+ * added at their written quantities, unscaled.
+ */
+export function listIngredientsFromRecipe(recipe, options = {}) {
+  const servings = options.servings || recipe.servings || 4;
+  const indexes = options.includeIngredientIndexes;
+  const recipes = options.recipes || [];
+  const includeBaseIds = options.includeBaseIds || [];
+  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings)
+    .map((ing, i) => ({ ing, i }))
+    .filter(({ i }) => indexes == null || indexes.includes(i))
+    .map(({ ing }) => ({ ...ing, sourceTitle: recipe.title }));
+  const extras = [];
+  for (const id of includeBaseIds) {
+    const base = recipes.find((r) => r.id === id);
+    if (!base) continue;
+    const batch = scaleIngredients(base.ingredients, base.servings || 1, base.servings || 1)
+      .map((ing) => ({ ...ing, sourceTitle: base.title }));
+    extras.push(...batch);
+  }
+  return scaled.concat(extras);
+}

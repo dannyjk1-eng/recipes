@@ -80,6 +80,94 @@ export function newId() {
   return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
+/**
+ * Normalise recipe comments. Migrates a leftover string `notes` field into
+ * a single comment so older backups still load.
+ */
+export function normaliseComments(raw, fallbackCreatedAt) {
+  if (Array.isArray(raw)) {
+    return raw.map((c) => ({
+      id: c.id || newId(),
+      text: String(c.text || "").trim(),
+      author: String(c.author || "").trim(),
+      createdAt: c.createdAt || c.created_at || fallbackCreatedAt || nowIso(),
+      updatedAt: c.updatedAt || c.updated_at || null,
+    })).filter((c) => c.text);
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    return [{
+      id: newId(),
+      text: raw.trim(),
+      author: "",
+      createdAt: fallbackCreatedAt || nowIso(),
+      updatedAt: null,
+    }];
+  }
+  return [];
+}
+
+export function formatCommentDate(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+
+
+export const BASE_SUBTYPES = [
+  { value: "stock", label: "Stock", plural: "Stocks" },
+  { value: "sauce", label: "Sauce", plural: "Sauces" },
+  { value: "spice-mix", label: "Spice mix", plural: "Spice mixes" },
+];
+
+export function normaliseRecipeKind(recipe = {}) {
+  const kind = recipe.kind === "base" ? "base" : "meal";
+  const allowed = new Set(BASE_SUBTYPES.map((s) => s.value));
+  const subtype = kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
+  const componentIds = Array.isArray(recipe.componentIds)
+    ? recipe.componentIds.filter(Boolean)
+    : (Array.isArray(recipe.component_ids) ? recipe.component_ids.filter(Boolean) : []);
+  return {
+    kind,
+    subtype,
+    yieldText: String(recipe.yieldText || recipe.yield_text || "").trim(),
+    storageNote: String(recipe.storageNote || recipe.storage_note || "").trim(),
+    componentIds,
+  };
+}
+
+export function kindLabel(recipe) {
+  const { kind, subtype } = normaliseRecipeKind(recipe);
+  if (kind !== "base") return "Meal";
+  return (BASE_SUBTYPES.find((s) => s.value === subtype) || { label: "Sauce" }).label;
+}
+
+export function linkedBases(recipe, recipes = []) {
+  const { componentIds } = normaliseRecipeKind(recipe);
+  return componentIds.map((id) => recipes.find((r) => r.id === id)).filter(Boolean);
+}
+
+/** Persist kind=meal on older recipes that have no kind yet. */
+export async function migrateRecipeKinds() {
+  const recipes = await getAll("recipes");
+  let n = 0;
+  for (const r of recipes) {
+    if (r.kind === "meal" || r.kind === "base") continue;
+    const extra = normaliseRecipeKind({ ...r, kind: "meal" });
+    await put("recipes", { ...r, kind: "meal", subtype: extra.subtype, yieldText: extra.yieldText, storageNote: extra.storageNote, componentIds: extra.componentIds });
+    n += 1;
+  }
+  return n;
+}
+
 export async function getAll(store) {
   return withStore(store, "readonly", (s) => req(s.getAll()));
 }
@@ -143,6 +231,11 @@ function hydrateRecipe(r, ingredients, links, tagById) {
       .filter((i) => i.recipe_id === r.id)
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
     tags: links.filter((l) => l.recipe_id === r.id).map((l) => tagById[l.tag_id]).filter(Boolean),
+    comments: normaliseComments(
+      r.comments != null ? r.comments : r.notes,
+      r.created_at,
+    ),
+    ...normaliseRecipeKind(r),
   };
 }
 
@@ -154,15 +247,25 @@ export async function saveRecipe(recipe) {
   for (const ing of existingIngs) await remove("recipe_ingredients", ing.id);
   for (const link of existingLinks) await remove("recipe_tags", link.id);
 
+  const kindInfo = normaliseRecipeKind(recipe);
   await put("recipes", {
     id,
     title: recipe.title,
-    servings: recipe.servings || 4,
+    servings: kindInfo.kind === "base" ? (recipe.servings || 1) : (recipe.servings || 4),
     method: recipe.method || "",
     source: recipe.source || "typed",
     source_url: recipe.sourceUrl || recipe.source_url || "",
-    notes: recipe.notes || "",
+    notes: "",
+    comments: normaliseComments(
+      recipe.comments != null ? recipe.comments : recipe.notes,
+      recipe.created_at,
+    ),
     description: recipe.description || "",
+    kind: kindInfo.kind,
+    subtype: kindInfo.subtype,
+    yieldText: kindInfo.yieldText,
+    storageNote: kindInfo.storageNote,
+    componentIds: kindInfo.componentIds,
     created_at: recipe.created_at || timestamp,
     updated_at: timestamp,
   });

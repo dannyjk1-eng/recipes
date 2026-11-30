@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import "/tmp/fidb/node_modules/fake-indexeddb/auto/index.mjs";
 import * as storage from "./js/storage.js";
 import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
-import { scaleIngredients, mergeListItems, groupByAisle, normaliseName } from "./js/list-logic.js";
-import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML } from "./js/units.js";
+import { scaleIngredients, mergeListItems, groupByAisle, normaliseName, listIngredientsFromRecipe } from "./js/list-logic.js";
+import { buildDocx, listZipEntries, readZipEntry, recipeExportModel, renderPrintHtml, recipeFilename } from "./js/export-docx.js";
+import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML, tempsToCelsius, fahrenheitToCelsius } from "./js/units.js";
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
 import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
 
@@ -58,13 +59,24 @@ assert(backCm.unit === "cm" && Math.abs(backCm.quantity - 2.5) <= 0.1, "1 inch i
 section("Method text conversion");
 const method = "Bake at 180°C (gas mark 4) for 20 minutes. Roll to 2.5 cm thick.";
 const imperialMethod = convertMethodText(method, IMPERIAL);
-assert(/356\s*°F/.test(imperialMethod) && !/180\s*°C/.test(imperialMethod), "180°C becomes 356°F", imperialMethod);
+assert(/180\s*°C/.test(imperialMethod) && !/°F/.test(imperialMethod), "imperial mode keeps temperatures in °C", imperialMethod);
 assert(/gas mark 4/i.test(imperialMethod), "gas marks are kept", imperialMethod);
 assert(/inch/.test(imperialMethod) && !/2\.5 cm/.test(imperialMethod), "2.5 cm becomes inches", imperialMethod);
 const backMethod = convertMethodText(imperialMethod, METRIC);
-assert(/180\s*°C/.test(backMethod) && /gas mark 4/i.test(backMethod), "method converts back to °C and keeps gas mark", backMethod);
+assert(/180\s*°C/.test(backMethod) && /gas mark 4/i.test(backMethod), "method stays in °C and keeps gas mark", backMethod);
 const dual = convertMethodText("Heat the oven to 180°C (350°F).", IMPERIAL);
-assert(/350\s*°F/.test(dual) && !/180\s*°C/.test(dual), "dual listing keeps the Fahrenheit value", dual);
+assert(/180\s*°C/.test(dual) && !/350\s*°F/.test(dual) && !/°F/.test(dual), "dual listing collapses to °C", dual);
+
+section("Temperatures always in °C");
+assert(fahrenheitToCelsius(350) === 180, "350°F is 180°C");
+assert(fahrenheitToCelsius(425) === 220, "425°F is 220°C");
+assert(tempsToCelsius("Bake at 350°F (gas mark 4).") === "Bake at 180°C (gas mark 4).", "350°F becomes 180°C and keeps the gas mark", tempsToCelsius("Bake at 350°F (gas mark 4)."));
+assert(tempsToCelsius("Heat to 425 degrees F.") === "Heat to 220°C.", "degrees F variant", tempsToCelsius("Heat to 425 degrees F."));
+assert(tempsToCelsius("Cook at 350F until browned.") === "Cook at 180°C until browned.", "350F without a degree symbol", tempsToCelsius("Cook at 350F until browned."));
+assert(/fan/.test(tempsToCelsius("Bake at 350°F fan for 20 minutes.")), "fan wording is kept", tempsToCelsius("Bake at 350°F fan for 20 minutes."));
+assert(tempsToCelsius("Bake at 350°F fan for 20 minutes.") === "Bake at 180°C fan for 20 minutes.", "fan oven 350°F becomes 180°C fan");
+const imported = parsePastedText("Chilli\nServes 4\nIngredients\n500g beef mince\nMethod\nBake at 350°F (gas mark 4).");
+assert(imported && /180\s*°C/.test(imported.method) && !/°F/.test(imported.method), "import converts Fahrenheit in the method", imported && imported.method);
 
 
 section("Ingredient lines");
@@ -513,6 +525,135 @@ section("Shopping list remove and clear all");
   assert(current.items.length === 3, "undo after clear all restores the current list", String(current.items.length));
   const weeklyItemsFinal = (await storage.getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
   assert(weeklyItemsFinal.length === 3 && weeklyItemsFinal.every((w) => weeklyItemsBefore.some((b) => b.id === w.id)), "undo does not alter the weekly template");
+}
+
+
+section("Word export");
+const exportRecipe = {
+  title: "Gochujang chicken",
+  servings: 2,
+  tags: ["one pot"],
+  method: "Bake at 350°F (gas mark 4). Roll to 2.5 cm thick.",
+  ingredients: [
+    { name: "gochujang", quantity: 2, unit: "tbsp" },
+    { name: "chicken thighs", quantity: 400, unit: "g" },
+  ],
+  sourceUrl: "https://aforkandapencil.com/recipe/gochujang-chicken",
+  comments: [{ id: "c1", text: "Used a little less sugar.", author: "Danny", createdAt: "2026-11-30T20:00:00Z" }],
+  kind: "meal",
+  uses: [{ title: "Madras spice mix", subtype: "spice-mix" }],
+};
+const model = recipeExportModel(exportRecipe, { system: IMPERIAL, includeNotes: true });
+assert(/180\s*°C/.test(model.method) && !/°F/.test(model.method), "export method uses °C", model.method);
+assert(model.ingredients.some((i) => i.unit === "oz" || /oz/.test(i.display)), "export ingredients follow the unit mode", JSON.stringify(model.ingredients));
+assert(model.comments.length === 1, "export includes notes when asked");
+assert(recipeExportModel(exportRecipe, { includeNotes: false }).comments.length === 0, "export can omit notes");
+const print = renderPrintHtml(exportRecipe, { system: IMPERIAL, includeNotes: true });
+assert(/Gochujang chicken/.test(print) && /Built by DJK/.test(print), "print sheet has the title and footer");
+assert(/180\s*°C/.test(print) && /gas mark 4/.test(print), "print sheet converts temperatures", print);
+assert(/Used a little less sugar/.test(print) && /Madras spice mix/.test(print), "print sheet includes notes and uses");
+const docx = await buildDocx([exportRecipe, { ...exportRecipe, title: "Second recipe", comments: [] }], { system: IMPERIAL, includeNotes: true });
+const entries = listZipEntries(docx);
+const names = entries.map((e) => e.name);
+assert(names.includes("word/document.xml") && names.includes("[Content_Types].xml") && names.includes("_rels/.rels"), "docx has the expected zip parts", names.join(", "));
+const xml = readZipEntry(docx, "word/document.xml");
+assert(xml && /Gochujang chicken/.test(xml) && /Second recipe/.test(xml), "document.xml contains both titles");
+assert(/w:type="page"/.test(xml), "multi-recipe docx inserts a page break");
+assert(/180°C/.test(xml) && /gas mark 4/.test(xml) && !/350°F/.test(xml), "document.xml uses °C", xml && xml.slice(0, 400));
+assert(/Used a little less sugar/.test(xml) && /Built by DJK/.test(xml), "document.xml has notes and the footer");
+assert(recipeFilename("Gochujang chicken") === "gochujang-chicken.docx", "docx filename is a slug");
+
+section("Recipe comments");
+{
+  const saved = await storage.saveRecipe({
+    title: "Comment stew",
+    servings: 2,
+    method: "Simmer.",
+    ingredients: [{ name: "onions", quantity: 1, unit: "" }],
+    tags: [],
+  });
+  assert(Array.isArray(saved.comments) && saved.comments.length === 0, "new recipes start with no comments");
+  const withNote = await storage.saveRecipe({
+    ...saved,
+    comments: [{ text: "Kids loved it.", author: "", createdAt: "2026-11-30T18:00:00.000Z" }],
+  });
+  assert(withNote.comments.length === 1 && withNote.comments[0].text === "Kids loved it." && withNote.comments[0].author === "", "comment is saved with a blank author");
+  assert(withNote.comments[0].createdAt, "comment has a date");
+  const dated = storage.formatCommentDate(withNote.comments[0].createdAt);
+  assert(/Nov 2026/.test(dated), "comment date is shown in UK format", dated);
+  const edited = await storage.saveRecipe({
+    ...withNote,
+    comments: withNote.comments.map((c) => ({ ...c, text: "Kids loved it with less chilli.", author: "Danny" })),
+  });
+  assert(edited.comments[0].text.includes("less chilli") && edited.comments[0].author === "Danny", "comment can be edited");
+  const backup = await storage.exportAll();
+  const row = (backup.recipes || []).find((r) => r.id === edited.id);
+  assert(row && Array.isArray(row.comments) && row.comments[0] && row.comments[0].text.includes("less chilli"), "backup includes comments");
+  const removed = await storage.saveRecipe({ ...edited, comments: [] });
+  assert(removed.comments.length === 0, "comment can be deleted");
+
+  const legacyId = "legacy-notes-1";
+  await storage.put("recipes", { id: legacyId, title: "Legacy notes", servings: 2, method: "", notes: "An old string note.", source: "typed", created_at: "2026-01-01T00:00:00.000Z" });
+  const legacy = await storage.getRecipe(legacyId);
+  assert(legacy && legacy.comments.length === 1 && legacy.comments[0].text === "An old string note.", "string notes migrate into a comment");
+}
+
+section("Stocks, sauces and spice mixes");
+{
+  await storage.put("recipes", { id: "old-meal-1", title: "Old stew", servings: 4, method: "Cook.", source: "typed" });
+  const migrated = await storage.migrateRecipeKinds();
+  const raw = await storage.getById("recipes", "old-meal-1");
+  assert(raw.kind === "meal", "existing recipes are migrated to kind=meal", JSON.stringify(raw.kind));
+  const hydrated = await storage.getRecipe("old-meal-1");
+  assert(hydrated.kind === "meal", "hydrated recipes default to meal");
+
+  const mix = await storage.saveRecipe({
+    title: "Madras spice mix",
+    kind: "base",
+    subtype: "spice-mix",
+    yieldText: "1 jar",
+    storageNote: "Keeps 3 months in a jar.",
+    servings: 1,
+    method: "Toast and grind.",
+    ingredients: [
+      { name: "coriander seeds", quantity: 2, unit: "tbsp", aisle: "cupboard" },
+      { name: "cumin seeds", quantity: 1, unit: "tbsp", aisle: "cupboard" },
+    ],
+    tags: [],
+  });
+  assert(mix.kind === "base" && mix.subtype === "spice-mix" && mix.yieldText === "1 jar", "spice mix is saved as a base recipe");
+  assert(mix.storageNote.includes("3 months"), "shelf-life note is stored");
+
+  const curry = await storage.saveRecipe({
+    title: "Chicken madras",
+    kind: "meal",
+    servings: 4,
+    method: "Fry the spice mix with the chicken.",
+    ingredients: [
+      { name: "chicken thighs", quantity: 600, unit: "g", aisle: "meat" },
+      { name: "Madras spice mix", quantity: 2, unit: "tbsp", aisle: "cupboard" },
+    ],
+    componentIds: [mix.id],
+    tags: [],
+  });
+  assert(curry.componentIds.includes(mix.id), "a meal can link a base recipe");
+  const linked = storage.linkedBases(curry, [mix, curry]);
+  assert(linked.length === 1 && linked[0].title === "Madras spice mix", "linked bases resolve by id");
+
+  const withoutBase = listIngredientsFromRecipe(curry, { servings: 4, recipes: [mix, curry], includeBaseIds: [] });
+  assert(withoutBase.length === 2 && !withoutBase.some((i) => /coriander/i.test(i.name)), "base ingredients stay off the list by default", JSON.stringify(withoutBase));
+  const withBase = listIngredientsFromRecipe(curry, { servings: 4, recipes: [mix, curry], includeBaseIds: [mix.id] });
+  assert(withBase.some((i) => /coriander/i.test(i.name)) && withBase.some((i) => /chicken/i.test(i.name)), "opted-in base ingredients are added");
+  assert(withBase.filter((i) => /coriander/i.test(i.name))[0].sourceTitle === "Madras spice mix", "base items keep the base recipe as the source");
+
+  const baseBackup = await storage.exportAll();
+  const curryRow = (baseBackup.recipes || []).find((r) => r.id === curry.id);
+  assert(curryRow && curryRow.kind === "meal" && Array.isArray(curryRow.componentIds) && curryRow.componentIds.includes(mix.id), "backup includes kind and linked bases");
+
+  const exported = recipeExportModel({ ...curry, kindLabel: "Meal", uses: [{ title: mix.title, subtype: mix.subtype }] }, { includeNotes: true });
+  assert(exported.uses.some((u) => u.title === "Madras spice mix"), "export lists linked bases");
+  const mixModel = recipeExportModel({ ...mix, kindLabel: "Spice mix" }, {});
+  assert(mixModel.yieldText === "1 jar" && /3 months/.test(mixModel.storageNote), "export includes yield and storage");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

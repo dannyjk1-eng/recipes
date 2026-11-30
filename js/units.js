@@ -1,4 +1,5 @@
-/** Metric / imperial conversion for weights, volumes, lengths and method temperatures.
+/** Metric / imperial conversion for weights, volumes and lengths.
+ * Temperatures in method text always display in °C (Fahrenheit is converted).
  * Spoons, cups, counts and 'to taste' stay as written. Stored values stay canonical.
  */
 
@@ -203,43 +204,64 @@ export function staysAsWritten(unit) {
 }
 
 
-function formatTemp(n) {
-  return String(Math.round(n));
+/** Conventional oven chart so 350°F becomes 180°C, not 175. */
+const OVEN_F_TO_C = {
+  225: 110, 250: 130, 275: 140, 300: 150, 325: 160,
+  350: 180, 375: 190, 400: 200, 425: 220, 450: 230,
+  475: 240, 500: 260, 550: 290,
+};
+
+export function fahrenheitToCelsius(f) {
+  const n = Number(f);
+  if (!Number.isFinite(n)) return n;
+  if (Object.prototype.hasOwnProperty.call(OVEN_F_TO_C, n)) return OVEN_F_TO_C[n];
+  for (const [from, to] of Object.entries(OVEN_F_TO_C)) {
+    if (Math.abs(n - Number(from)) <= 1) return to;
+  }
+  return Math.round(((n - 32) * 5 / 9) / 5) * 5;
 }
 
-function cToF(c) {
-  return Number(c) * 9 / 5 + 32;
-}
-
-function fToC(f) {
-  return (Number(f) - 32) * 5 / 9;
+function formatC(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return String(n) + "°C";
+  return String(Math.round(v)) + "°C";
 }
 
 /**
- * Convert temperatures (°C ↔ °F, leaving gas marks) and lengths (cm ↔ inches)
- * in method text for display. Works both ways. Stored text is not changed.
+ * Convert Fahrenheit temperatures in method text to °C.
+ * Keeps gas marks and any "fan" wording. Leaves existing °C as written.
+ * Dual listings such as 180°C (350°F) collapse to the Celsius value.
  */
-export function convertMethodText(text, system) {
+export function tempsToCelsius(text) {
   if (!text) return text;
   let s = String(text);
-  const toImperial = system === IMPERIAL;
-
-  // Dual listings such as 180°C (350°F) become a single value in the target system.
   s = s.replace(
     /(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\s*[\(\/]\s*(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\)?/gi,
-    (_, c, f) => (toImperial ? formatTemp(f) + "°F" : formatTemp(c) + "°C")
+    (_, c) => formatC(c)
   );
   s = s.replace(
     /(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\s*[\(\/]\s*(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\)?/gi,
-    (_, f, c) => (toImperial ? formatTemp(f) + "°F" : formatTemp(c) + "°C")
+    (_, _f, c) => formatC(c)
   );
+  s = s.replace(
+    /(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\b/gi,
+    (_, n) => formatC(fahrenheitToCelsius(n))
+  );
+  return s;
+}
 
-  if (toImperial) {
-    s = s.replace(/(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\b/gi, (_, n) => formatTemp(cToF(n)) + "°F");
+/**
+ * Display conversion for method text. Temperatures always become °C in both
+ * unit modes. Lengths and measures still follow the Metric/Imperial toggle.
+ * Gas marks and fan-oven wording are left as they are. Stored text is not changed.
+ */
+export function convertMethodText(text, system) {
+  if (!text) return text;
+  let s = tempsToCelsius(String(text));
+  if (system === IMPERIAL) {
     s = replaceMethodLengths(s, IMPERIAL);
     s = replaceMethodMeasures(s, IMPERIAL);
   } else {
-    s = s.replace(/(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\b/gi, (_, n) => formatTemp(fToC(n)) + "°C");
     s = replaceMethodLengths(s, METRIC);
     s = replaceMethodMeasures(s, METRIC);
   }

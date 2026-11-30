@@ -1,7 +1,7 @@
 import * as storage from "./storage.js";
 import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle } from "./list-logic.js";
-import { formatQuantity, convertQuantity, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
+import { formatQuantity, convertQuantity, convertMethodText, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
 import { ocrImage } from "./ocr.js";
 
@@ -121,8 +121,24 @@ async function aisleOrder() {
   return rows.map((r) => r.aisle);
 }
 
+function unitsSystem() {
+  return state.settings?.units === IMPERIAL ? IMPERIAL : METRIC;
+}
+
 function unitsLabel() {
-  return state.settings?.units === IMPERIAL ? "Imperial" : "Metric";
+  return unitsSystem() === IMPERIAL ? "Imperial" : "Metric";
+}
+
+function unitsToggleHtml() {
+  const system = unitsSystem();
+  const btn = (value, label) => {
+    const on = system === value;
+    return `<button type="button" class="unit-seg${on ? " is-on" : ""}" data-action="set-units" data-units="${value}" aria-pressed="${on}">${label}</button>`;
+  };
+  return `<div class="unit-toggle" role="group" aria-label="Convert units">
+      ${btn(METRIC, "Metric")}
+      ${btn(IMPERIAL, "Imperial")}
+    </div>`;
 }
 
 function convertIng(ing) {
@@ -221,8 +237,9 @@ function listView() {
     <header class="topbar">
       <div>
         <h1>Shopping list</h1>
-        <div class="sub">${merged.filter((i) => !i.ticked).length} to get · ${unitsLabel()}</div>
+        <div class="sub">${merged.filter((i) => !i.ticked).length} to get</div>
       </div>
+      ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
     ${reminder}
@@ -297,6 +314,7 @@ function recipeView(id) {
   if (!recipe) return `<header class="topbar"><h1>Recipe</h1></header><p class="empty">That recipe was not found.</p>`;
   const servings = state.servings || recipe.servings || 4;
   const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
+  const methodText = convertMethodText(recipe.method || "", unitsSystem());
   const ings = scaled.map((ing, i) => `
     <label class="ingredient-line">
       <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
@@ -308,6 +326,7 @@ function recipeView(id) {
         <h1>${escapeHtml(recipe.title)}</h1>
         <div class="sub">${(recipe.tags || []).join(" · ") || "Untagged"}${recipe.source_url ? " · from a link" : ""}</div>
       </div>
+      ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
     <div class="servings">
@@ -317,7 +336,7 @@ function recipeView(id) {
     </div>
     <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
     <div class="card" id="ing-box">${ings || "<p class='muted'>No ingredients.</p>"}</div>
-    ${recipe.method ? `<section><h2 class="aisle-heading">Method</h2><div class="card method">${escapeHtml(recipe.method)}</div></section>` : ""}
+    ${methodText ? `<section><h2 class="aisle-heading">Method</h2><div class="card method">${escapeHtml(methodText)}</div></section>` : ""}
     <div class="toolbar">
       <button class="btn btn-primary" data-action="add-to-list">Add to shopping list</button>
       <a class="btn" href="#/edit/${recipe.id}" style="text-decoration:none">Edit</a>
@@ -744,6 +763,13 @@ async function handleAction(action, btn) {
   }
   if (action === "dismiss-receipt") {
     state._showReceiptReminder = false;
+    render();
+    return;
+  }
+  if (action === "set-units") {
+    const next = btn.getAttribute("data-units") === IMPERIAL ? IMPERIAL : METRIC;
+    await storage.saveSettings({ units: next });
+    state.settings = await storage.getSettings();
     render();
     return;
   }

@@ -15,6 +15,7 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 - Scan a screenshot or photo on the phone (free, on-device text reading)
 - Add ingredients to a shopping list, grouped by aisle, with merged amounts
 - Tick off items, edit them, quick-add extras, remove a single item (with Undo), clear ticked items, or clear the whole list (your saved weekly template is kept)
+- Switch between Metric and Imperial on the recipe and shopping list pages (display only; your saved amounts stay as they are)
 - Metric or imperial units
 - Pantry (cupboard) list, used to pre-untick ingredients you already have
 - Weekly meal planner, and add that week to the list

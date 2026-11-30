@@ -1,24 +1,36 @@
-/** Metric / imperial conversion for weights and volumes. Counts and pinches stay as written. */
+/** Metric / imperial conversion for weights, volumes, lengths and method temperatures.
+ * Spoons, cups, counts and 'to taste' stay as written. Stored values stay canonical.
+ */
 
 export const METRIC = "metric";
 export const IMPERIAL = "imperial";
+
+export const UK_PINT_ML = 568;
+const OZ_G = 28.3495;
+const LB_G = 453.592;
+const FLOZ_ML = 28.4131;
+const INCH_CM = 2.54;
 
 const TO_METRIC = {
   g: { unit: "g", factor: 1 },
   kg: { unit: "g", factor: 1000 },
   mg: { unit: "g", factor: 0.001 },
-  oz: { unit: "g", factor: 28.3495 },
-  lb: { unit: "g", factor: 453.592 },
+  oz: { unit: "g", factor: OZ_G },
+  lb: { unit: "g", factor: LB_G },
   ml: { unit: "ml", factor: 1 },
   l: { unit: "ml", factor: 1000 },
   cl: { unit: "ml", factor: 10 },
-  "fl oz": { unit: "ml", factor: 28.4131 },
-  floz: { unit: "ml", factor: 28.4131 },
-  pint: { unit: "ml", factor: 568.261 },
-  pints: { unit: "ml", factor: 568.261 },
-  pt: { unit: "ml", factor: 568.261 },
-  cup: { unit: "ml", factor: 250 },
-  cups: { unit: "ml", factor: 250 },
+  "fl oz": { unit: "ml", factor: FLOZ_ML },
+  floz: { unit: "ml", factor: FLOZ_ML },
+  pint: { unit: "ml", factor: UK_PINT_ML },
+  pints: { unit: "ml", factor: UK_PINT_ML },
+  pt: { unit: "ml", factor: UK_PINT_ML },
+  // Cups and spoons are left as written, so they are not in this table.
+  cm: { unit: "cm", factor: 1 },
+  mm: { unit: "cm", factor: 0.1 },
+  inch: { unit: "cm", factor: INCH_CM },
+  inches: { unit: "cm", factor: INCH_CM },
+  in: { unit: "cm", factor: INCH_CM },
 };
 
 const COUNT_UNITS = new Set([
@@ -46,6 +58,9 @@ export function normaliseUnit(unit) {
     pint: "pint", pints: "pint",
     cup: "cup", cups: "cup",
     clove: "clove", cloves: "clove",
+    centimetre: "cm", centimetres: "cm", centimeter: "cm", centimeters: "cm", cm: "cm",
+    millimetre: "mm", millimetres: "mm", millimeter: "mm", millimeters: "mm", mm: "mm",
+    inch: "inch", inches: "inch", in: "inch",
     pinch: "pinch", pinches: "pinch",
     tin: "tin", tins: "tin", can: "tin", cans: "tin",
     pack: "pack", packs: "pack",
@@ -68,20 +83,53 @@ export function convertQuantity(quantity, fromUnit, system) {
   }
   const base = TO_METRIC[u];
   const baseQty = Number(quantity) * base.factor;
-  if (system === IMPERIAL) {
-    if (base.unit === "g") {
-      if (baseQty >= 453.592) return { quantity: roundQty(baseQty / 453.592), unit: "lb" };
-      return { quantity: roundQty(baseQty / 28.3495), unit: "oz" };
+  const dest = pickDisplayUnit(baseQty, base.unit, system);
+  // Same unit as stored: do not re-round, so canonical values stay as written.
+  if (dest.unit === u) return { quantity: Number(quantity), unit: dest.unit };
+  return { quantity: roundConverted(dest.quantity, dest.unit), unit: dest.unit };
+}
+
+function pickDisplayUnit(baseQty, baseUnit, system) {
+  if (baseUnit === "g") {
+    if (system === IMPERIAL) {
+      if (baseQty >= LB_G) return { quantity: baseQty / LB_G, unit: "lb" };
+      return { quantity: baseQty / OZ_G, unit: "oz" };
     }
-    if (baseQty >= 568.261) return { quantity: roundQty(baseQty / 568.261), unit: "pint" };
-    return { quantity: roundQty(baseQty / 28.4131), unit: "fl oz" };
+    if (baseQty >= 1000) return { quantity: baseQty / 1000, unit: "kg" };
+    return { quantity: baseQty, unit: "g" };
   }
-  if (base.unit === "g") {
-    if (baseQty >= 1000) return { quantity: roundQty(baseQty / 1000), unit: "kg" };
-    return { quantity: roundQty(baseQty), unit: "g" };
+  if (baseUnit === "ml") {
+    if (system === IMPERIAL) {
+      if (baseQty >= UK_PINT_ML) return { quantity: baseQty / UK_PINT_ML, unit: "pint" };
+      return { quantity: baseQty / FLOZ_ML, unit: "fl oz" };
+    }
+    if (baseQty >= 1000) return { quantity: baseQty / 1000, unit: "l" };
+    return { quantity: baseQty, unit: "ml" };
   }
-  if (baseQty >= 1000) return { quantity: roundQty(baseQty / 1000), unit: "l" };
-  return { quantity: roundQty(baseQty), unit: "ml" };
+  if (baseUnit === "cm") {
+    if (system === IMPERIAL) return { quantity: baseQty / INCH_CM, unit: "inch" };
+    if (baseQty < 1) return { quantity: baseQty * 10, unit: "mm" };
+    return { quantity: baseQty, unit: "cm" };
+  }
+  return { quantity: baseQty, unit: baseUnit };
+}
+
+/** Display rounding after a unit change. oz to 0.5, lb to 1 decimal, g to nearest 5 above 100. */
+export function roundConverted(n, unit) {
+  if (!Number.isFinite(n)) return n;
+  const u = normaliseUnit(unit);
+  const sign = n < 0 ? -1 : 1;
+  const abs = Math.abs(n);
+  let out;
+  if (u === "oz" || u === "fl oz") out = Math.round(abs * 2) / 2;
+  else if (u === "lb" || u === "pint") out = Math.round(abs * 10) / 10;
+  else if (u === "g") out = abs > 100 ? Math.round(abs / 5) * 5 : Math.round(abs);
+  else if (u === "ml") out = abs >= 10 ? Math.round(abs) : Math.round(abs * 10) / 10;
+  else if (u === "kg" || u === "l") out = abs >= 10 ? Math.round(abs * 10) / 10 : Math.round(abs * 100) / 100;
+  else if (u === "inch") out = abs >= 1 ? Math.round(abs * 2) / 2 : Math.round(abs * 10) / 10;
+  else if (u === "cm") out = abs >= 10 ? Math.round(abs) : Math.round(abs * 10) / 10;
+  else out = Math.abs(roundQty(abs));
+  return sign * out;
 }
 
 export function roundQty(n) {
@@ -98,8 +146,15 @@ export function formatQuantity(quantity, unit) {
   }
   const n = Number(quantity);
   if (!Number.isFinite(n)) return [quantity, unit].filter(Boolean).join(" ");
-  const shown = formatNumber(n);
+  const u = normaliseUnit(unit);
+  // Pounds are shown to 1 decimal place, not as a fraction (1.3 lb, not 1⅓ lb).
+  const shown = (u === "lb" || u === "kg") ? formatDecimal(n, u === "lb" ? 1 : 2) : formatNumber(n);
   return [shown, unit].filter(Boolean).join(" ");
+}
+
+function formatDecimal(n, places) {
+  const v = Number(n.toFixed(places));
+  return String(v);
 }
 
 export function formatNumber(n) {
@@ -145,6 +200,94 @@ export function parseNumber(text) {
 export function staysAsWritten(unit) {
   const u = normaliseUnit(unit);
   return !isConvertible(u);
+}
+
+
+function formatTemp(n) {
+  return String(Math.round(n));
+}
+
+function cToF(c) {
+  return Number(c) * 9 / 5 + 32;
+}
+
+function fToC(f) {
+  return (Number(f) - 32) * 5 / 9;
+}
+
+/**
+ * Convert temperatures (°C ↔ °F, leaving gas marks) and lengths (cm ↔ inches)
+ * in method text for display. Works both ways. Stored text is not changed.
+ */
+export function convertMethodText(text, system) {
+  if (!text) return text;
+  let s = String(text);
+  const toImperial = system === IMPERIAL;
+
+  // Dual listings such as 180°C (350°F) become a single value in the target system.
+  s = s.replace(
+    /(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\s*[\(\/]\s*(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\)?/gi,
+    (_, c, f) => (toImperial ? formatTemp(f) + "°F" : formatTemp(c) + "°C")
+  );
+  s = s.replace(
+    /(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\s*[\(\/]\s*(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\)?/gi,
+    (_, f, c) => (toImperial ? formatTemp(f) + "°F" : formatTemp(c) + "°C")
+  );
+
+  if (toImperial) {
+    s = s.replace(/(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:celsius|centigrade|c)\b/gi, (_, n) => formatTemp(cToF(n)) + "°F");
+    s = replaceMethodLengths(s, IMPERIAL);
+    s = replaceMethodMeasures(s, IMPERIAL);
+  } else {
+    s = s.replace(/(\d+(?:\.\d+)?)\s*(?:°|degrees?|deg\.?)?\s*(?:fahrenheit|f)\b/gi, (_, n) => formatTemp(fToC(n)) + "°C");
+    s = replaceMethodLengths(s, METRIC);
+    s = replaceMethodMeasures(s, METRIC);
+  }
+  return s;
+}
+
+function replaceMethodLengths(text, system) {
+  if (system === IMPERIAL) {
+    return text
+      .replace(/(\d+(?:\.\d+)?)\s*(millimetres?|millimeters?|mm)\b/gi, (_, n) => formatConvertedLength(Number(n) / 10, "cm", IMPERIAL))
+      .replace(/(\d+(?:\.\d+)?)\s*(centimetres?|centimeters?|cm)\b/gi, (_, n) => formatConvertedLength(Number(n), "cm", IMPERIAL));
+  }
+  return text
+    .replace(/(\d+(?:\.\d+)?)\s*(inches|inch|ins?)\b/gi, (_, n) => formatConvertedLength(Number(n), "inch", METRIC))
+    .replace(/(\d+(?:\.\d+)?)\s*(?=["″])/g, (_, n) => formatConvertedLength(Number(n), "inch", METRIC) + " ");
+}
+
+function formatConvertedLength(qty, unit, system) {
+  const conv = convertQuantity(qty, unit, system);
+  return formatQuantity(conv.quantity, conv.unit);
+}
+
+function replaceMethodMeasures(text, system) {
+  // Weights and volumes written in the method, not spoons or cups.
+  const patterns = system === IMPERIAL
+    ? [
+        [/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?)\b/gi, "kg"],
+        [/(\d+(?:\.\d+)?)\s*(grams?|grammes?)\b/gi, "g"],
+        [/(\d+(?:\.\d+)?)\s*\bg\b/g, "g"],
+        [/(\d+(?:\.\d+)?)\s*(litres?|liters?)\b/gi, "l"],
+        [/(\d+(?:\.\d+)?)\s*(millilitres?|milliliters?)\b/gi, "ml"],
+        [/(\d+(?:\.\d+)?)\s*\bml\b/g, "ml"],
+      ]
+    : [
+        [/(\d+(?:\.\d+)?)\s*(?:pounds|pound|lbs|lb)\b/gi, "lb"],
+        [/(\d+(?:\.\d+)?)\s*(?:ounces|ounce|ozs|oz)\b/gi, "oz"],
+        [/(\d+(?:\.\d+)?)\s*(?:fluid ounces|fluid ounce|fl\.?\s*oz)\b/gi, "fl oz"],
+        [/(\d+(?:\.\d+)?)\s*(?:pints|pint|pts|pt)\b/gi, "pint"],
+      ];
+  let s = text;
+  for (const [re, unit] of patterns) {
+    s = s.replace(re, (match, n) => {
+      const conv = convertQuantity(Number(n), unit, system);
+      if (normaliseUnit(conv.unit) === normaliseUnit(unit) && Number(conv.quantity) === Number(n)) return match;
+      return formatQuantity(conv.quantity, conv.unit);
+    });
+  }
+  return s;
 }
 
 

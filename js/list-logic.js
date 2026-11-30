@@ -23,7 +23,7 @@ export function mergeListItems(items, options = {}) {
     if (!item || item.skipped) continue;
     const key = mergeKey(item, system);
     const existing = groups.get(key);
-    const converted = convertForMerge(item, system);
+    const converted = convertForMerge(item);
     if (!existing) {
       groups.set(key, {
         key,
@@ -45,11 +45,15 @@ export function mergeListItems(items, options = {}) {
       existing.ticked = existing.ticked && Boolean(item.ticked);
     }
   }
-  return Array.from(groups.values()).map((row) => ({
-    ...row,
-    display: formatQuantity(row.quantity, row.unit),
-    sourceText: row.sources.join(", "),
-  }));
+  return Array.from(groups.values()).map((row) => {
+    // Merge happens in metric; convert the total for display only.
+    const shown = convertQuantity(row.quantity, row.unit, system);
+    return {
+      ...row,
+      display: formatQuantity(shown.quantity, shown.unit),
+      sourceText: row.sources.join(", "),
+    };
+  });
 }
 
 export function groupByAisle(mergedItems, aisleOrder = DEFAULT_AISLES) {
@@ -76,7 +80,7 @@ export function groupByAisle(mergedItems, aisleOrder = DEFAULT_AISLES) {
 
 export function mergeKey(item, system = METRIC) {
   const name = normaliseName(item.name);
-  const converted = convertForMerge(item, system);
+  const converted = convertForMerge(item);
   const unitFamily = unitFamilyOf(converted.unit);
   return name + "|" + unitFamily;
 }
@@ -97,18 +101,19 @@ function displayName(name) {
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
-function convertForMerge(item, system) {
+function convertForMerge(item) {
   const unit = normaliseUnit(item.unit || "");
   if (item.quantity == null || !isConvertible(unit)) {
     return { quantity: item.quantity == null ? null : Number(item.quantity), unit };
   }
-  return convertQuantity(item.quantity, unit, system);
+  return convertQuantity(item.quantity, unit, METRIC);
 }
 
 function unitFamilyOf(unit) {
   const u = normaliseUnit(unit);
   if (["g", "kg", "oz", "lb"].includes(u)) return "weight";
-  if (["ml", "l", "fl oz", "pint", "cup"].includes(u)) return "volume";
+  if (["ml", "l", "fl oz", "pint"].includes(u)) return "volume";
+  if (["cm", "mm", "inch"].includes(u)) return "length";
   return u || "count";
 }
 

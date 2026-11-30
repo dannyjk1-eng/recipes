@@ -3,7 +3,7 @@ import "/tmp/fidb/node_modules/fake-indexeddb/auto/index.mjs";
 import * as storage from "./js/storage.js";
 import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName } from "./js/list-logic.js";
-import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit } from "./js/units.js";
+import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML } from "./js/units.js";
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
 import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
 
@@ -35,6 +35,37 @@ assert(convertQuantity(1, "pint", METRIC).unit === "ml" || convertQuantity(1, "p
 assert(Math.abs(convertQuantity(1, "kg", METRIC).quantity - 1) < 0.001 && convertQuantity(1, "kg", METRIC).unit === "kg", "1 kg stays kg");
 assert(formatQuantity(0.5, "tsp") === "½ tsp", "format half teaspoon", formatQuantity(0.5, "tsp"));
 assert(convertQuantity(2, "pinch", METRIC).unit === "pinch" || convertQuantity(2, "pinch", METRIC).unit === "pinch", "pinch stays written");
+assert(UK_PINT_ML === 568, "UK pint is 568 ml");
+const pintMl = convertQuantity(1, "pint", METRIC);
+assert(pintMl.unit === "ml" && pintMl.quantity === 568, "1 pint is 568 ml", JSON.stringify(pintMl));
+assert(convertQuantity(568, "ml", IMPERIAL).unit === "pint" && convertQuantity(568, "ml", IMPERIAL).quantity === 1, "568 ml is 1 pint");
+const oz40 = convertQuantity(40, "g", IMPERIAL);
+assert(oz40.unit === "oz" && oz40.quantity === 1.5, "oz rounds to the nearest 0.5", JSON.stringify(oz40));
+const lb500 = convertQuantity(500, "g", IMPERIAL);
+assert(lb500.unit === "lb" && lb500.quantity === 1.1, "lb to 1 decimal place", JSON.stringify(lb500));
+const fromOz = convertQuantity(4, "oz", METRIC);
+assert(fromOz.unit === "g" && fromOz.quantity === 115, "g nearest 5 above 100 when converting", JSON.stringify(fromOz));
+const stayG = convertQuantity(103, "g", METRIC);
+assert(stayG.unit === "g" && stayG.quantity === 103, "stored grams are not re-rounded in metric", JSON.stringify(stayG));
+const cup = convertQuantity(1, "cup", IMPERIAL);
+assert(cup.unit === "cup" && cup.quantity === 1, "cups stay as written", JSON.stringify(cup));
+assert(staysAsWritten("tbsp") && staysAsWritten("tsp") && staysAsWritten("to taste"), "spoons and to taste stay as written");
+const inch = convertQuantity(2.54, "cm", IMPERIAL);
+assert(inch.unit === "inch" && Math.abs(inch.quantity - 1) < 0.05, "2.54 cm is about 1 inch", JSON.stringify(inch));
+const backCm = convertQuantity(1, "inch", METRIC);
+assert(backCm.unit === "cm" && Math.abs(backCm.quantity - 2.5) <= 0.1, "1 inch is about 2.5 cm", JSON.stringify(backCm));
+
+section("Method text conversion");
+const method = "Bake at 180°C (gas mark 4) for 20 minutes. Roll to 2.5 cm thick.";
+const imperialMethod = convertMethodText(method, IMPERIAL);
+assert(/356\s*°F/.test(imperialMethod) && !/180\s*°C/.test(imperialMethod), "180°C becomes 356°F", imperialMethod);
+assert(/gas mark 4/i.test(imperialMethod), "gas marks are kept", imperialMethod);
+assert(/inch/.test(imperialMethod) && !/2\.5 cm/.test(imperialMethod), "2.5 cm becomes inches", imperialMethod);
+const backMethod = convertMethodText(imperialMethod, METRIC);
+assert(/180\s*°C/.test(backMethod) && /gas mark 4/i.test(backMethod), "method converts back to °C and keeps gas mark", backMethod);
+const dual = convertMethodText("Heat the oven to 180°C (350°F).", IMPERIAL);
+assert(/350\s*°F/.test(dual) && !/180\s*°C/.test(dual), "dual listing keeps the Fahrenheit value", dual);
+
 
 section("Ingredient lines");
 const mince = parseIngredientLine("500g lean minced beef");
@@ -105,6 +136,14 @@ assert(minceRow.sourceText.includes("Chilli") && minceRow.sourceText.includes("B
 const grouped = groupByAisle(merged);
 assert(grouped.some((g) => g.aisle === "meat"), "grouped by aisle");
 assert(normaliseName("lean minced beef") === normaliseName("beef mince") || normaliseName("lean minced beef").includes("mince"), "name normalisation", normaliseName("lean minced beef") + " vs " + normaliseName("beef mince"));
+const mergedImp = mergeListItems([
+  { name: "lean minced beef", quantity: 200, unit: "g", aisle: "meat" },
+  { name: "beef mince", quantity: 400, unit: "g", aisle: "meat" },
+], { system: IMPERIAL });
+const minceImp = mergedImp.find((r) => /mince/.test(r.name.toLowerCase()));
+assert(minceImp && minceImp.quantity === 600 && minceImp.unit === "g", "merge stays canonical metric", JSON.stringify(minceImp));
+assert(minceImp && minceImp.display === "1.3 lb", "merged 600 g displays as 1.3 lb", minceImp && minceImp.display);
+
 
 section("Live BBC Good Food JSON-LD");
 const liveUrl = "https://www.bbcgoodfood.com/recipes/chilli-con-carne-recipe";

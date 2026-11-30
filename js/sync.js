@@ -1,4 +1,4 @@
-import { parseJsonLdFromHtml, parsePastedText } from "./parse-recipe.js";
+import { parseJsonLdFromHtml, parsePastedText, parseRecipeFromHtml } from "./parse-recipe.js";
 
 /**
  * Supabase sync. Off until APP_CONFIG.syncEnabled is true and credentials exist.
@@ -131,7 +131,7 @@ export async function fetchRecipeFromUrl(url) {
       message: html.message || "I could not open that page automatically. Paste the page text below instead, or scan a screenshot.",
     };
   }
-  const parsed = parseJsonLdFromHtml(html.html) || parsePastedText(html.html);
+  const parsed = parseRecipeFromHtml(html.html) || parsePastedText(html.html);
   if (!parsed) {
     return {
       ok: false,
@@ -168,7 +168,7 @@ async function fetchViaHelper(helperBase, url) {
       return { ok: true, recipe, via: "helper", finalUrl: data.finalUrl };
     }
     if (data && data.html) {
-      const parsed = parseJsonLdFromHtml(data.html) || parsePastedText(data.html);
+      const parsed = parseRecipeFromHtml(data.html) || parsePastedText(data.html);
       if (parsed) {
         if (!parsed.sourceUrl) parsed.sourceUrl = data.finalUrl || url;
         return { ok: true, recipe: parsed, via: "helper-html", finalUrl: data.finalUrl };

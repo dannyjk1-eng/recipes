@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle } from "./js/parse-recipe.js";
+import "/tmp/fidb/node_modules/fake-indexeddb/auto/index.mjs";
+import * as storage from "./js/storage.js";
+import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName } from "./js/list-logic.js";
 import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit } from "./js/units.js";
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
@@ -384,6 +386,36 @@ section("App helper failure falls through");
   }
 }
 
+
+section("HTML heuristic fallback (Gochujang chicken)");
+{
+  const fixture = readFileSync(new URL("./fixtures/gochujang-chicken.html", import.meta.url), "utf8");
+  const pageUrl = "https://aforkandapencil.com/recipe/gochujang-chicken";
+  function assertGochujang(rec, label) {
+    assert(Boolean(rec), label + " parsed");
+    if (!rec) return;
+    assert(/^Gochujang chicken$/i.test(rec.title.trim()), label + " title", rec.title);
+    assert(rec.servings === 2, label + " servings 2", String(rec.servings));
+    const lines = (rec.ingredients || []).map((i) => String(i.originalText || i.name || ""));
+    assert(lines.length === 7, label + " 7 ingredients", String(lines.length) + " " + JSON.stringify(lines));
+    assert(lines.some((l) => /2 tablespoons gochujang/i.test(l)), label + " includes 2 tablespoons gochujang", JSON.stringify(lines));
+    const steps = String(rec.method || "").split(/\n\n+/).map((s) => s.trim()).filter(Boolean);
+    assert(steps.length >= 8 && steps.length <= 9, label + " 8 to 9 method steps", String(steps.length) + " :: " + steps.map((s) => s.slice(0, 40)).join(" | "));
+    assert(rec.confidence === "low", label + " marked lower confidence", rec.confidence);
+  }
+  assertGochujang(parseHtmlRecipeHeuristic(fixture, pageUrl), "app heuristic");
+  assertGochujang(parseRecipeFromHtml(fixture, pageUrl), "app parseRecipeFromHtml");
+  assertGochujang(parsePastedText(fixture), "app parsePastedText");
+  assertGochujang(extractRecipeFromHtml(fixture, pageUrl), "worker extractRecipeFromHtml");
+  // JSON-LD must still win when a Recipe block is present, and is not the low-confidence heuristic.
+  assert(extracted && /Korean/.test(extracted.title) && extracted.confidence !== "low", "JSON-LD path is not marked low confidence", extracted && extracted.confidence);
+  const headed = parseHtmlRecipeHeuristic(`<html><head><meta property="og:title" content="Easy soup | A Blog"/></head><body><nav>Home</nav><article><h1>Easy soup</h1><p>Serves 4</p><h2>Ingredients</h2><ul><li>1 onion</li><li>400g tomatoes</li><li>1 tbsp oil</li></ul><h2>Method</h2><ol><li>Fry the onion.</li><li>Add the tomatoes and simmer for 10 minutes.</li></ol><h2>Share</h2><p>Pin this recipe.</p></article><footer>©</footer></body></html>`);
+  assert(headed && headed.title === "Easy soup" && headed.servings === 4, "headings title and servings", headed && headed.title + " " + headed.servings);
+  assert(headed && headed.ingredients.length === 3 && headed.confidence === "low", "headings ingredients", headed && JSON.stringify(headed.ingredients));
+  const headedSteps = String(headed && headed.method || "").split(/\n\n+/).filter(Boolean);
+  assert(headedSteps.length === 2 && /Fry the onion/.test(headed.method) && !/Pin this/.test(headed.method), "headings method stops at Share", headed && headed.method);
+}
+
 section("Live worker fetch (Korean beef)");
 try {
   const live = await importRecipe("https://www.the-girl-who-ate-everything.com/cheater-korean-beef/");
@@ -403,6 +435,46 @@ try {
   console.log("  FAIL  live worker fetch — " + err);
 }
 
+
+
+section("Shopping list remove and clear all");
+{
+  await storage.openDb();
+  const added = await storage.addItemsToList([
+    { name: "bin bags", quantity: 1, unit: "", aisle: "household" },
+    { name: "milk", quantity: 2, unit: "pint", aisle: "dairy" },
+    { name: "onions", quantity: 3, unit: "", aisle: "fruit and veg" },
+  ], "Test list");
+  assert(added.length === 3, "three items added to the current list");
+  const weekly = await storage.saveWeeklyTemplate();
+  assert(Boolean(weekly && weekly.is_weekly_template), "weekly template saved", JSON.stringify(weekly && { id: weekly.id, name: weekly.name }));
+  const weeklyItemsBefore = (await storage.getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+  assert(weeklyItemsBefore.length === 3, "weekly template has three items", String(weeklyItemsBefore.length));
+
+  const listBefore = await storage.getActiveList();
+  const milk = listBefore.items.find((i) => i.name === "milk");
+  await storage.deleteListItem(milk.id);
+  let current = await storage.getActiveList();
+  assert(!current.items.some((i) => i.name === "milk") && current.items.length === 2, "single item removed from the current list", JSON.stringify(current.items.map((i) => i.name)));
+  await storage.restoreListItems([milk]);
+  current = await storage.getActiveList();
+  assert(current.items.some((i) => i.id === milk.id && i.name === "milk"), "undo restores the removed item");
+
+  const snapshot = (await storage.getActiveList()).items.map((i) => ({ ...i }));
+  const cleared = await storage.clearCurrentListItems();
+  assert(cleared.length === 3, "clear all returns the current items", String(cleared.length));
+  current = await storage.getActiveList();
+  assert(current.items.length === 0, "current list is empty after clear all");
+  const weeklyItemsAfter = (await storage.getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+  assert(weeklyItemsAfter.length === 3, "clear all leaves the weekly template untouched", String(weeklyItemsAfter.length));
+  assert(weeklyItemsAfter.every((w) => weeklyItemsBefore.some((b) => b.id === w.id && b.name === w.name)), "weekly template items are unchanged");
+
+  await storage.restoreListItems(snapshot);
+  current = await storage.getActiveList();
+  assert(current.items.length === 3, "undo after clear all restores the current list", String(current.items.length));
+  const weeklyItemsFinal = (await storage.getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+  assert(weeklyItemsFinal.length === 3 && weeklyItemsFinal.every((w) => weeklyItemsBefore.some((b) => b.id === w.id)), "undo does not alter the weekly template");
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -285,10 +285,37 @@ export async function addItemsToList(items, sourceTitle) {
 
 export async function clearTickedItems() {
   const list = await getActiveList();
-  for (const item of list.items.filter((i) => i.ticked)) {
+  const removed = list.items.filter((i) => i.ticked);
+  for (const item of removed) {
     await remove("shopping_list_items", item.id);
   }
+  return removed;
 }
+
+/**
+ * Remove every item from the current shopping list only.
+ * The saved weekly template is left untouched.
+ * Returns the removed items so the caller can offer Undo.
+ */
+export async function clearCurrentListItems() {
+  const list = await getActiveList();
+  const removed = list.items.map((item) => ({ ...item }));
+  for (const item of removed) {
+    await remove("shopping_list_items", item.id);
+  }
+  return removed;
+}
+
+/** Put previously removed shopping-list items back (used by Undo). */
+export async function restoreListItems(items) {
+  const restored = [];
+  for (const item of items || []) {
+    if (!item || !item.id) continue;
+    restored.push(await put("shopping_list_items", { ...item }));
+  }
+  return restored;
+}
+
 
 export async function saveWeeklyTemplate() {
   const current = await getActiveList();

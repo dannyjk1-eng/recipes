@@ -14,7 +14,7 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 - Import from a website address (via a public page-fetch helper, or the Supabase function once it is set up), pasted page text, or schema.org Recipe JSON-LD
 - Scan a screenshot or photo on the phone (free, on-device text reading)
 - Add ingredients to a shopping list, grouped by aisle, with merged amounts
-- Tick off items, edit them, quick-add extras, clear ticked items, save and load a weekly template
+- Tick off items, edit them, quick-add extras, remove a single item (with Undo), clear ticked items, or clear the whole list (your saved weekly template is kept)
 - Metric or imperial units
 - Pantry (cupboard) list, used to pre-untick ingredients you already have
 - Weekly meal planner, and add that week to the list
@@ -30,7 +30,7 @@ Nothing in this folder should be pushed until you are ready. User data never bel
 These are written, but switched off or stubbed until you create the services:
 
 - **Supabase sign-in and phone-to-laptop sync.** The SQL migration and the sync module are in this repo. Sync stays off until you fill in `config.js`.
-- **A more reliable link importer.** The live app uses the free Cloudflare Worker at `https://recipe-import.djk-recipes.workers.dev` (`importHelperUrl` in `config.js`; source in `cloudflare/worker.js`). The app tries that first, then the Supabase function if it is set, then a public proxy, and finally asks you to paste the page text or scan a screenshot.
+- **A more reliable link importer.** The live app uses the free Cloudflare Worker at `https://recipe-import.djk-recipes.workers.dev` (`importHelperUrl` in `config.js`; source in `cloudflare/worker.js`). The app tries that first, then the Supabase function if it is set, then a public proxy, and finally asks you to paste the page text or scan a screenshot. If a page has no schema.org Recipe data, the helper and the app fall back to a heading- and list-aware HTML heuristic and open the result on the review screen.
 - **In-app AI photo scanning.** Free on-device scanning is already in the app. The `scan-recipe` function remains a stub for Gemini 3.5 Flash-Lite, for later.
 - **Live supermarket prices, receipt AI, infant section, and voice commands** belong to later versions, as in the design spec.
 

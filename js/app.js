@@ -26,6 +26,7 @@ const state = {
   flash: "",
   draft: null,
   servings: null,
+  toast: null,
 };
 
 function routeFromHash() {
@@ -143,7 +144,7 @@ function render() {
     else el.removeAttribute("aria-current");
   });
   const html = viewHtml(route);
-  root.innerHTML = html;
+  root.innerHTML = html + toastHtml();
   bind(root, route);
 }
 
@@ -165,6 +166,29 @@ function viewHtml(route) {
 
 function flashHtml() {
   return state.flash ? `<div class="banner"><p>${escapeHtml(state.flash)}</p></div>` : "";
+}
+
+let toastTimer = null;
+
+function showUndoToast(message, items) {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  state.toast = { message, items: (items || []).map((item) => ({ ...item })) };
+  toastTimer = setTimeout(() => {
+    state.toast = null;
+    toastTimer = null;
+    if (document.querySelector(".toast")) render();
+  }, 5000);
+}
+
+function toastHtml() {
+  if (!state.toast) return "";
+  return `<div class="toast" role="status">
+    <p>${escapeHtml(state.toast.message)}</p>
+    <button type="button" class="btn btn-quiet toast-undo" data-action="undo-list">Undo</button>
+  </div>`;
 }
 
 function listView() {
@@ -207,12 +231,13 @@ function listView() {
       <input type="text" name="extra" placeholder="Add bin bags, milk…" aria-label="Add an extra item" autocomplete="off">
       <button class="btn btn-primary" type="submit">Add</button>
     </form>
-    ${body}
     <div class="toolbar">
       <button class="btn" data-action="clear-ticked">Clear ticked</button>
+      <button class="btn" data-action="clear-all"${merged.length ? "" : " disabled"}>Clear all</button>
       <button class="btn" data-action="save-weekly">Save as weekly</button>
       <button class="btn" data-action="load-weekly">Load weekly</button>
     </div>
+    ${body}
   `;
 }
 
@@ -227,6 +252,9 @@ function itemRow(item) {
         <div class="item-qty">${escapeHtml(item.display || "")}</div>
         ${item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
       </div>
+      <button type="button" class="item-remove" data-action="remove-item" data-ids="${escapeHtml(ids)}" aria-label="Remove ${escapeHtml(item.name)}">
+        <span aria-hidden="true">×</span>
+      </button>
     </div>`;
 }
 
@@ -657,11 +685,46 @@ async function handleAction(action, btn) {
     render();
     return;
   }
+  if (action === "remove-item") {
+    const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const list = await storage.getActiveList();
+    const removed = list.items.filter((i) => ids.includes(i.id));
+    for (const item of removed) await storage.deleteListItem(item.id);
+    const label = removed.length === 1 ? "Item removed." : "Items removed.";
+    showUndoToast(label, removed);
+    await refresh();
+    render();
+    return;
+  }
   if (action === "clear-ticked") {
-    await storage.clearTickedItems();
+    const removed = await storage.clearTickedItems();
     state._showReceiptReminder = Boolean(state.settings?.receipt_reminder);
     await storage.setMeta("last_cleared", new Date().toISOString());
-    state.flash = "Ticked items cleared.";
+    if (removed.length) showUndoToast("Ticked items cleared.", removed);
+    else state.flash = "Nothing was ticked.";
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "clear-all") {
+    const list = await storage.getActiveList();
+    if (!list.items.length) return;
+    const ok = window.confirm("Clear the whole shopping list? Your saved weekly list will not be changed.");
+    if (!ok) return;
+    const removed = await storage.clearCurrentListItems();
+    showUndoToast("List cleared.", removed);
+    await refresh();
+    render();
+    return;
+  }
+  if (action === "undo-list") {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    const items = (state.toast && state.toast.items) || [];
+    state.toast = null;
+    if (items.length) await storage.restoreListItems(items);
     await refresh();
     render();
     return;

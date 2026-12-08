@@ -140,7 +140,7 @@ export const BABY_STAGES = [
 export const WEANING_RECIPES_URL = "./data/weaning-recipes.json";
 
 export function normaliseRecipeKind(recipe = {}) {
-  const kind = recipe.kind === "base" || recipe.kind === "baby" ? recipe.kind : "meal";
+  const kind = recipe.kind === "base" || recipe.kind === "baby" || recipe.kind === "onthego" ? recipe.kind : "meal";
   const allowed = new Set(BASE_SUBTYPES.map((s) => s.value));
   const subtype = kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
   const componentIds = Array.isArray(recipe.componentIds)
@@ -158,13 +158,30 @@ export function normaliseRecipeKind(recipe = {}) {
     stageId,
     ageLabel,
     checkedDate: String(recipe.checkedDate || recipe.checked_date || "").trim(),
+    potSize: String(recipe.potSize || recipe.pot_size || "").trim(),
+    pressureRelease: String(recipe.pressureRelease || recipe.pressure_release || "").trim(),
+    kitNeeded: String(recipe.kitNeeded || recipe.kit_needed || "").trim(),
   };
+}
+
+export const DEFAULT_POT_SIZE = "2.8 L";
+export const ON_THE_GO_TAGS = ["Instant Pot / pressure cooker", "one pot"];
+
+export function potSizeLabel(recipe) {
+  const info = normaliseRecipeKind(recipe);
+  return info.potSize || (info.kind === "onthego" ? DEFAULT_POT_SIZE : "");
+}
+
+export function fitsDefaultPot(recipe) {
+  const pot = potSizeLabel(recipe).toLowerCase().replace(/\s+/g, "");
+  return pot === "2.8l" || pot === "2.8litre" || pot === "2.8litres";
 }
 
 export function kindLabel(recipe) {
   const { kind, subtype } = normaliseRecipeKind(recipe);
   if (kind === "base") return (BASE_SUBTYPES.find((s) => s.value === subtype) || { label: "Sauce" }).label;
   if (kind === "baby") return "Weaning recipe";
+  if (kind === "onthego") return "Instant Pot On the Go";
   return "Meal";
 }
 
@@ -182,7 +199,7 @@ export async function migrateRecipeKinds() {
   const recipes = await getAll("recipes");
   let n = 0;
   for (const r of recipes) {
-    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby") continue;
+    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby" || r.kind === "onthego") continue;
     const extra = normaliseRecipeKind({ ...r, kind: "meal" });
     await put("recipes", { ...r, kind: "meal", subtype: extra.subtype, yieldText: extra.yieldText, storageNote: extra.storageNote, componentIds: extra.componentIds });
     n += 1;
@@ -273,7 +290,7 @@ export async function saveRecipe(recipe) {
   await put("recipes", {
     id,
     title: recipe.title,
-    servings: kindInfo.kind === "base" ? (recipe.servings || 1) : (recipe.servings || 4),
+    servings: kindInfo.kind === "base" || kindInfo.kind === "onthego" ? (recipe.servings || 1) : (recipe.servings || 4),
     method: recipe.method || "",
     source: recipe.source || "typed",
     source_url: recipe.sourceUrl || recipe.source_url || "",
@@ -291,6 +308,9 @@ export async function saveRecipe(recipe) {
     stageId: kindInfo.stageId,
     ageLabel: kindInfo.ageLabel,
     checkedDate: kindInfo.checkedDate,
+    potSize: kindInfo.potSize || (kindInfo.kind === "onthego" ? DEFAULT_POT_SIZE : ""),
+    pressureRelease: kindInfo.pressureRelease,
+    kitNeeded: kindInfo.kitNeeded,
     created_at: recipe.created_at || timestamp,
     updated_at: timestamp,
   });
@@ -671,6 +691,66 @@ export async function seedWeaningRecipes(data) {
     added += 1;
   }
   await setMeta("weaning_recipe_seeds", nextInstalled);
+  return { added, installed: nextInstalled.length };
+}
+
+
+export const VAN_LUNCHES_URL = "./data/van-lunches.json";
+
+export async function loadVanLunchesData(url = VAN_LUNCHES_URL) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not load van lunches.");
+  return res.json();
+}
+
+export function seedRecipeFromVanLunch(seed) {
+  const kindInfo = normaliseRecipeKind({ ...seed, kind: "onthego" });
+  const tags = Array.from(new Set([...(seed.tags || []), ...ON_THE_GO_TAGS]));
+  return {
+    id: seed.id,
+    title: seed.title,
+    servings: seed.servings || 1,
+    method: seed.method || "",
+    ingredients: seed.ingredients || [],
+    tags,
+    comments: [],
+    description: seed.description || "",
+    kind: "onthego",
+    potSize: kindInfo.potSize || DEFAULT_POT_SIZE,
+    pressureRelease: kindInfo.pressureRelease || "",
+    kitNeeded: kindInfo.kitNeeded || "",
+    source: "van-lunch-seed",
+    sourceUrl: "",
+    source_url: "",
+  };
+}
+
+/**
+ * Install Instant Pot On the Go van lunches once each.
+ * Existing rows (including user edits) are left alone.
+ * A seed the user later deletes is not put back.
+ */
+export async function seedVanLunches(data) {
+  const seeds = Array.isArray(data?.recipes) ? data.recipes : [];
+  let installed = await getMeta("van_lunch_seeds", []);
+  if (!Array.isArray(installed)) installed = [];
+  const installedSet = new Set(installed);
+  const existing = await listRecipes();
+  const byId = new Set(existing.map((r) => r.id));
+  let added = 0;
+  const nextInstalled = [...installedSet];
+  for (const seed of seeds) {
+    if (!seed?.id) continue;
+    if (installedSet.has(seed.id)) continue;
+    if (byId.has(seed.id)) {
+      nextInstalled.push(seed.id);
+      continue;
+    }
+    await saveRecipe(seedRecipeFromVanLunch(seed));
+    nextInstalled.push(seed.id);
+    added += 1;
+  }
+  await setMeta("van_lunch_seeds", nextInstalled);
   return { added, installed: nextInstalled.length };
 }
 

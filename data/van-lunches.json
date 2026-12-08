@@ -1,0 +1,282 @@
+{
+  "source": "Instant Pot Chef Bot, week1.txt",
+  "potSize": "2.8 L",
+  "recipes": [
+    {
+      "id": "van-lunch-chicken-and-chorizo-rice",
+      "title": "Chicken and Chorizo Rice",
+      "servings": 1,
+      "kind": "onthego",
+      "potSize": "2.8 L",
+      "pressureRelease": "High 5 min + 10 min natural",
+      "kitNeeded": "",
+      "tags": [
+        "Instant Pot / pressure cooker",
+        "one pot"
+      ],
+      "ingredients": [
+        {
+          "quantity": 250,
+          "unit": "ml",
+          "name": "water",
+          "note": "",
+          "aisle": "other"
+        },
+        {
+          "quantity": 0.5,
+          "unit": "",
+          "name": "chicken stock cube",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 150,
+          "unit": "g",
+          "name": "basmati rice",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 200,
+          "unit": "g",
+          "name": "diced chicken thigh",
+          "note": "",
+          "aisle": "meat"
+        },
+        {
+          "quantity": 50,
+          "unit": "g",
+          "name": "diced chorizo",
+          "note": "",
+          "aisle": "meat"
+        },
+        {
+          "quantity": 1,
+          "unit": "handful",
+          "name": "frozen sliced peppers",
+          "note": "",
+          "aisle": "frozen"
+        }
+      ],
+      "method": "Add the water and crumble in the stock cube.\n\nAdd the rice, then the chicken, chorizo and peppers on top. Do not stir.\n\nPressure cook on High for 5 minutes, then natural release for 10 minutes.\n\nFluff up with a spoon and eat."
+    },
+    {
+      "id": "van-lunch-beef-and-bean-chilli",
+      "title": "Beef and Bean Chilli",
+      "servings": 1,
+      "kind": "onthego",
+      "potSize": "2.8 L",
+      "pressureRelease": "High 10 min + 10 min natural",
+      "kitNeeded": "",
+      "tags": [
+        "Instant Pot / pressure cooker",
+        "one pot"
+      ],
+      "ingredients": [
+        {
+          "quantity": 150,
+          "unit": "ml",
+          "name": "water",
+          "note": "",
+          "aisle": "other"
+        },
+        {
+          "quantity": 250,
+          "unit": "g",
+          "name": "beef mince",
+          "note": "",
+          "aisle": "meat"
+        },
+        {
+          "quantity": 1,
+          "unit": "",
+          "name": "chilli con carne seasoning sachet",
+          "note": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "quantity": 400,
+          "unit": "g",
+          "name": "tin kidney beans, drained",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 400,
+          "unit": "g",
+          "name": "tin chopped tomatoes",
+          "note": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "method": "Add the water, then the mince broken into chunks with a spoon.\n\nSprinkle over the seasoning and add the beans.\n\nTip the chopped tomatoes on top. Do not stir.\n\nPressure cook on High for 10 minutes, then natural release for 10 minutes.\n\nStir and eat with a tortilla or crisps."
+    },
+    {
+      "id": "van-lunch-red-lentil-and-veg-soup",
+      "title": "Red Lentil and Veg Soup",
+      "servings": 1,
+      "kind": "onthego",
+      "potSize": "2.8 L",
+      "pressureRelease": "High 8 min + natural release fully",
+      "kitNeeded": "",
+      "tags": [
+        "Instant Pot / pressure cooker",
+        "one pot"
+      ],
+      "ingredients": [
+        {
+          "quantity": 500,
+          "unit": "ml",
+          "name": "water",
+          "note": "",
+          "aisle": "other"
+        },
+        {
+          "quantity": 1,
+          "unit": "",
+          "name": "vegetable stock cube",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 100,
+          "unit": "g",
+          "name": "red lentils",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 200,
+          "unit": "g",
+          "name": "frozen soup vegetable mix",
+          "note": "",
+          "aisle": "frozen"
+        },
+        {
+          "quantity": 1,
+          "unit": "tsp",
+          "name": "ground cumin",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 1,
+          "unit": "",
+          "name": "bread roll",
+          "note": "",
+          "aisle": "bakery"
+        }
+      ],
+      "method": "Add the water and crumble in the stock cube.\n\nAdd the lentils, frozen veg and cumin.\n\nPressure cook on High for 8 minutes, then natural release fully. Do not quick release, as lentils foam.\n\nStir and eat with the bread roll."
+    },
+    {
+      "id": "van-lunch-sausage-pasta",
+      "title": "Sausage Pasta",
+      "servings": 1,
+      "kind": "onthego",
+      "potSize": "2.8 L",
+      "pressureRelease": "High half the time on the pasta packet (usually 5 min) + quick release",
+      "kitNeeded": "",
+      "tags": [
+        "Instant Pot / pressure cooker",
+        "one pot"
+      ],
+      "ingredients": [
+        {
+          "quantity": 350,
+          "unit": "ml",
+          "name": "water",
+          "note": "",
+          "aisle": "other"
+        },
+        {
+          "quantity": 0.5,
+          "unit": "",
+          "name": "stock cube",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 150,
+          "unit": "g",
+          "name": "penne pasta",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 4,
+          "unit": "",
+          "name": "cooked sausages, sliced",
+          "note": "",
+          "aisle": "meat"
+        },
+        {
+          "quantity": 200,
+          "unit": "g",
+          "name": "jarred tomato pasta sauce",
+          "note": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "quantity": 30,
+          "unit": "g",
+          "name": "grated cheese",
+          "note": "",
+          "aisle": "dairy"
+        }
+      ],
+      "method": "Add the water and crumble in the stock cube.\n\nAdd the pasta and sliced sausages.\n\nSpoon the pasta sauce on top. Do not stir.\n\nPressure cook on High for half the time on the pasta packet (usually 5 minutes), then quick release with a tea towel over the valve.\n\nStir, top with the cheese and eat."
+    },
+    {
+      "id": "van-lunch-chicken-and-potato-curry",
+      "title": "Chicken and Potato Curry",
+      "servings": 1,
+      "kind": "onthego",
+      "potSize": "2.8 L",
+      "pressureRelease": "High 8 min + 5 min natural",
+      "kitNeeded": "",
+      "tags": [
+        "Instant Pot / pressure cooker",
+        "one pot"
+      ],
+      "ingredients": [
+        {
+          "quantity": 150,
+          "unit": "ml",
+          "name": "water",
+          "note": "",
+          "aisle": "other"
+        },
+        {
+          "quantity": 300,
+          "unit": "g",
+          "name": "tin new potatoes, drained",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 250,
+          "unit": "g",
+          "name": "diced chicken thigh",
+          "note": "",
+          "aisle": "meat"
+        },
+        {
+          "quantity": 2,
+          "unit": "tbsp",
+          "name": "curry paste",
+          "note": "",
+          "aisle": "cupboard"
+        },
+        {
+          "quantity": 100,
+          "unit": "ml",
+          "name": "coconut milk",
+          "note": "",
+          "aisle": "dairy"
+        }
+      ],
+      "method": "Add the water, then the potatoes (halve them with a spoon) and the chicken.\n\nAdd the curry paste and coconut milk on top. Do not stir.\n\nPressure cook on High for 8 minutes, then natural release for 5 minutes.\n\nStir and eat, with microwave rice or naan if you're hungry."
+    }
+  ]
+}

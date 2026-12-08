@@ -85,6 +85,96 @@ export function parseJsonLdFromHtml(html) {
 /**
  * Fallback when a URL cannot be fetched: parse pasted page text or a JSON-LD blob.
  */
+
+const RECIPE_BATCH_SEPARATOR = /^\s*={5,}\s*$/m;
+
+/** Split a paste that holds several recipes, separated by lines of =====. */
+export function splitRecipeBatch(text) {
+  const raw = String(text || "").replace(/\r\n/g, "\n");
+  if (!RECIPE_BATCH_SEPARATOR.test(raw)) return [raw.trim()].filter(Boolean);
+  return raw.split(RECIPE_BATCH_SEPARATOR).map((part) => part.trim()).filter(Boolean);
+}
+
+/** Parse one recipe, or several separated by ===== lines. */
+export function parsePastedRecipes(text) {
+  const parts = splitRecipeBatch(text);
+  if (parts.length <= 1) {
+    const one = parsePastedText(text);
+    return one ? [one] : [];
+  }
+  return parts.map((part) => parsePastedText(part)).filter(Boolean);
+}
+
+export function stripVanLunchPrefix(title) {
+  return String(title || "").replace(/^van lunch\s*[:\-–]\s*/i, "").trim();
+}
+
+/**
+ * Optional "Kit: spoon, tin opener" line, normally right after "Serves N".
+ * Only lines before the Ingredients or Method heading are treated as kit,
+ * so a method sentence is never swallowed.
+ */
+function extractKitLines(lines) {
+  const kept = [];
+  const kits = [];
+  let inBody = false;
+  for (const line of lines) {
+    if (/^(ingredients?|method|instructions?|directions?|steps?)\b/i.test(line)) inBody = true;
+    const m = !inBody && line.match(/^kit(?:\s+needed)?\s*[:\-–]\s*(.+)$/i);
+    if (m) {
+      kits.push(m[1].replace(/\s+/g, " ").trim());
+      continue;
+    }
+    kept.push(line);
+  }
+  return { lines: kept, kitNeeded: kits.filter(Boolean).join(", ") };
+}
+
+function minutesLabel(phrase) {
+  const t = String(phrase || "").trim();
+  if (!t) return "";
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*(minutes?|mins?|min)\b/i);
+  if (m) return `${m[1]} min`;
+  return t.replace(/\bminutes\b/gi, "min").replace(/\bmins\b/gi, "min");
+}
+
+/**
+ * Pull pressure level, cook time and release from a method.
+ * Examples: "High 5 min + 10 min natural", "High 8 min + natural release fully".
+ */
+export function extractPressureRelease(method) {
+  const text = String(method || "").replace(/\s+/g, " ");
+  const sentenceMatch = text.match(/pressure cook\b[^.\n]*/i);
+  const scope = sentenceMatch ? sentenceMatch[0] : text;
+  if (!/pressure cook|natural release|quick release/i.test(scope)) return "";
+
+  const levelMatch = scope.match(/pressure cook(?:\s+on)?\s+(high|low)\b/i);
+  const level = levelMatch ? levelMatch[1][0].toUpperCase() + levelMatch[1].slice(1).toLowerCase() : "";
+
+  let time = "";
+  const half = scope.match(/for\s+(half the time on the pasta packet(?:\s*\(usually\s+\d+\s*minutes?\))?)/i);
+  if (half) {
+    time = half[1].replace(/minutes/gi, "min").replace(/\s+/g, " ").trim();
+  } else {
+    const timed = scope.match(/pressure cook(?:\s+on\s+(?:high|low))?\s+for\s+([^,]*?)(?=,|\s+then\b|$)/i);
+    if (timed) time = minutesLabel(timed[1]);
+  }
+
+  let release = "";
+  if (/natural release fully/i.test(scope)) {
+    release = "natural release fully";
+  } else {
+    const natural = scope.match(/natural release(?:\s+for)?\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?)/i);
+    if (natural) release = `${natural[1]} min natural`;
+    else if (/quick release/i.test(scope)) release = "quick release";
+    else if (/natural release/i.test(scope)) release = "natural release";
+  }
+
+  const cook = [level, time].filter(Boolean).join(" ");
+  if (cook && release) return `${cook} + ${release}`;
+  return cook || release;
+}
+
 export function parsePastedText(text) {
   if (!text || !String(text).trim()) return null;
   const raw = decodeEntities(String(text)).trim();
@@ -116,12 +206,14 @@ export function parseOcrText(text) {
     title = "Untitled recipe";
   }
   const servings = findServingsInLines(lines) || 4;
-  const rest = (title === "Untitled recipe" ? lines : lines.slice(1))
+  const body = title === "Untitled recipe" ? lines : lines.slice(1);
+  const { lines: withoutKit, kitNeeded } = extractKitLines(body);
+  const rest = withoutKit
     .filter((l) => !/^(serves?\s+[\d½¼¾⅓⅔]+|\d+\s+servings)\b/i.test(l));
   const { ingredients, method } = splitIngredientsAndMethod(rest);
   if (!ingredients.length && !method) return null;
   return withCelsiusMethod({
-    title,
+    title: stripVanLunchPrefix(title),
     servings,
     method,
     ingredients: ingredients.map(parseIngredientLine),
@@ -130,6 +222,8 @@ export function parseOcrText(text) {
     description: "",
     image: "",
     tags: [],
+    kitNeeded,
+    pressureRelease: extractPressureRelease(method),
   });
 }
 

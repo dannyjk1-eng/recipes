@@ -1,4 +1,4 @@
-const CACHE = "djk-recipes-v9";
+const CACHE = "djk-recipes-v10";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const ASSETS = [
   "./js/aisles.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
+  "./data/van-lunches.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];

@@ -51,7 +51,19 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
     uses,
     ageLabel: recipe.ageLabel || recipe.age_label || "",
     checkedDate: recipe.checkedDate || recipe.checked_date || "",
+    potSize: recipe.potSize || recipe.pot_size || "",
+    pressureRelease: recipe.pressureRelease || recipe.pressure_release || "",
+    kitNeeded: recipe.kitNeeded || recipe.kit_needed || "",
   };
+}
+
+function onTheGoExportBits(m) {
+  if (m.kind !== "onthego") return [];
+  return [
+    m.potSize ? "Pot " + m.potSize : "",
+    m.pressureRelease ? "Pressure: " + m.pressureRelease : "",
+    m.kitNeeded ? "Kit: " + m.kitNeeded : "",
+  ].filter(Boolean);
 }
 
 export function renderPrintHtml(recipes, options = {}) {
@@ -65,6 +77,8 @@ export function renderPrintHtml(recipes, options = {}) {
     const uses = m.uses && m.uses.length
       ? `<p class="print-meta">Uses: ${escapeHtml(m.uses.map((u) => u.title).join(", "))}</p>`
       : "";
+    const otgBits = onTheGoExportBits(m);
+    const otg = otgBits.length ? `<p class="print-meta">${escapeHtml(otgBits.join(" · "))}</p>` : "";
     const ings = m.ingredients.length
       ? `<ul class="print-ings">${m.ingredients.map((ing) =>
           `<li><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? ` <span class="print-note">(${escapeHtml(ing.note)})</span>` : ""}</li>`
@@ -88,6 +102,7 @@ export function renderPrintHtml(recipes, options = {}) {
       ${tags}
       ${storage}
       ${uses}
+      ${otg}
       ${ings ? `<h2>Ingredients</h2>${ings}` : ""}
       ${method}
       ${notes}
@@ -207,6 +222,8 @@ function documentXml(models) {
     if (summary) parts.push(para("Subtle", textRun(summary)));
     if (m.storageNote) parts.push(para("Subtle", textRun(m.storageNote)));
     if (m.uses && m.uses.length) parts.push(para("Subtle", textRun("Uses: " + m.uses.map((u) => u.title).join(", "))));
+    const otgBits = onTheGoExportBits(m);
+    if (otgBits.length) parts.push(para("Subtle", textRun(otgBits.join("  ·  "))));
     if (m.ingredients.length) {
       parts.push(para("Heading2", textRun("Ingredients")));
       for (const ing of m.ingredients) {

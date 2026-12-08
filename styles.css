@@ -573,3 +573,29 @@ a.chip.active { color: #fff; }
   .print-ings li { margin: 0.2rem 0; }
   .print-comment { margin: 0.4rem 0 0.7rem; }
 }
+
+.pot-badge {
+  display: inline-block;
+  background: #215545;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  margin: 0.35rem 0.35rem 0 0;
+}
+.pot-badge-other { background: #5c6b64; }
+.otg-extras { margin-top: 0.25rem; }
+.otg-line { font-size: 0.9rem; margin-top: 0.2rem; }
+.otg-label { font-weight: 700; color: var(--muted); margin-right: 0.25rem; }
+.otg-detail { margin: 0 0 0.85rem; }
+.batch-title-row { display: flex; gap: 0.6rem; align-items: flex-start; }
+.batch-title-row span { flex: 1; }
+.batch-ings { margin: 0.4rem 0; padding-left: 1.1rem; }
+.batch-otg-opt { margin: 0 0 0.4rem; }
+.recipes-segments .unit-seg { font-size: 0.92rem; padding-left: 0.4rem; padding-right: 0.4rem; }
+.batch-title-row span { display: block; min-width: 0; }
+.batch-title-row input[type="text"] { width: 100%; height: auto; margin-top: 0; flex: 1 1 auto; }
+.kind-toggle { display: flex; }
+.kind-toggle .unit-seg { border-radius: 0; }
+.edit-kind-toggle { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; }

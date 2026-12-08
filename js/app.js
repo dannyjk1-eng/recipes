@@ -1,5 +1,5 @@
 import * as storage from "./storage.js";
-import { parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
+import { parseJsonLdFromHtml, parsePastedText, parsePastedRecipes, parseIngredientLine, parseOcrText, extractRecipeUrl, extractPressureRelease, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./aisles.js";
 import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
@@ -34,6 +34,8 @@ const state = {
   selectedIds: new Set(),
   includeNotesInExport: true,
   editingCommentId: null,
+  batchDrafts: null,
+  batchAsOnTheGo: false,
 };
 
 function routeFromHash() {
@@ -75,7 +77,14 @@ async function boot() {
   } catch (err) {
     console.warn("Weaning recipes were not seeded.", err);
   }
+  try {
+    const vanData = await storage.loadVanLunchesData();
+    await storage.seedVanLunches(vanData);
+  } catch (err) {
+    console.warn("Van lunches were not seeded.", err);
+  }
   state.settings = await storage.getSettings();
+  await rememberRecipesSegment();
   await refresh();
   const pending = await storage.getPendingShare();
   const r = routeFromHash();
@@ -104,8 +113,18 @@ window.addEventListener("hashchange", async () => {
   state.flash = "";
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
+  await rememberRecipesSegment();
   render();
 });
+
+async function rememberRecipesSegment() {
+  const route = currentRoute();
+  if (route.view !== "recipes") return;
+  const kind = route.params.get("kind");
+  if (kind !== "meal" && kind !== "onthego" && kind !== "base") return;
+  if (state.settings?.recipes_segment === kind) return;
+  state.settings = await storage.saveSettings({ recipes_segment: kind });
+}
 window.addEventListener("online", () => render());
 window.addEventListener("offline", () => render());
 
@@ -424,6 +443,9 @@ function recipeCardMeta(r) {
     bits.push("Serves " + (r.servings || 1));
     return bits.join(" · ");
   }
+  if (info.kind === "onthego") {
+    return "Serves " + (r.servings || 1) + " · " + ((r.tags || []).join(", ") || "On the Go");
+  }
   return "Serves " + (r.servings || 4) + " · " + ((r.tags || []).join(", ") || "No tags");
 }
 
@@ -437,15 +459,39 @@ function recipesHref(patch = {}) {
   return "/recipes" + (q ? "?" + q : "");
 }
 
+
+function recipesSection() {
+  const kind = state.params.get("kind");
+  if (kind === "base" || kind === "onthego" || kind === "meal") return kind;
+  const remembered = state.settings?.recipes_segment;
+  if (remembered === "base" || remembered === "onthego" || remembered === "meal") return remembered;
+  return "meal";
+}
+
+function onTheGoCardExtras(recipe) {
+  const info = storage.normaliseRecipeKind(recipe);
+  if (info.kind !== "onthego") return "";
+  const pot = storage.potSizeLabel(recipe);
+  const bits = [];
+  if (storage.fitsDefaultPot(recipe)) bits.push(`<span class="pot-badge">Fits ${escapeHtml(storage.DEFAULT_POT_SIZE)}</span>`);
+  else if (pot) bits.push(`<span class="pot-badge pot-badge-other">${escapeHtml(pot)}</span>`);
+  const lines = [];
+  if (info.pressureRelease) lines.push(`<div class="otg-line"><span class="otg-label">Pressure</span> ${escapeHtml(info.pressureRelease)}</div>`);
+  if (info.kitNeeded) lines.push(`<div class="otg-line"><span class="otg-label">Kit</span> ${escapeHtml(info.kitNeeded)}</div>`);
+  if (!bits.length && !lines.length) return "";
+  return `<div class="otg-extras">${bits.join("")}${lines.join("")}</div>`;
+}
+
 function recipesView() {
   const q = (state.params.get("q") || "").toLowerCase();
   const tag = state.params.get("tag") || "";
-  const section = state.params.get("kind") === "base" ? "base" : "meal";
+  const section = recipesSection();
   const showBaby = state.params.get("show") === "weaning";
   const subtype = state.params.get("subtype") || "";
   let list = state.recipes.filter((r) => {
     const kind = storage.normaliseRecipeKind(r).kind;
     if (section === "base") return kind === "base";
+    if (section === "onthego") return kind === "onthego";
     if (kind === "meal") return true;
     if (kind === "baby") return showBaby;
     return false;
@@ -470,6 +516,7 @@ function recipesView() {
             <span>
               <h2>${escapeHtml(r.title)}</h2>
               <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+              ${onTheGoCardExtras(r)}
             </span>
           </label>
         </div>`;
@@ -478,18 +525,31 @@ function recipesView() {
         <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
           <h2>${escapeHtml(r.title)}</h2>
           <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+          ${onTheGoCardExtras(r)}
         </a>`;
       }).join("")
     : (section === "base"
       ? `<p class="empty">No stocks, sauces or spice mixes yet. Add your own combination and method, then link it from a meal.</p>`
-      : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
+      : section === "onthego"
+        ? `<p class="empty">No On the Go lunches yet. Paste a weekly batch from Instant Pot Chef Bot, or add one.</p>`
+        : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
   const headerActions = selectMode
     ? `<button type="button" class="btn" data-action="cancel-select">Cancel</button>
         <button type="button" class="btn btn-primary" data-action="export-selected-docx" ${selected.size ? "" : "disabled"}>Export ${selected.size || ""} to Word</button>`
     : `<button type="button" class="btn" data-action="toggle-select">Select</button>
         <button type="button" class="btn btn-primary" data-action="add-in-section">Add</button>`;
-  const kindToggle = `<div class="kind-toggle" role="group" aria-label="Recipe type">
-      <a class="unit-seg${section === "meal" ? " is-on" : ""}" href="#${recipesHref({ kind: "", subtype: "" })}" aria-pressed="${section === "meal"}">Meals</a>
+  const vanLunchHelper = section === "onthego"
+    ? `<div class="card van-week-card">
+        <h2>Week's van lunches</h2>
+        <p class="muted">${selectMode
+          ? "Tick the lunches you want, then add them. Matching ingredients are merged on the list."
+          : "Add every On the Go lunch to the shopping list in one tap. Or tap Select to choose some of them."}</p>
+        <button type="button" class="btn btn-primary" data-action="add-van-lunches" data-scope="${selectMode ? "selected" : "all"}" ${(selectMode ? selected.size : list.length) ? "" : "disabled"}>${selectMode ? `Add ${selected.size || ""} selected to the list` : "Add all to the shopping list"}</button>
+      </div>`
+    : "";
+  const kindToggle = `<div class="kind-toggle recipes-segments" role="group" aria-label="Recipe type">
+      <a class="unit-seg${section === "meal" ? " is-on" : ""}" href="#${recipesHref({ kind: "meal", subtype: "" })}" aria-pressed="${section === "meal"}">Meals</a>
+      <a class="unit-seg${section === "onthego" ? " is-on" : ""}" href="#${recipesHref({ kind: "onthego", subtype: "" })}" aria-pressed="${section === "onthego"}">On the Go</a>
       <a class="unit-seg${section === "base" ? " is-on" : ""}" href="#${recipesHref({ kind: "base", subtype: "" })}" aria-pressed="${section === "base"}">Stocks &amp; sauces</a>
     </div>`;
   const subtypeChips = section === "base"
@@ -507,7 +567,7 @@ function recipesView() {
   return `
     <header class="topbar">
       <div>
-        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : "Recipes"}</h1>
+        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : section === "onthego" ? "Instant Pot On the Go" : "Recipes"}</h1>
         <div class="sub">${list.length} saved${selectMode ? " · select to export" : ""}</div>
       </div>
       <div class="toolbar" style="margin:0">
@@ -516,6 +576,7 @@ function recipesView() {
     </header>
     ${flashHtml()}
     ${kindToggle}
+    ${vanLunchHelper}
     ${subtypeChips}
     ${section === "meal" ? `<div class="chips" style="margin-top:0">${`<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>`}</div>` : ""}
     ${exportNotes}
@@ -550,6 +611,7 @@ function recipeView(id) {
   const usesHtml = uses.length
     ? `<p class="uses-line">Uses: ${uses.map((b) => `<a href="#/recipe/${b.id}">${escapeHtml(b.title)}</a>`).join(", ")}</p>`
     : "";
+  const onTheGoHtml = info.kind === "onthego" ? onTheGoDetailHtml(recipe) : "";
   const alsoHtml = (info.kind === "meal" && uses.length)
     ? `<div class="card" id="base-box">${uses.map((b) => `
         <label class="ingredient-line">
@@ -571,6 +633,7 @@ function recipeView(id) {
     <header class="topbar">
       <div>
         ${info.kind === "baby" ? `<p class="back-link"><a href="#/weaning/recipes">Weaning recipes</a></p>` : ""}
+        ${info.kind === "onthego" ? `<p class="back-link"><a href="#/recipes?kind=onthego">Instant Pot On the Go</a></p>` : ""}
         <h1>${escapeHtml(recipe.title)}</h1>
         <div class="sub">${escapeHtml(subBits.join(" · "))}</div>
       </div>
@@ -581,6 +644,7 @@ function recipeView(id) {
     ${recipe.description && info.kind === "baby" ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
     ${babySourceHtml}
     ${amountHtml}
+    ${onTheGoHtml}
     ${usesHtml}
     <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
     <div class="card" id="ing-box">${ings || "<p class='muted'>No ingredients.</p>"}</div>
@@ -602,6 +666,21 @@ function recipeView(id) {
       <button class="btn btn-danger" data-action="delete-recipe">Delete</button>
     </div>
   `;
+}
+
+
+function onTheGoDetailHtml(recipe) {
+  const info = storage.normaliseRecipeKind(recipe);
+  const pot = storage.potSizeLabel(recipe);
+  const badge = storage.fitsDefaultPot(recipe)
+    ? `<span class="pot-badge">Fits ${escapeHtml(storage.DEFAULT_POT_SIZE)}</span>`
+    : (pot ? `<span class="pot-badge pot-badge-other">${escapeHtml(pot)}</span>` : "");
+  const rows = [];
+  if (pot) rows.push(`<div class="otg-line"><span class="otg-label">Pot size</span> ${escapeHtml(pot)} ${badge}</div>`);
+  if (info.pressureRelease) rows.push(`<div class="otg-line"><span class="otg-label">Pressure</span> ${escapeHtml(info.pressureRelease)}</div>`);
+  if (info.kitNeeded) rows.push(`<div class="otg-line"><span class="otg-label">Kit needed</span> ${escapeHtml(info.kitNeeded)}</div>`);
+  if (!rows.length) return "";
+  return `<div class="card otg-detail">${rows.join("")}</div>`;
 }
 
 function notesSectionHtml(recipe) {
@@ -670,7 +749,8 @@ function importFormHtml() {
     </div>
     <div class="card">
       <label for="paste-text">Or paste the page text, or JSON-LD</label>
-      <textarea id="paste-text" placeholder="Paste a recipe, or the page source"></textarea>
+      <textarea id="paste-text" placeholder="Paste a recipe, or the page source. Several recipes separated by ===== lines are split for review."></textarea>
+      <p class="muted">A weekly batch from Instant Pot Chef Bot, with recipes separated by =====, opens a review so you can save them together. An optional “Kit: spoon, tin opener” line after “Serves 1” is saved as kit needed.</p>
       <div class="toolbar">
         <button class="btn btn-primary" data-action="import-paste">Parse text</button>
         <a class="btn" href="#/edit/new">Type it in</a>
@@ -687,7 +767,78 @@ function addView() {
   `;
 }
 
+
+function syncBatchTitles() {
+  const drafts = state.batchDrafts || [];
+  document.querySelectorAll("[data-batch-title]").forEach((input) => {
+    const i = Number(input.getAttribute("data-batch-title"));
+    if (drafts[i]) drafts[i].title = input.value;
+  });
+  const otg = document.getElementById("batch-onthego");
+  if (otg) state.batchAsOnTheGo = otg.checked;
+}
+
+function batchReviewView() {
+  const drafts = state.batchDrafts || [];
+  if (!drafts.length) {
+    return `
+      <header class="topbar"><h1>Import</h1></header>
+      ${flashHtml()}
+      <p class="empty">No recipes to review. Paste a batch separated by ===== lines.</p>
+      <p><a class="btn" href="#/import">Back to import</a></p>`;
+  }
+  const included = drafts.filter((d) => d.include !== false).length;
+  const cards = drafts.map((d, i) => {
+    const ings = (d.ingredients || []).map((ing) => {
+      const qty = formatQuantity(ing.quantity, ing.unit);
+      return `<li>${escapeHtml([qty, ing.name].filter(Boolean).join(" "))}${ing.note ? ` <span class="muted">(${escapeHtml(ing.note)})</span>` : ""}</li>`;
+    }).join("");
+    const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (d.title || "").trim().toLowerCase());
+    const meta = [
+      "Serves " + (d.servings || 1),
+      d.pressureRelease ? "Pressure: " + d.pressureRelease : "",
+      d.kitNeeded ? "Kit: " + d.kitNeeded : "",
+    ].filter(Boolean).join(" · ");
+    return `
+      <div class="card batch-card">
+        <div class="select-row batch-title-row">
+          <input type="checkbox" data-action="toggle-batch-include" data-i="${i}" aria-label="Include ${escapeHtml(d.title || "this recipe")}" ${d.include !== false ? "checked" : ""}>
+          <span>
+            <label for="batch-title-${i}">Title</label>
+            <input type="text" id="batch-title-${i}" data-batch-title="${i}" value="${escapeHtml(d.title || "")}">
+          </span>
+        </div>
+        <div class="muted">${escapeHtml(meta)}</div>
+        ${already ? `<p class="muted batch-already">Already saved. Untick it to skip a duplicate.</p>` : ""}
+        <details>
+          <summary>${(d.ingredients || []).length} ingredients</summary>
+          <ul class="batch-ings">${ings || "<li>None found</li>"}</ul>
+          ${d.method ? `<p class="method">${escapeHtml(d.method)}</p>` : ""}
+        </details>
+      </div>`;
+  }).join("");
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Review ${drafts.length} recipes</h1>
+        <div class="sub">Untick any you do not want to save.</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    <label class="export-notes-opt batch-otg-opt">
+      <input type="checkbox" id="batch-onthego" data-action="toggle-batch-onthego" ${state.batchAsOnTheGo ? "checked" : ""}>
+      Save as On the Go
+    </label>
+    <p class="muted">On the Go lunches go in Recipes → On the Go, with pot size 2.8 L.</p>
+    ${cards}
+    <div class="toolbar">
+      <button type="button" class="btn btn-primary" data-action="save-batch" ${included ? "" : "disabled"}>Save ${included} recipe${included === 1 ? "" : "s"}</button>
+      <a class="btn" href="#/import">Cancel</a>
+    </div>`;
+}
+
 function importView() {
+  if (currentRoute().id === "batch") return batchReviewView();
   return `
     <header class="topbar"><h1>Import</h1></header>
     <p class="hint">Paste a recipe link, scan a screenshot or photo, or share a page from your phone.</p>
@@ -739,9 +890,10 @@ function editView(id) {
 
 function kindFieldsHtml(recipe) {
   const info = storage.normaliseRecipeKind(recipe);
-  const kindToggle = `<div class="kind-toggle" role="group" aria-label="Recipe type">
+  const kindToggle = `<div class="kind-toggle edit-kind-toggle" role="group" aria-label="Recipe type">
       <button type="button" class="unit-seg${info.kind === "meal" ? " is-on" : ""}" data-action="set-kind" data-kind="meal" aria-pressed="${info.kind === "meal"}">Meal</button>
       <button type="button" class="unit-seg${info.kind === "baby" ? " is-on" : ""}" data-action="set-kind" data-kind="baby" aria-pressed="${info.kind === "baby"}">Weaning</button>
+      <button type="button" class="unit-seg${info.kind === "onthego" ? " is-on" : ""}" data-action="set-kind" data-kind="onthego" aria-pressed="${info.kind === "onthego"}">On the Go</button>
       <button type="button" class="unit-seg${info.kind === "base" ? " is-on" : ""}" data-action="set-kind" data-kind="base" aria-pressed="${info.kind === "base"}">Stock, sauce or spice mix</button>
     </div>`;
   if (info.kind === "base") {
@@ -757,6 +909,20 @@ function kindFieldsHtml(recipe) {
     <input id="ed-yield" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 1 litre, or 1 jar">
     <label for="ed-storage">Storage / shelf life</label>
     <input id="ed-storage" value="${escapeHtml(info.storageNote)}" placeholder="e.g. 3 days in the fridge, or 3 months frozen">`;
+  }
+  if (info.kind === "onthego") {
+    const pot = info.potSize || storage.DEFAULT_POT_SIZE;
+    return `
+    <label>Type</label>
+    ${kindToggle}
+    <label for="ed-servings">Servings</label>
+    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 1)}">
+    <label for="ed-pot-size">Pot size</label>
+    <input type="text" id="ed-pot-size" value="${escapeHtml(pot)}" placeholder="2.8 L">
+    <label for="ed-pressure">Pressure time and release</label>
+    <input type="text" id="ed-pressure" value="${escapeHtml(info.pressureRelease)}" placeholder="e.g. High 5 min + 10 min natural">
+    <label for="ed-kit">Kit needed</label>
+    <input type="text" id="ed-kit" value="${escapeHtml(info.kitNeeded)}" placeholder="e.g. spoon, tin opener">`;
   }
   const currentId = recipe.id;
   const bases = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === "base" && r.id !== currentId);
@@ -1151,17 +1317,29 @@ async function handleAction(action, btn) {
   if (action === "set-kind") {
     collectDraft();
     const raw = btn.getAttribute("data-kind");
-    const kind = raw === "base" || raw === "baby" ? raw : "meal";
+    const kind = raw === "base" || raw === "baby" || raw === "onthego" ? raw : "meal";
     const subtype = kind === "base" ? (state.draft.subtype || "sauce") : "";
-    state.draft = { ...state.draft, kind, subtype, servings: kind === "base" ? (state.draft.servings || 1) : (state.draft.servings || 4) };
+    const servings = kind === "base" || kind === "onthego" ? (state.draft.servings || 1) : (state.draft.servings || 4);
+    const potSize = kind === "onthego" ? (state.draft.potSize || storage.DEFAULT_POT_SIZE) : (state.draft.potSize || "");
+    const pressureRelease = kind === "onthego" && !state.draft.pressureRelease
+      ? extractPressureRelease(state.draft.method || "")
+      : (state.draft.pressureRelease || "");
+    state.draft = { ...state.draft, kind, subtype, servings, potSize, pressureRelease };
     render();
     return;
   }
   if (action === "add-in-section") {
     const route = currentRoute();
     const isBaby = route.view === "weaning" || route.params.get("kind") === "baby";
-    const section = route.params.get("kind") === "base" ? "base" : (isBaby ? "baby" : "meal");
-    if (section === "base") {
+    const explicit = route.params.get("kind");
+    const remembered = route.view === "recipes" && !explicit ? state.settings?.recipes_segment : "";
+    const section = explicit === "base" || remembered === "base" ? "base"
+      : explicit === "onthego" || remembered === "onthego" ? "onthego"
+      : (isBaby ? "baby" : "meal");
+    if (section === "onthego") {
+      state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [...storage.ON_THE_GO_TAGS], comments: [], kind: "onthego", potSize: storage.DEFAULT_POT_SIZE, pressureRelease: "", kitNeeded: "", componentIds: [] };
+      go("/edit/new");
+    } else if (section === "base") {
       state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [], comments: [], kind: "base", subtype: "sauce", yieldText: "", storageNote: "", componentIds: [] };
       go("/edit/new");
     } else if (section === "baby") {
@@ -1397,6 +1575,74 @@ async function handleAction(action, btn) {
     render();
     return;
   }
+
+  if (action === "toggle-batch-onthego") {
+    syncBatchTitles();
+    state.batchAsOnTheGo = Boolean(btn.checked);
+    render();
+    return;
+  }
+  if (action === "toggle-batch-include") {
+    syncBatchTitles();
+    const i = Number(btn.getAttribute("data-i"));
+    const drafts = state.batchDrafts || [];
+    if (drafts[i]) drafts[i].include = drafts[i].include === false;
+    render();
+    return;
+  }
+  if (action === "save-batch") {
+    syncBatchTitles();
+    const otgBox = document.getElementById("batch-onthego");
+    const asOnTheGo = otgBox ? otgBox.checked : Boolean(state.batchAsOnTheGo);
+    const drafts = (state.batchDrafts || []).filter((d) => d.include !== false);
+    if (!drafts.length) {
+      state.flash = "Tick at least one recipe to save.";
+      render();
+      return;
+    }
+    for (const draft of drafts) {
+      const tags = new Set(draft.tags || []);
+      if (asOnTheGo) storage.ON_THE_GO_TAGS.forEach((t) => tags.add(t));
+      await storage.saveRecipe({
+        ...draft,
+        tags: Array.from(tags),
+        kind: asOnTheGo ? "onthego" : (draft.kind === "onthego" ? "onthego" : "meal"),
+        potSize: asOnTheGo ? (draft.potSize || storage.DEFAULT_POT_SIZE) : (draft.potSize || ""),
+        pressureRelease: draft.pressureRelease || extractPressureRelease(draft.method || ""),
+        kitNeeded: draft.kitNeeded || "",
+      });
+    }
+    const n = drafts.length;
+    state.batchDrafts = null;
+    await refresh();
+    state.flash = `Saved ${n} recipe${n === 1 ? "" : "s"}${asOnTheGo ? " as On the Go" : ""}.`;
+    go(asOnTheGo ? "/recipes?kind=onthego" : "/recipes?kind=meal");
+    return;
+  }
+  if (action === "add-van-lunches") {
+    const scope = btn.getAttribute("data-scope") || "all";
+    const all = state.recipes.filter((r) => storage.normaliseRecipeKind(r).kind === "onthego");
+    const picked = scope === "selected"
+      ? all.filter((r) => state.selectedIds && state.selectedIds.has(r.id))
+      : all;
+    if (!picked.length) {
+      state.flash = scope === "selected" ? "Select at least one On the Go lunch." : "No On the Go lunches to add.";
+      render();
+      return;
+    }
+    const items = picked.flatMap((recipe) => listIngredientsFromRecipe(recipe, {
+      servings: recipe.servings || 1,
+      recipes: state.recipes,
+    }));
+    await storage.addItemsToList(items);
+    state.selectMode = false;
+    state.selectedIds = new Set();
+    await refresh();
+    state.flash = `Added ${picked.length} van lunch${picked.length === 1 ? "" : "es"} to the list.`;
+    go("/list");
+    return;
+  }
+
   if (action === "save-recipe") {
     collectDraft();
     const draft = state.draft;
@@ -1545,6 +1791,9 @@ function collectDraft() {
     : info.ageLabel;
   const yieldText = document.getElementById("ed-yield")?.value ?? info.yieldText;
   const storageNote = document.getElementById("ed-storage")?.value ?? info.storageNote;
+  const potSize = document.getElementById("ed-pot-size")?.value ?? info.potSize;
+  const pressureRelease = document.getElementById("ed-pressure")?.value ?? info.pressureRelease;
+  const kitNeeded = document.getElementById("ed-kit")?.value ?? info.kitNeeded;
   const componentBoxes = document.querySelectorAll("[data-component-id]");
   const componentIds = componentBoxes.length
     ? [...componentBoxes].filter((el) => el.checked).map((el) => el.getAttribute("data-component-id"))
@@ -1584,6 +1833,9 @@ function collectDraft() {
     stageId,
     ageLabel,
     checkedDate: existing.checkedDate || info.checkedDate || "",
+    potSize: String(potSize || "").trim(),
+    pressureRelease: String(pressureRelease || "").trim(),
+    kitNeeded: String(kitNeeded || "").trim(),
   };
 }
 
@@ -1657,24 +1909,14 @@ async function openBundleFromUrl() {
   }
 }
 
-async function importFromText(text) {
-  const parsed = parsePastedText(text) || parseJsonLdFromHtml(text || "");
-  if (!parsed) {
-    state.flash = "I could not find a recipe in that text. Try pasting the ingredients and method, or the JSON-LD block.";
-    render();
-    return;
-  }
-  await openDraftFromParsed(parsed, parsed.sourceUrl ? "link" : "typed");
-}
-
-async function openDraftFromParsed(parsed, source) {
+function draftFromParsed(parsed, source) {
   const ingredients = (parsed.ingredients || []).map((ing) => {
     if (ing.name && ("quantity" in ing || ing.originalText)) {
       return ing.quantity != null || ing.unit ? ing : parseIngredientLine(ing.originalText || ing.name);
     }
     return parseIngredientLine(ing.originalText || ing.name || ing);
   });
-  state.draft = {
+  return {
     title: parsed.title,
     servings: parsed.servings || 4,
     method: tempsToCelsius(parsed.method || ""),
@@ -1685,7 +1927,41 @@ async function openDraftFromParsed(parsed, source) {
     sourceUrl: parsed.sourceUrl || parsed.source_url || "",
     description: parsed.description || "",
     ...storage.normaliseRecipeKind(parsed),
+    kitNeeded: parsed.kitNeeded || parsed.kit_needed || "",
+    pressureRelease: parsed.pressureRelease || parsed.pressure_release || extractPressureRelease(parsed.method || ""),
   };
+}
+
+function looksLikeVanLunchBatch(text, drafts) {
+  if (/van lunch/i.test(String(text || ""))) return true;
+  return (drafts || []).some((d) => /pressure cook/i.test(d.method || "") && Number(d.servings) === 1);
+}
+
+async function importFromText(text) {
+  const batch = parsePastedRecipes(text);
+  if (batch.length > 1) {
+    state.batchDrafts = batch.map((parsed) => {
+      const draft = draftFromParsed(parsed, "typed");
+      const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (draft.title || "").trim().toLowerCase());
+      return { ...draft, include: !already };
+    });
+    state.batchAsOnTheGo = looksLikeVanLunchBatch(text, state.batchDrafts);
+    state.flash = "";
+    await storage.clearPendingShare();
+    go("/import/batch");
+    return;
+  }
+  const parsed = batch[0] || parsePastedText(text) || parseJsonLdFromHtml(text || "");
+  if (!parsed) {
+    state.flash = "I could not find a recipe in that text. Try pasting the ingredients and method, or the JSON-LD block.";
+    render();
+    return;
+  }
+  await openDraftFromParsed(parsed, parsed.sourceUrl ? "link" : "typed");
+}
+
+async function openDraftFromParsed(parsed, source) {
+  state.draft = draftFromParsed(parsed, source);
   await storage.clearPendingShare();
   go("/edit/new");
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import "/tmp/fidb/node_modules/fake-indexeddb/auto/index.mjs";
 import * as storage from "./js/storage.js";
-import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
+import { parseJsonLd, parseJsonLdFromHtml, parsePastedText, parsePastedRecipes, parseIngredientLine, parseOcrText, extractRecipeUrl, decodeEntities, guessAisle, parseRecipeFromHtml, parseHtmlRecipeHeuristic } from "./js/parse-recipe.js";
 import { scaleIngredients, mergeListItems, groupByAisle, normaliseName, listIngredientsFromRecipe } from "./js/list-logic.js";
 import { buildDocx, listZipEntries, readZipEntry, recipeExportModel, renderPrintHtml, recipeFilename } from "./js/export-docx.js";
 import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToChoice, choiceToUnit, convertMethodText, staysAsWritten, UK_PINT_ML, tempsToCelsius, fahrenheitToCelsius, US_CUP_ML, densityPerCup, isLiquidIngredient, cupToMetric } from "./js/units.js";
@@ -767,7 +767,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v9/.test(swSource), "service worker cache is djk-recipes-v9");
+assert(/djk-recipes-v10/.test(swSource), "service worker cache is djk-recipes-v10");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -834,7 +834,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v9/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v9 precaches the weaning recipes JSON");
+assert(/djk-recipes-v10/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v10 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -873,6 +873,93 @@ const nhsExport = recipeExportModel(await storage.getRecipe("nhs-beef-bolognese"
 assert(/10 to 12 months/.test(nhsExport.ageLabel) && /nhs.uk/.test(nhsExport.sourceUrl), "NHS recipe export includes age and source", JSON.stringify({ age: nhsExport.ageLabel, src: nhsExport.sourceUrl }));
 const nhsPrint = renderPrintHtml(await storage.getRecipe("nhs-beef-bolognese"), { includeNotes: true });
 assert(/Beef bolognese/.test(nhsPrint) && /10 to 12 months/.test(nhsPrint) && /nhs.uk/.test(nhsPrint), "print/PDF of a weaning recipe includes age and source");
+
+
+section("Instant Pot On the Go");
+const week1 = readFileSync("/workspace/van-lunches/week1.txt", "utf8");
+const weekBatch = parsePastedRecipes(week1);
+assert(weekBatch.length === 5, "week1.txt splits into five recipes", String(weekBatch.length));
+assert(weekBatch.every((r) => !/^van lunch/i.test(r.title)), "Van Lunch prefix is stripped from titles", weekBatch.map((r) => r.title).join(" | "));
+assert(weekBatch[0].title === "Chicken and Chorizo Rice", "first van lunch title", weekBatch[0].title);
+assert(weekBatch[0].pressureRelease === "High 5 min + 10 min natural", "chicken and chorizo pressure", weekBatch[0].pressureRelease);
+assert(weekBatch[1].pressureRelease === "High 10 min + 10 min natural", "chilli pressure", weekBatch[1].pressureRelease);
+assert(weekBatch[2].pressureRelease === "High 8 min + natural release fully", "lentil soup pressure", weekBatch[2].pressureRelease);
+assert(/quick release/i.test(weekBatch[3].pressureRelease) && /half the time on the pasta packet/i.test(weekBatch[3].pressureRelease), "sausage pasta pressure", weekBatch[3].pressureRelease);
+assert(weekBatch[4].pressureRelease === "High 8 min + 5 min natural", "curry pressure", weekBatch[4].pressureRelease);
+assert(weekBatch.every((r) => r.servings === 1), "each van lunch serves 1");
+assert(weekBatch.every((r) => !(r.ingredients || []).some((i) => /^kit\b/i.test(i.name || ""))), "week1 has no kit line in ingredients");
+
+const kitPaste = `Van Lunch: Kit Test Lunch
+Serves 1
+Kit: spoon, tin opener
+
+Ingredients
+250 ml water
+150 g rice
+
+Method
+Pressure cook on High for 5 minutes, then natural release for 10 minutes.
+`;
+const kitParsed = parsePastedText(kitPaste);
+assert(kitParsed.kitNeeded === "spoon, tin opener", "Kit line after Serves is read into kit needed", JSON.stringify(kitParsed.kitNeeded));
+assert(kitParsed.title === "Kit Test Lunch", "kit sample title drops Van Lunch prefix", kitParsed.title);
+assert(!(kitParsed.ingredients || []).some((i) => /spoon|tin opener|kit/i.test(`${i.name || ""} ${i.originalText || ""}`)), "kit line is not an ingredient", JSON.stringify(kitParsed.ingredients));
+assert(!/kit:/i.test(kitParsed.method || ""), "kit line is not in the method", kitParsed.method);
+assert(kitParsed.pressureRelease === "High 5 min + 10 min natural", "kit sample pressure", kitParsed.pressureRelease);
+
+const kitBatchText = `${kitPaste}
+=====
+
+Van Lunch: Second Kit Lunch
+Serves 1
+Kit: fork
+
+Ingredients
+100 g pasta
+
+Method
+Pressure cook on High for 4 minutes, then quick release.
+`;
+const kitBatch = parsePastedRecipes(kitBatchText);
+assert(kitBatch.length === 2, "batch with kit lines still splits into two", String(kitBatch.length));
+assert(kitBatch[0].kitNeeded === "spoon, tin opener" && kitBatch[1].kitNeeded === "fork", "each batch recipe keeps its own kit", kitBatch.map((r) => r.kitNeeded).join(" | "));
+assert(kitBatch.every((r) => !(r.ingredients || []).some((i) => /^kit\b|spoon|fork|tin opener/i.test(i.name || ""))), "batch kit lines stay out of ingredients");
+
+const vanData = JSON.parse(readFileSync(new URL("./data/van-lunches.json", import.meta.url), "utf8"));
+assert(vanData.recipes.length === 5, "seed file has five van lunches");
+assert(vanData.recipes.every((r) => r.kind === "onthego" && r.potSize === "2.8 L"), "seed recipes are On the Go for a 2.8 L pot");
+assert(vanData.recipes.every((r) => (r.tags || []).includes("Instant Pot / pressure cooker") && (r.tags || []).includes("one pot")), "seed recipes are tagged instant pot and one pot");
+const vanFirst = await storage.seedVanLunches(vanData);
+assert(vanFirst.added === 5, "first van lunch seed installs five", JSON.stringify(vanFirst));
+const vanAgain = await storage.seedVanLunches(vanData);
+assert(vanAgain.added === 0, "seeding van lunches again does not duplicate", JSON.stringify(vanAgain));
+const seededVan = (await storage.listRecipes()).filter((r) => r.kind === "onthego");
+assert(seededVan.length === 5, "seeded van lunches are kind=onthego", String(seededVan.length));
+assert(seededVan.every((r) => storage.fitsDefaultPot(r)), "seeded van lunches show Fits 2.8 L");
+const rice = await storage.getRecipe("van-lunch-chicken-and-chorizo-rice");
+await storage.saveRecipe({ ...rice, title: "Chicken and chorizo rice (my tweak)", kitNeeded: "spoon" });
+const vanAfterEdit = await storage.seedVanLunches(vanData);
+const riceAfter = await storage.getRecipe("van-lunch-chicken-and-chorizo-rice");
+assert(vanAfterEdit.added === 0 && riceAfter.title === "Chicken and chorizo rice (my tweak)" && riceAfter.kitNeeded === "spoon" && riceAfter.kind === "onthego", "re-seeding keeps user edits on a van lunch");
+await storage.deleteRecipe("van-lunch-beef-and-bean-chilli");
+const vanAfterDelete = await storage.seedVanLunches(vanData);
+assert(vanAfterDelete.added === 0 && !(await storage.getRecipe("van-lunch-beef-and-bean-chilli")), "a deleted van lunch seed is not put back");
+await storage.migrateRecipeKinds();
+assert((await storage.getRecipe("van-lunch-chicken-and-chorizo-rice")).kind === "onthego", "kind migration leaves On the Go recipes alone");
+const savedOtg = await storage.saveRecipe({
+  title: "Quick pot noodles",
+  kind: "onthego",
+  servings: 1,
+  ingredients: [{ name: "noodles", quantity: 1, unit: "" }],
+  method: "Pressure cook on High for 2 minutes, then quick release.",
+  pressureRelease: "High 2 min + quick release",
+  kitNeeded: "fork",
+});
+assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.kitNeeded === "fork", "saving an On the Go recipe keeps pot size and kit", JSON.stringify({ kind: savedOtg.kind, pot: savedOtg.potSize, kit: savedOtg.kitNeeded }));
+const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
+assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
+const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+assert(/djk-recipes-v10/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v10 precaches the van lunches JSON");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

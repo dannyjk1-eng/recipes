@@ -6,7 +6,10 @@ import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromReci
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
-import { ocrImage } from "./ocr.js";
+import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLINE_MESSAGE } from "./ocr.js";
+import { layoutText } from "./layout.js";
+import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
+import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -36,7 +39,11 @@ const state = {
   editingCommentId: null,
   batchDrafts: null,
   batchAsOnTheGo: false,
+  hf: { photos: [], busy: false, status: "", fraction: 0, error: "", scanner: null },
 };
+
+// The OCR call can be swapped in tests, so the flow can be checked without downloading the scanner.
+let ocrFn = ocrImageWords;
 
 function routeFromHash() {
   const raw = (location.hash || "#/list").replace(/^#/, "");
@@ -61,7 +68,7 @@ function isBabyContext() {
 function navKey(view) {
   if (["list"].includes(view)) return "list";
   if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "weaning";
-  if (["recipes", "recipe", "add", "import", "edit"].includes(view)) return "recipes";
+  if (["recipes", "recipe", "add", "import", "edit", "hellofresh"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
   if (view === "pantry") return "more";
   return "more";
@@ -121,7 +128,7 @@ async function rememberRecipesSegment() {
   const route = currentRoute();
   if (route.view !== "recipes") return;
   const kind = route.params.get("kind");
-  if (kind !== "meal" && kind !== "onthego" && kind !== "base") return;
+  if (kind !== "meal" && kind !== "onthego" && kind !== "hellofresh" && kind !== "base") return;
   if (state.settings?.recipes_segment === kind) return;
   state.settings = await storage.saveSettings({ recipes_segment: kind });
 }
@@ -321,6 +328,7 @@ function viewHtml(route) {
     case "edit": return editView(route.id);
     case "add": return addView();
     case "import": return importView();
+    case "hellofresh": return hellofreshScanView();
     case "plan": return planView(route.params);
     case "pantry": return pantryView();
     case "more":
@@ -446,6 +454,9 @@ function recipeCardMeta(r) {
   if (info.kind === "onthego") {
     return "Serves " + (r.servings || 1) + " · " + ((r.tags || []).join(", ") || "On the Go");
   }
+  if (info.kind === "hellofresh") {
+    return ["Serves " + (r.servings || 2), info.cookTime].filter(Boolean).join(" · ");
+  }
   return "Serves " + (r.servings || 4) + " · " + ((r.tags || []).join(", ") || "No tags");
 }
 
@@ -462,14 +473,22 @@ function recipesHref(patch = {}) {
 
 function recipesSection() {
   const kind = state.params.get("kind");
-  if (kind === "base" || kind === "onthego" || kind === "meal") return kind;
+  if (kind === "base" || kind === "onthego" || kind === "hellofresh" || kind === "meal") return kind;
   const remembered = state.settings?.recipes_segment;
-  if (remembered === "base" || remembered === "onthego" || remembered === "meal") return remembered;
+  if (remembered === "base" || remembered === "onthego" || remembered === "hellofresh" || remembered === "meal") return remembered;
   return "meal";
+}
+
+function recipeThumbHtml(recipe) {
+  const img = storage.cleanRecipeImage(recipe.image);
+  return img ? `<img class="recipe-thumb" src="${escapeHtml(img)}" alt="Photo of the recipe card" loading="lazy">` : "";
 }
 
 function onTheGoCardExtras(recipe) {
   const info = storage.normaliseRecipeKind(recipe);
+  if (info.kind === "hellofresh") {
+    return info.kitNeeded ? `<div class="otg-extras"><div class="otg-line"><span class="otg-label">Bust out</span> ${escapeHtml(info.kitNeeded)}</div></div>` : "";
+  }
   if (info.kind !== "onthego") return "";
   const pot = storage.potSizeLabel(recipe);
   const bits = [];
@@ -492,6 +511,7 @@ function recipesView() {
     const kind = storage.normaliseRecipeKind(r).kind;
     if (section === "base") return kind === "base";
     if (section === "onthego") return kind === "onthego";
+    if (section === "hellofresh") return kind === "hellofresh";
     if (kind === "meal") return true;
     if (kind === "baby") return showBaby;
     return false;
@@ -523,6 +543,7 @@ function recipesView() {
         }
         return `
         <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
+          ${recipeThumbHtml(r)}
           <h2>${escapeHtml(r.title)}</h2>
           <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
           ${onTheGoCardExtras(r)}
@@ -532,6 +553,8 @@ function recipesView() {
       ? `<p class="empty">No stocks, sauces or spice mixes yet. Add your own combination and method, then link it from a meal.</p>`
       : section === "onthego"
         ? `<p class="empty">No On the Go lunches yet. Paste a weekly batch from Instant Pot Chef Bot, or add one.</p>`
+        : section === "hellofresh"
+        ? `<p class="empty">No Hello Fresh cards saved yet. Tap Scan a card, then photograph the front and back.</p>`
         : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
   const headerActions = selectMode
     ? `<button type="button" class="btn" data-action="cancel-select">Cancel</button>
@@ -547,9 +570,18 @@ function recipesView() {
         <button type="button" class="btn btn-primary" data-action="add-van-lunches" data-scope="${selectMode ? "selected" : "all"}" ${(selectMode ? selected.size : list.length) ? "" : "disabled"}>${selectMode ? `Add ${selected.size || ""} selected to the list` : "Add all to the shopping list"}</button>
       </div>`
     : "";
+  const hfScanCard = section === "hellofresh"
+    ? `<div class="card hf-scan-card">
+        <h2>Hello Fresh cards</h2>
+        <p class="muted">Photograph the front and back of a recipe card. The phone reads the text for free, and you check it before saving.</p>
+        <a class="btn btn-primary btn-big" href="#/hellofresh/scan" data-action="hf-start">Scan a card</a>
+        ${hfOfflineNoteHtml()}
+      </div>`
+    : "";
   const kindToggle = `<div class="kind-toggle recipes-segments" role="group" aria-label="Recipe type">
       <a class="unit-seg${section === "meal" ? " is-on" : ""}" href="#${recipesHref({ kind: "meal", subtype: "" })}" aria-pressed="${section === "meal"}">Meals</a>
       <a class="unit-seg${section === "onthego" ? " is-on" : ""}" href="#${recipesHref({ kind: "onthego", subtype: "" })}" aria-pressed="${section === "onthego"}">On the Go</a>
+      <a class="unit-seg${section === "hellofresh" ? " is-on" : ""}" href="#${recipesHref({ kind: "hellofresh", subtype: "" })}" aria-pressed="${section === "hellofresh"}">Hello Fresh</a>
       <a class="unit-seg${section === "base" ? " is-on" : ""}" href="#${recipesHref({ kind: "base", subtype: "" })}" aria-pressed="${section === "base"}">Stocks &amp; sauces</a>
     </div>`;
   const subtypeChips = section === "base"
@@ -567,7 +599,7 @@ function recipesView() {
   return `
     <header class="topbar">
       <div>
-        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : section === "onthego" ? "Instant Pot On the Go" : "Recipes"}</h1>
+        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : section === "onthego" ? "Instant Pot On the Go" : section === "hellofresh" ? "Hello Fresh" : "Recipes"}</h1>
         <div class="sub">${list.length} saved${selectMode ? " · select to export" : ""}</div>
       </div>
       <div class="toolbar" style="margin:0">
@@ -576,6 +608,7 @@ function recipesView() {
     </header>
     ${flashHtml()}
     ${kindToggle}
+    ${hfScanCard}
     ${vanLunchHelper}
     ${subtypeChips}
     ${section === "meal" ? `<div class="chips" style="margin-top:0">${`<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>`}</div>` : ""}
@@ -611,7 +644,7 @@ function recipeView(id) {
   const usesHtml = uses.length
     ? `<p class="uses-line">Uses: ${uses.map((b) => `<a href="#/recipe/${b.id}">${escapeHtml(b.title)}</a>`).join(", ")}</p>`
     : "";
-  const onTheGoHtml = info.kind === "onthego" ? onTheGoDetailHtml(recipe) : "";
+  const onTheGoHtml = info.kind === "onthego" ? onTheGoDetailHtml(recipe) : (info.kind === "hellofresh" ? hellofreshDetailHtml(recipe) : "");
   const alsoHtml = (info.kind === "meal" && uses.length)
     ? `<div class="card" id="base-box">${uses.map((b) => `
         <label class="ingredient-line">
@@ -634,6 +667,7 @@ function recipeView(id) {
       <div>
         ${info.kind === "baby" ? `<p class="back-link"><a href="#/weaning/recipes">Weaning recipes</a></p>` : ""}
         ${info.kind === "onthego" ? `<p class="back-link"><a href="#/recipes?kind=onthego">Instant Pot On the Go</a></p>` : ""}
+        ${info.kind === "hellofresh" ? `<p class="back-link"><a href="#/recipes?kind=hellofresh">Hello Fresh</a></p>` : ""}
         <h1>${escapeHtml(recipe.title)}</h1>
         <div class="sub">${escapeHtml(subBits.join(" · "))}</div>
       </div>
@@ -643,6 +677,7 @@ function recipeView(id) {
     ${babyDisclaimer}
     ${recipe.description && info.kind === "baby" ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
     ${babySourceHtml}
+    ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
     ${onTheGoHtml}
     ${usesHtml}
@@ -668,6 +703,14 @@ function recipeView(id) {
   `;
 }
 
+
+function hellofreshDetailHtml(recipe) {
+  const info = storage.normaliseRecipeKind(recipe);
+  const rows = [];
+  if (info.cookTime) rows.push(`<div class="otg-line"><span class="otg-label">Cooking time</span> ${escapeHtml(info.cookTime)}</div>`);
+  if (info.kitNeeded) rows.push(`<div class="otg-line"><span class="otg-label">Bust out</span> ${escapeHtml(info.kitNeeded)}</div>`);
+  return rows.length ? `<div class="card otg-detail">${rows.join("")}</div>` : "";
+}
 
 function onTheGoDetailHtml(recipe) {
   const info = storage.normaliseRecipeKind(recipe);
@@ -837,6 +880,238 @@ function batchReviewView() {
     </div>`;
 }
 
+
+/* ---------------------------------------------------------------- */
+/* Hello Fresh card scanning                                         */
+/* ---------------------------------------------------------------- */
+
+const HF_SLOTS = [
+  { label: "Front of the card", hint: "Title, cooking time and the ingredients list.", required: true },
+  { label: "Back of the card", hint: "The numbered method steps.", required: false },
+  { label: "Extra photo (optional)", hint: "Only if the ingredients or steps run over.", required: false },
+];
+
+function hfReset() {
+  for (const ph of state.hf.photos || []) if (ph.url) URL.revokeObjectURL(ph.url);
+  state.hf = { photos: [], busy: false, status: "", fraction: 0, error: "", scanner: state.hf?.scanner || null, replace: null };
+}
+
+async function refreshScannerStatus() {
+  const next = await scannerStatus();
+  if (JSON.stringify(next) !== JSON.stringify(state.hf.scanner)) {
+    state.hf.scanner = next;
+    if (!state.hf.busy) render();
+  }
+}
+
+function hfOfflineNoteHtml() {
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const sc = state.hf.scanner;
+  if (!offline) return "";
+  const msg = sc && sc.message ? sc.message : SCANNER_OFFLINE_MESSAGE;
+  return `<p class="hf-offline" role="status">${escapeHtml(msg)}</p>`;
+}
+
+function hfAddPhotos(files) {
+  const hf = state.hf;
+  const incoming = (files || []).filter((f) => f && (!f.type || f.type.startsWith("image/")));
+  if (!incoming.length) return;
+  hf.error = "";
+  for (const file of incoming) {
+    const entry = { file, url: URL.createObjectURL(file), name: file.name || "photo" };
+    if (hf.replace != null && hf.photos[hf.replace]) {
+      URL.revokeObjectURL(hf.photos[hf.replace].url);
+      hf.photos[hf.replace] = entry;
+      hf.replace = null;
+    } else if (hf.photos.length < HF_SLOTS.length) {
+      hf.photos.push(entry);
+    }
+  }
+  render();
+}
+
+function hellofreshScanView() {
+  const hf = state.hf;
+  const sc = hf.scanner;
+  const photos = hf.photos;
+  const next = photos.length < HF_SLOTS.length ? photos.length : -1;
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const notReady = offline && sc && !sc.ready;
+  const slots = HF_SLOTS.map((slot, i) => {
+    const ph = photos[i];
+    const active = i === next;
+    if (ph) {
+      return `<div class="card hf-slot is-filled">
+        <img class="hf-slot-img" src="${escapeHtml(ph.url)}" alt="${escapeHtml(slot.label)}">
+        <div class="hf-slot-body">
+          <h2>Photo ${i + 1}: ${escapeHtml(slot.label)}</h2>
+          <div class="toolbar">
+            <button type="button" class="btn" data-action="hf-retake" data-i="${i}" ${hf.busy ? "disabled" : ""}>Retake</button>
+            <button type="button" class="btn" data-action="hf-remove" data-i="${i}" ${hf.busy ? "disabled" : ""}>Remove</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    return `<div class="card hf-slot${active ? " is-active" : ""}">
+      <div class="hf-slot-body">
+        <h2>Photo ${i + 1}: ${escapeHtml(slot.label)}</h2>
+        <p class="muted">${escapeHtml(slot.hint)}${slot.required ? "" : " Optional."}</p>
+        ${active ? `<div class="toolbar">
+          <button type="button" class="btn btn-primary btn-big" data-action="hf-camera" ${hf.busy ? "disabled" : ""}>Take photo</button>
+          <button type="button" class="btn" data-action="hf-gallery" ${hf.busy ? "disabled" : ""}>Choose from gallery</button>
+        </div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  const progress = hf.busy
+    ? `<div class="card hf-progress" role="status">
+        <p id="hf-status">${escapeHtml(hf.status || "Working…")}</p>
+        <progress id="hf-bar" max="100" value="${Math.round((hf.fraction || 0) * 100)}"></progress>
+        <p class="muted">Reading happens on this phone. It can take up to a minute per photo.</p>
+      </div>`
+    : "";
+  const warnBack = photos.length === 1 ? `<p class="muted">Only the front so far. Without the back photo there will be no method steps.</p>` : "";
+  return `
+    <header class="topbar">
+      <div>
+        <p class="back-link"><a href="#/recipes?kind=hellofresh">Hello Fresh</a></p>
+        <h1>Scan a card</h1>
+        <div class="sub">Photo the front, then the back</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    ${hf.error ? `<div class="banner"><p>${escapeHtml(hf.error)}</p></div>` : ""}
+    ${offline ? `<div class="banner hf-offline" role="status"><p>${escapeHtml(sc && sc.message ? sc.message : SCANNER_OFFLINE_MESSAGE)}</p></div>` : (sc && !sc.ready ? "" : (sc && sc.message ? `<p class="hint">${escapeHtml(sc.message)}</p>` : ""))}
+    <p class="hint">Lay the card flat in good light, fill the frame and avoid shadows and glare. Take the photo straight on, not at an angle.</p>
+    ${slots}
+    ${warnBack}
+    ${progress}
+    <div class="toolbar">
+      <button type="button" class="btn btn-primary btn-big" data-action="hf-read" ${photos.length && !hf.busy && !notReady ? "" : "disabled"}>Read the card</button>
+      <a class="btn" href="#/recipes?kind=hellofresh" data-action="hf-cancel">Cancel</a>
+    </div>
+    <input type="file" id="hf-camera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="hf-gallery" accept="image/*" multiple hidden>
+  `;
+}
+
+function hfReviewHtml(recipe) {
+  const hf = recipe.hf || {};
+  const raw = (hf.raw || []).map((t, i) => `${["Front", "Back", "Extra"][i] || "Photo " + (i + 1)}\n${"-".repeat(24)}\n${String(t || "").trim()}`).join("\n\n");
+  const warnings = (hf.warnings || []).length
+    ? `<ul class="hf-warnings">${hf.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+    : `<p class="muted">Nothing looked wrong, but still check the quantities against the card.</p>`;
+  return `<div class="card hf-review">
+    <h2>Check it against the card</h2>
+    <p class="muted">Text reading is never perfect. Fix the title, quantities and steps below, then save.</p>
+    ${warnings}
+    ${recipe.image ? `<img class="recipe-thumb" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Front of the card">` : ""}
+    <details class="hf-raw">
+      <summary>Text read from the photos</summary>
+      <pre>${escapeHtml(raw || "No text.")}</pre>
+    </details>
+    <div class="toolbar">
+      <button type="button" class="btn" data-action="hf-rescan">Rescan</button>
+    </div>
+  </div>`;
+}
+
+function hfProgressUpdate() {
+  const el = document.getElementById("hf-status");
+  const bar = document.getElementById("hf-bar");
+  if (el) el.textContent = state.hf.status;
+  if (bar) bar.value = Math.round((state.hf.fraction || 0) * 100);
+}
+
+/**
+ * An OCR result is plain text (tests, older callers) or { text, words } from Tesseract.
+ * With word boxes we also rebuild the reading order (columns, tables, step grid).
+ */
+function ocrPageTexts(result) {
+  if (typeof result === "string") return { raw: result, laid: "", title: "" };
+  const r = result || {};
+  let laid = "";
+  let title = "";
+  try {
+    const out = r.words && r.words.length ? layoutText(r.words) : null;
+    if (out && out.ok) { laid = out.text; title = out.title || ""; }
+  } catch {
+    laid = "";
+  }
+  return { raw: r.text || "", laid, title };
+}
+
+/** Parse both the plain and the layout-aware text, and keep whichever recovered more. */
+function bestHelloFreshParse(rawTexts, laidTexts, titleHint = "") {
+  const plain = parseHelloFreshCard(rawTexts, { titleHint });
+  if (!laidTexts.some(Boolean)) return plain;
+  const laid = parseHelloFreshCard(laidTexts.map((t, i) => t || rawTexts[i] || ""), { titleHint });
+  const score = (p) => p.ingredients.filter((i) => i.quantity != null && !i.uncertain).length
+    + p.ingredients.filter((i) => i.quantity != null).length * 0.5
+    + p.steps.length * 2 + (p.title ? 1 : 0) + (p.people.length ? 1 : 0)
+    - p.ingredients.filter((i) => i.name.length > 45).length * 2;
+  const best = score(laid) >= score(plain) ? laid : plain;
+  // Always show the plain OCR text as well, for checking against the card.
+  best.raw = rawTexts.map((t, i) => (best === laid ? `${t}\n\n— layout-ordered —\n${laidTexts[i] || ""}` : t));
+  return best;
+}
+
+async function runHelloFreshScan() {
+  const hf = state.hf;
+  if (hf.busy) return;
+  if (!hf.photos.length) {
+    hf.error = "Take or choose a photo of the front of the card first.";
+    render();
+    return;
+  }
+  const online = typeof navigator === "undefined" ? true : navigator.onLine;
+  if (!online && ocrFn === ocrImageWords && !(await scannerIsCached())) {
+    hf.error = SCANNER_OFFLINE_MESSAGE;
+    render();
+    return;
+  }
+  hf.busy = true;
+  hf.error = "";
+  hf.fraction = 0;
+  hf.status = "Starting…";
+  render();
+  const total = hf.photos.length;
+  const rawTexts = [];
+  const laidTexts = [];
+  const titleHints = [];
+  try {
+    for (let i = 0; i < total; i += 1) {
+      const prefix = `Photo ${i + 1} of ${total}`;
+      hf.status = `${prefix}: preparing the picture…`;
+      hf.fraction = i / total;
+      hfProgressUpdate();
+      const prepared = await preprocessForOcr(hf.photos[i].file).catch(() => hf.photos[i].file);
+      const text = await ocrFn(prepared, (msg, fraction) => {
+        hf.status = `${prefix}: ${msg}`;
+        if (typeof fraction === "number") hf.fraction = (i + fraction) / total;
+        hfProgressUpdate();
+      });
+      const { raw, laid, title } = ocrPageTexts(text);
+      rawTexts.push(raw);
+      laidTexts.push(laid);
+      titleHints.push(title);
+    }
+    hf.status = "Reading the card layout…";
+    hfProgressUpdate();
+    const parsed = bestHelloFreshParse(rawTexts, laidTexts, titleHints[0] || "");
+    const image = await makeThumbnail(hf.photos[0].file).catch(() => "");
+    state.draft = draftFromHelloFresh(parsed, { image });
+    hf.busy = false;
+    hf.fraction = 1;
+    state.flash = "";
+    go("/edit/new");
+  } catch (err) {
+    hf.busy = false;
+    hf.error = String(err && err.message ? err.message : err);
+    render();
+  }
+}
+
 function importView() {
   if (currentRoute().id === "batch") return batchReviewView();
   return `
@@ -861,10 +1136,11 @@ function editView(id) {
     return `<button type="button" class="chip${on ? " active" : ""}" data-action="toggle-tag" data-tag="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(t)}</button>`;
   }).join("");
   return `
-    <header class="topbar"><h1>${isNew ? "New recipe" : "Edit recipe"}</h1></header>
+    <header class="topbar"><h1>${recipe.hf ? "Review the scan" : (isNew ? "New recipe" : "Edit recipe")}</h1></header>
     ${flashHtml()}
+    ${recipe.hf ? hfReviewHtml(recipe) : ""}
     <label for="ed-title">Title</label>
-    <input id="ed-title" value="${escapeHtml(recipe.title || "")}">
+    <input id="ed-title" type="text" value="${escapeHtml(recipe.title || "")}">
     ${kindFieldsHtml(recipe)}
     <label>Ingredients</label>
     <div id="ed-ings">${ingRows}</div>
@@ -894,6 +1170,7 @@ function kindFieldsHtml(recipe) {
       <button type="button" class="unit-seg${info.kind === "meal" ? " is-on" : ""}" data-action="set-kind" data-kind="meal" aria-pressed="${info.kind === "meal"}">Meal</button>
       <button type="button" class="unit-seg${info.kind === "baby" ? " is-on" : ""}" data-action="set-kind" data-kind="baby" aria-pressed="${info.kind === "baby"}">Weaning</button>
       <button type="button" class="unit-seg${info.kind === "onthego" ? " is-on" : ""}" data-action="set-kind" data-kind="onthego" aria-pressed="${info.kind === "onthego"}">On the Go</button>
+      <button type="button" class="unit-seg${info.kind === "hellofresh" ? " is-on" : ""}" data-action="set-kind" data-kind="hellofresh" aria-pressed="${info.kind === "hellofresh"}">Hello Fresh</button>
       <button type="button" class="unit-seg${info.kind === "base" ? " is-on" : ""}" data-action="set-kind" data-kind="base" aria-pressed="${info.kind === "base"}">Stock, sauce or spice mix</button>
     </div>`;
   if (info.kind === "base") {
@@ -909,6 +1186,29 @@ function kindFieldsHtml(recipe) {
     <input id="ed-yield" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 1 litre, or 1 jar">
     <label for="ed-storage">Storage / shelf life</label>
     <input id="ed-storage" value="${escapeHtml(info.storageNote)}" placeholder="e.g. 3 days in the fridge, or 3 months frozen">`;
+  }
+  if (info.kind === "hellofresh") {
+    const people = (recipe.hf && recipe.hf.people) || [];
+    const picker = people.length > 1
+      ? `<label>Quantities for</label>
+    <div class="chips hf-people" role="group" aria-label="Number of people">${people.map((n) => {
+        const on = Number(recipe.hf.chosenPeople) === n;
+        return `<button type="button" class="chip${on ? " active" : ""}" data-action="hf-people" data-people="${n}" aria-pressed="${on}">${n} people</button>`;
+      }).join("")}</div>
+    <p class="muted">The card lists quantities for ${people.join(", ")} people. Switching changes the quantities below to that column.</p>`
+      : "";
+    return `
+    <label>Type</label>
+    ${kindToggle}
+    ${picker}
+    <label for="ed-servings">Servings</label>
+    <input id="ed-servings" type="number" min="1" value="${escapeHtml(recipe.servings || 2)}">
+    <label for="ed-cooktime">Cooking time</label>
+    <input type="text" id="ed-cooktime" value="${escapeHtml(info.cookTime)}" placeholder="e.g. 30 min">
+    <label for="ed-kit">Bust out (equipment)</label>
+    <input type="text" id="ed-kit" value="${escapeHtml(info.kitNeeded)}" placeholder="e.g. large frying pan, baking tray">
+    ${recipe.image ? `<label>Card photo</label>
+    <div class="hf-photo-edit"><img class="recipe-thumb" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Front of the card"><button type="button" class="btn" data-action="remove-image">Remove photo</button></div>` : ""}`;
   }
   if (info.kind === "onthego") {
     const pot = info.potSize || storage.DEFAULT_POT_SIZE;
@@ -1114,6 +1414,7 @@ function bind(root, route) {
   root.addEventListener("submit", onSubmit);
   root.addEventListener("input", onInput);
   if (route.view === "import") void loadShared();
+  if (route.view === "hellofresh" || (route.view === "recipes" && recipesSection() === "hellofresh")) void refreshScannerStatus();
   if (route.view === "recipe" && route.id) void applyPantryDefaults(route.id);
   if (route.view === "plan") void loadPlan();
   if (route.view === "list" || route.view === "more" || route.view === "weaning" || route.view === "edit" || route.view === "add") void loadAisles();
@@ -1314,12 +1615,72 @@ async function handleAction(action, btn) {
     go(recipesHref({ tag: btn.getAttribute("data-tag") || "" }));
     return;
   }
+
+  if (action === "hf-start") {
+    hfReset();
+    return;
+  }
+  if (action === "hf-camera") {
+    state.hf.replace = null;
+    document.getElementById("hf-camera")?.click();
+    return;
+  }
+  if (action === "hf-gallery") {
+    state.hf.replace = null;
+    document.getElementById("hf-gallery")?.click();
+    return;
+  }
+  if (action === "hf-retake") {
+    state.hf.replace = Number(btn.getAttribute("data-i"));
+    document.getElementById("hf-camera")?.click();
+    return;
+  }
+  if (action === "hf-remove") {
+    const i = Number(btn.getAttribute("data-i"));
+    const ph = state.hf.photos[i];
+    if (ph) URL.revokeObjectURL(ph.url);
+    state.hf.photos.splice(i, 1);
+    render();
+    return;
+  }
+  if (action === "hf-cancel") {
+    hfReset();
+    return;
+  }
+  if (action === "hf-read") {
+    await runHelloFreshScan();
+    return;
+  }
+  if (action === "hf-rescan") {
+    collectDraft();
+    state.draft = null;
+    state.hf.error = "";
+    go("/hellofresh/scan");
+    return;
+  }
+  if (action === "hf-people") {
+    collectDraft();
+    const people = Number(btn.getAttribute("data-people"));
+    const draft = state.draft;
+    if (draft && draft.hf) {
+      const rows = ingredientsForPeople(draft.ingredients, people);
+      state.draft = { ...draft, servings: people, ingredients: rows, hf: { ...draft.hf, chosenPeople: people } };
+    }
+    render();
+    return;
+  }
+  if (action === "remove-image") {
+    collectDraft();
+    state.draft = { ...state.draft, image: "" };
+    render();
+    return;
+  }
   if (action === "set-kind") {
     collectDraft();
     const raw = btn.getAttribute("data-kind");
-    const kind = raw === "base" || raw === "baby" || raw === "onthego" ? raw : "meal";
+    const kind = raw === "base" || raw === "baby" || raw === "onthego" || raw === "hellofresh" ? raw : "meal";
     const subtype = kind === "base" ? (state.draft.subtype || "sauce") : "";
-    const servings = kind === "base" || kind === "onthego" ? (state.draft.servings || 1) : (state.draft.servings || 4);
+    const servings = kind === "base" || kind === "onthego" ? (state.draft.servings || 1) : (kind === "hellofresh" ? (state.draft.servings || 2) : (state.draft.servings || 4));
     const potSize = kind === "onthego" ? (state.draft.potSize || storage.DEFAULT_POT_SIZE) : (state.draft.potSize || "");
     const pressureRelease = kind === "onthego" && !state.draft.pressureRelease
       ? extractPressureRelease(state.draft.method || "")
@@ -1335,8 +1696,12 @@ async function handleAction(action, btn) {
     const remembered = route.view === "recipes" && !explicit ? state.settings?.recipes_segment : "";
     const section = explicit === "base" || remembered === "base" ? "base"
       : explicit === "onthego" || remembered === "onthego" ? "onthego"
+      : explicit === "hellofresh" || remembered === "hellofresh" ? "hellofresh"
       : (isBaby ? "baby" : "meal");
-    if (section === "onthego") {
+    if (section === "hellofresh") {
+      hfReset();
+      go("/hellofresh/scan");
+    } else if (section === "onthego") {
       state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [...storage.ON_THE_GO_TAGS], comments: [], kind: "onthego", potSize: storage.DEFAULT_POT_SIZE, pressureRelease: "", kitNeeded: "", componentIds: [] };
       go("/edit/new");
     } else if (section === "base") {
@@ -1650,6 +2015,7 @@ async function handleAction(action, btn) {
     draft.ingredients = (draft.ingredients || []).filter((i) => i.name && i.name.trim());
     const saved = await storage.saveRecipe(draft);
     state.draft = null;
+    hfReset();
     await refresh();
     state.flash = "Recipe saved.";
     go("/recipe/" + saved.id);
@@ -1794,6 +2160,7 @@ function collectDraft() {
   const potSize = document.getElementById("ed-pot-size")?.value ?? info.potSize;
   const pressureRelease = document.getElementById("ed-pressure")?.value ?? info.pressureRelease;
   const kitNeeded = document.getElementById("ed-kit")?.value ?? info.kitNeeded;
+  const cookTime = document.getElementById("ed-cooktime")?.value ?? info.cookTime;
   const componentBoxes = document.querySelectorAll("[data-component-id]");
   const componentIds = componentBoxes.length
     ? [...componentBoxes].filter((el) => el.checked).map((el) => el.getAttribute("data-component-id"))
@@ -1808,12 +2175,14 @@ function collectDraft() {
     const note = row.querySelector('[data-ing-field="note"]')?.value || "";
     const aisleField = row.querySelector('[data-ing-field="aisle"]')?.value;
     const qty = String(quantity ?? "").trim();
+    const previous = (existing.ingredients || [])[ingredients.length];
     ingredients.push({
       quantity: qty === "" ? null : (Number.isFinite(Number(qty)) ? Number(qty) : parseFloat(qty) || qty),
       unit: unit || "",
       name: name || "",
       note,
       aisle: aisleField || guessAisle(name || ""),
+      ...(previous && previous.cols ? { cols: previous.cols } : {}),
     });
   });
   state.draft = {
@@ -1836,6 +2205,7 @@ function collectDraft() {
     potSize: String(potSize || "").trim(),
     pressureRelease: String(pressureRelease || "").trim(),
     kitNeeded: String(kitNeeded || "").trim(),
+    cookTime: String(cookTime || "").trim(),
   };
 }
 
@@ -2000,6 +2370,12 @@ async function onChange(e) {
       extra.hidden = !isOther && !(note && note.value);
     }
     if (isOther) other?.focus();
+    return;
+  }
+  if (e.target && (e.target.id === "hf-camera" || e.target.id === "hf-gallery")) {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    hfAddPhotos(files);
     return;
   }
   if (e.target && e.target.id === "scan-file") {
@@ -2201,5 +2577,9 @@ window.__recipesTest = {
   loadWeaning,
   persistAisles,
   refresh: async () => { await refresh(); render(); },
+  setOcr: (fn) => { ocrFn = fn || ocrImageWords; },
+  hfAddPhotos,
+  runHelloFreshScan,
+  parseHelloFreshCard,
   state,
 };

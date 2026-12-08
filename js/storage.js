@@ -140,7 +140,7 @@ export const BABY_STAGES = [
 export const WEANING_RECIPES_URL = "./data/weaning-recipes.json";
 
 export function normaliseRecipeKind(recipe = {}) {
-  const kind = recipe.kind === "base" || recipe.kind === "baby" || recipe.kind === "onthego" ? recipe.kind : "meal";
+  const kind = recipe.kind === "base" || recipe.kind === "baby" || recipe.kind === "onthego" || recipe.kind === "hellofresh" ? recipe.kind : "meal";
   const allowed = new Set(BASE_SUBTYPES.map((s) => s.value));
   const subtype = kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
   const componentIds = Array.isArray(recipe.componentIds)
@@ -161,7 +161,18 @@ export function normaliseRecipeKind(recipe = {}) {
     potSize: String(recipe.potSize || recipe.pot_size || "").trim(),
     pressureRelease: String(recipe.pressureRelease || recipe.pressure_release || "").trim(),
     kitNeeded: String(recipe.kitNeeded || recipe.kit_needed || "").trim(),
+    cookTime: String(recipe.cookTime || recipe.cook_time || "").trim(),
   };
+}
+
+export const HELLO_FRESH_TAG = "hello fresh";
+export const MAX_IMAGE_DATA_URL = 140 * 1024;
+
+/** Only keep small embedded photos (the card thumbnail). Never a full-size photo or a remote URL. */
+export function cleanRecipeImage(image) {
+  const s = typeof image === "string" ? image : "";
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,/.test(s)) return "";
+  return s.length <= MAX_IMAGE_DATA_URL ? s : "";
 }
 
 export const DEFAULT_POT_SIZE = "2.8 L";
@@ -182,6 +193,7 @@ export function kindLabel(recipe) {
   if (kind === "base") return (BASE_SUBTYPES.find((s) => s.value === subtype) || { label: "Sauce" }).label;
   if (kind === "baby") return "Weaning recipe";
   if (kind === "onthego") return "Instant Pot On the Go";
+  if (kind === "hellofresh") return "Hello Fresh";
   return "Meal";
 }
 
@@ -199,7 +211,7 @@ export async function migrateRecipeKinds() {
   const recipes = await getAll("recipes");
   let n = 0;
   for (const r of recipes) {
-    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby" || r.kind === "onthego") continue;
+    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby" || r.kind === "onthego" || r.kind === "hellofresh") continue;
     const extra = normaliseRecipeKind({ ...r, kind: "meal" });
     await put("recipes", { ...r, kind: "meal", subtype: extra.subtype, yieldText: extra.yieldText, storageNote: extra.storageNote, componentIds: extra.componentIds });
     n += 1;
@@ -275,6 +287,7 @@ function hydrateRecipe(r, ingredients, links, tagById) {
       r.created_at,
     ),
     ...normaliseRecipeKind(r),
+    image: cleanRecipeImage(r.image),
   };
 }
 
@@ -311,6 +324,8 @@ export async function saveRecipe(recipe) {
     potSize: kindInfo.potSize || (kindInfo.kind === "onthego" ? DEFAULT_POT_SIZE : ""),
     pressureRelease: kindInfo.pressureRelease,
     kitNeeded: kindInfo.kitNeeded,
+    cookTime: kindInfo.cookTime,
+    image: cleanRecipeImage(recipe.image),
     created_at: recipe.created_at || timestamp,
     updated_at: timestamp,
   });
@@ -332,7 +347,9 @@ export async function saveRecipe(recipe) {
     });
   }
 
-  for (const tagName of recipe.tags || []) {
+  const tagNames = [...(recipe.tags || [])];
+  if (kindInfo.kind === "hellofresh" && !tagNames.some((t) => String(t).toLowerCase() === HELLO_FRESH_TAG)) tagNames.push(HELLO_FRESH_TAG);
+  for (const tagName of tagNames) {
     const tag = await ensureTag(tagName);
     await put("recipe_tags", { id: newId(), recipe_id: id, tag_id: tag.id });
   }

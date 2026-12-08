@@ -1,3 +1,4 @@
+import { dataUrlBytes, imageDimensions } from "./image-prep.js";
 /**
  * Client-side recipe export: a print-ready HTML sheet and a minimal .docx (ZIP).
  * The docx is built with stored (uncompressed) ZIP entries so it works offline.
@@ -51,6 +52,8 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
     uses,
     ageLabel: recipe.ageLabel || recipe.age_label || "",
     checkedDate: recipe.checkedDate || recipe.checked_date || "",
+    image: typeof recipe.image === "string" && recipe.image.startsWith("data:image/") ? recipe.image : "",
+    cookTime: recipe.cookTime || recipe.cook_time || "",
     potSize: recipe.potSize || recipe.pot_size || "",
     pressureRelease: recipe.pressureRelease || recipe.pressure_release || "",
     kitNeeded: recipe.kitNeeded || recipe.kit_needed || "",
@@ -58,6 +61,12 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
 }
 
 function onTheGoExportBits(m) {
+  if (m.kind === "hellofresh") {
+    return [
+      m.cookTime ? "Cooking time " + m.cookTime : "",
+      m.kitNeeded ? "Bust out: " + m.kitNeeded : "",
+    ].filter(Boolean);
+  }
   if (m.kind !== "onthego") return [];
   return [
     m.potSize ? "Pot " + m.potSize : "",
@@ -98,6 +107,7 @@ export function renderPrintHtml(recipes, options = {}) {
       : "";
     return `<article class="print-recipe${i < models.length - 1 ? " print-break" : ""}">
       <h1>${escapeHtml(m.title)}</h1>
+      ${m.image ? `<img class="print-photo" src="${escapeHtml(m.image)}" alt="">` : ""}
       ${kindLine}
       ${tags}
       ${storage}
@@ -116,15 +126,23 @@ export async function buildDocx(recipes, options = {}) {
   const list = Array.isArray(recipes) ? recipes : [recipes];
   const models = list.map((r) => recipeExportModel(r, options));
   const title = models.length === 1 ? models[0].title : "Recipes";
+  const images = [];
+  models.forEach((m, i) => {
+    const img = dataUrlBytes(m.image);
+    if (!img) return;
+    const dim = imageDimensions(img.bytes) || { width: 600, height: 800 };
+    images[i] = { name: `image${i + 1}.${img.type === "png" ? "png" : "jpeg"}`, rid: `rIdImg${i + 1}`, bytes: img.bytes, type: img.type, ...dim };
+  });
   const files = {
-    "[Content_Types].xml": contentTypesXml(),
+    "[Content_Types].xml": contentTypesXml(images.some(Boolean)),
     "_rels/.rels": relsXml(),
-    "word/_rels/document.xml.rels": documentRelsXml(),
+    "word/_rels/document.xml.rels": documentRelsXml(images),
     "word/styles.xml": stylesXml(),
-    "word/document.xml": documentXml(models),
+    "word/document.xml": documentXml(models, images),
     "docProps/core.xml": coreXml(title),
     "docProps/app.xml": appXml(),
   };
+  images.forEach((img) => { if (img) files["word/media/" + img.name] = img.bytes; });
   return zipStore(files);
 }
 
@@ -211,11 +229,20 @@ function para(style, runs) {
   return `<w:p>${pPr}${runs}</w:p>`;
 }
 
-function documentXml(models) {
+function imageParagraph(img, n) {
+  const maxWidthEmu = 2880000; // 8 cm
+  const ratio = img.height / img.width;
+  const cx = maxWidthEmu;
+  const cy = Math.round(maxWidthEmu * ratio);
+  return `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Card photo ${n}" descr="Photo of the recipe card"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="${img.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${img.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+
+function documentXml(models, images = []) {
   const parts = [];
   models.forEach((m, i) => {
     if (i > 0) parts.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
     parts.push(para("Title", textRun(m.title)));
+    if (images[i]) parts.push(imageParagraph(images[i], i + 1));
     const summary = m.kind === "base"
       ? [m.kindLabel, m.yieldText ? "Makes " + m.yieldText : "", m.tags.join(", ")].filter(Boolean).join("  ·  ")
       : ("Serves " + m.servings + (m.tags.length ? "  ·  " + m.tags.join(", ") : ""));
@@ -249,7 +276,7 @@ function documentXml(models) {
     parts.push(para("FooterHint", textRun("Built by DJK")));
   });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
   <w:body>
     ${parts.join("\n")}
     <w:sectPr>
@@ -260,11 +287,13 @@ function documentXml(models) {
 </w:document>`;
 }
 
-function contentTypesXml() {
+function contentTypesXml(hasImages = false) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>${hasImages ? `
+  <Default Extension="jpeg" ContentType="image/jpeg"/>
+  <Default Extension="png" ContentType="image/png"/>` : ""}
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
@@ -281,10 +310,13 @@ function relsXml() {
 </Relationships>`;
 }
 
-function documentRelsXml() {
+function documentRelsXml(images = []) {
+  const imageRels = images.filter(Boolean).map((img) =>
+    `\n  <Relationship Id="${img.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.name}"/>`
+  ).join("");
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${imageRels}
 </Relationships>`;
 }
 

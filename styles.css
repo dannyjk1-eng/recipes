@@ -599,3 +599,57 @@ a.chip.active { color: #fff; }
 .kind-toggle { display: flex; }
 .kind-toggle .unit-seg { border-radius: 0; }
 .edit-kind-toggle { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; }
+
+/* v11: Hello Fresh */
+a.unit-seg.is-on { color: #fff; }
+.recipes-segments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 20px;
+}
+.recipes-segments .unit-seg { font-size: 0.95rem; }
+.recipes-segments .unit-seg:nth-child(odd) { border-right: 1px solid var(--line); }
+.recipes-segments .unit-seg:nth-child(n+3) { border-top: 1px solid var(--line); }
+.edit-kind-toggle .unit-seg:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.btn-big { min-height: 52px; font-size: 1.05rem; padding: 0.7rem 1.4rem; }
+a.btn-big { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.recipe-thumb {
+  display: block;
+  width: 100%;
+  max-height: 150px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 10px;
+  margin: 0 0 0.6rem;
+  background: #fff;
+}
+.recipe-photo {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: var(--radius);
+  background: #fff;
+  border: 1px solid var(--line);
+  margin: 0 0 0.85rem;
+}
+.hf-scan-card .btn { margin-top: 0.4rem; }
+.hf-offline { color: #7a4a00; background: #fff4dd; border-radius: 10px; padding: 0.6rem 0.75rem; margin: 0.6rem 0 0; font-size: 0.92rem; }
+.hf-slot { display: flex; gap: 0.75rem; align-items: stretch; opacity: 0.75; }
+.hf-slot.is-active, .hf-slot.is-filled { opacity: 1; }
+.hf-slot.is-active { border-color: var(--accent); }
+.hf-slot-img { width: 88px; height: 112px; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
+.hf-slot-body { flex: 1; min-width: 0; }
+.hf-slot-body h2 { font-size: 1rem; margin: 0 0 0.25rem; }
+.hf-slot-body .toolbar { margin: 0.4rem 0 0; }
+.hf-progress progress { width: 100%; height: 14px; accent-color: var(--accent); }
+.hf-warnings { margin: 0.4rem 0; padding-left: 1.1rem; color: #7a4a00; font-size: 0.92rem; }
+.hf-raw { margin: 0.5rem 0; }
+.hf-raw pre { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; max-height: 260px; overflow: auto; background: #fff; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--line); }
+.hf-photo-edit { margin: 0 0 0.6rem; }
+.hf-photo-edit .recipe-thumb { max-height: 120px; }
+@media print {
+  .print-photo { max-width: 8cm; max-height: 10cm; display: block; margin: 0.3rem 0 0.5rem; }
+}
+/* v11: the active segment keeps white text in every toggle (it was dark on green in the edit form). */
+.kind-toggle .unit-seg.is-on { color: #fff; }

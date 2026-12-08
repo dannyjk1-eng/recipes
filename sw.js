@@ -1,4 +1,6 @@
-const CACHE = "djk-recipes-v10";
+const CACHE = "djk-recipes-v11";
+// Kept across app versions so the scanner (about 15 MB) is only downloaded once.
+const OCR_CACHE = "djk-recipes-ocr";
 const ASSETS = [
   "./",
   "./index.html",
@@ -15,6 +17,9 @@ const ASSETS = [
   "./js/export-docx.js",
   "./js/weaning.js",
   "./js/aisles.js",
+  "./js/hellofresh.js",
+  "./js/layout.js",
+  "./js/image-prep.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",
@@ -46,7 +51,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE && k !== OCR_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -91,9 +96,10 @@ async function cacheFirst(request) {
   const cached = await caches.match(request);
   if (cached) return cached;
   const res = await fetch(request);
-  if (res && res.ok) {
+  // Script tags load these cross-origin; keep good responses (opaque ones included).
+  if (res && (res.ok || res.type === "opaque")) {
     const copy = res.clone();
-    const cache = await caches.open(CACHE);
+    const cache = await caches.open(OCR_CACHE);
     cache.put(request, copy);
   }
   return res;

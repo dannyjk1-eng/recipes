@@ -8,6 +8,10 @@ import { convertQuantity, formatQuantity, parseNumber, METRIC, IMPERIAL, unitToC
 import { fetchPageViaProxies, CORS_PROXIES, fetchRecipeFromUrl } from "./js/sync.js";
 import worker, { isSafeTargetUrl, isBlockedHostname, isAllowedOrigin, extractRecipeFromHtml, importRecipe, handleFutureScan, corsHeaders } from "./cloudflare/worker.js";
 import { addAisle, aisleSelectOptions, defaultAisleList, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./js/aisles.js";
+import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, detectColumns, isColumnHeaderLine, parseQuantityGroup, splitTrailingQuantities, fixOcrNumbers, markMissingAmounts, findTitle, normaliseOcrLines, HF_TAG } from "./js/hellofresh.js";
+import { layoutText, orderBlocks, estimateSlope } from "./js/layout.js";
+import { toGreyscale, percentileRange, flattenAndStretch, scaledSize, thumbSize, dataUrlBytes, imageDimensions, THUMB_MAX_BYTES, OCR_MAX_EDGE } from "./js/image-prep.js";
+import { deflateSync } from "node:zlib";
 import { disclaimerText, everyFoodHasSourceUrls, htmlForWeaningView, WEANING_VIEWS, WEANING_JSON_URL } from "./js/weaning.js";
 
 let passed = 0;
@@ -767,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v10/.test(swSource), "service worker cache is djk-recipes-v10");
+assert(/djk-recipes-v11/.test(swSource), "service worker cache is djk-recipes-v11");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -834,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v10/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v10 precaches the weaning recipes JSON");
+assert(/djk-recipes-v11/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -959,7 +963,291 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v10/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v10 precaches the van lunches JSON");
+assert(/djk-recipes-v11/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+
+/* ===================================================================== */
+/* v11: Hello Fresh scanner                                              */
+/* ===================================================================== */
+const hfFix = (n) => readFileSync(new URL("./fixtures/hellofresh/" + n, import.meta.url), "utf8");
+const hfByName = (r, name) => r.ingredients.find((i) => i.name === name);
+
+section("Hello Fresh parser: clean UK card (2P 3P 4P)");
+{
+  const r = parseHelloFreshCard([hfFix("cajun-front.txt"), hfFix("cajun-back.txt")]);
+  assert(r.title === "Cajun Chicken Pasta with Peppers & Spinach", "title joins the wrapped second line", r.title);
+  assert(r.cookTime === "30 min" && r.servings === 2, "cooking time and servings", r.cookTime + "/" + r.servings);
+  assert(JSON.stringify(r.people) === "[2,3,4]" && r.chosenPeople === 2, "finds the 2P 3P 4P columns and defaults to 2", JSON.stringify(r.people));
+  const chicken = hfByName(r, "chicken breast strips");
+  assert(chicken && chicken.quantity === 240 && chicken.unit === "g" && chicken.cols[3].quantity === 360 && chicken.cols[4].quantity === 480, "per-column quantities", JSON.stringify(chicken));
+  assert(!/\*|‡/.test(JSON.stringify(r.ingredients.map((i) => i.name))), "footnote marks are removed from names");
+  const butter = hfByName(r, "butter");
+  assert(butter && butter.aisle === "cupboard" && butter.note === "pantry" && butter.quantity === 10, "pantry item with a quantity is marked cupboard", JSON.stringify(butter));
+  for (const n of ["olive oil for the pan", "salt", "pepper"]) assert(hfByName(r, n) && hfByName(r, n).aisle === "cupboard", "pantry: " + n);
+  assert(r.kitNeeded === "large frying pan, saucepan, garlic press, colander", "Bust out list becomes the kit field", r.kitNeeded);
+  assert(JSON.stringify(r.steps) === "[1,2,3,4,5,6]" && /^1\. Get prepped\n/.test(r.method), "numbered steps 1-6 with headings", JSON.stringify(r.steps));
+  assert(r.notes.length === 1 && /Gluten/.test(r.notes[0]) && !/Energy|kJ|Saturates/.test(r.notes[0]), "allergens kept, nutrition dropped");
+  assert(!r.ingredients.some((i) => /energy|saturates|protein|fat/.test(i.name)), "nutrition rows are not ingredients");
+  assert(r.warnings.length === 0, "no warnings on a clean card", JSON.stringify(r.warnings));
+  const four = ingredientsForPeople(r.ingredients, 4);
+  assert(four.find((i) => i.name === "red pepper").quantity === 2 && four.find((i) => i.name === "cajun spice mix").unit === "sachets", "the 4-person picker maps column quantities");
+  const draft = draftFromHelloFresh(r, { image: "" });
+  assert(draft.kind === "hellofresh" && draft.tags.includes(HF_TAG) && draft.servings === 2 && draft.ingredients.length === r.ingredients.length, "draft is a hellofresh recipe tagged 'hello fresh'");
+}
+
+section("Hello Fresh parser: messy OCR");
+{
+  const r = parseHelloFreshCard([hfFix("messy-front.txt"), hfFix("messy-back.txt")]);
+  assert(/Chorizo/.test(r.title) && !/HELL/i.test(r.title), "title survives a noisy logo line", r.title);
+  assert(r.cookTime === "35 min", "prefers the cooking time over the prep time", r.cookTime);
+  assert(JSON.stringify(r.people) === "[2,3,4]", "tolerates misread column headings (ZP SP 4P)", JSON.stringify(r.people));
+  assert(JSON.stringify(r.steps) === "[1,2,3,4,5,6]", "reads all six steps despite noise", JSON.stringify(r.steps));
+  assert(hfByName(r, "chickpeas") && hfByName(r, "chickpeas").unit === "tin", "units read through noise");
+  assert(r.ingredients.some((i) => i.uncertain) === r.warnings.some((w) => /incomplete/.test(w)), "uncertain quantities are flagged and warned about");
+  assert(/baking tray/.test(r.kitNeeded), "equipment found", r.kitNeeded);
+}
+
+section("Hello Fresh parser: column-split OCR, US card, front only");
+{
+  const split = parseHelloFreshCard([hfFix("splitcols-front.txt")]);
+  const salmon = hfByName(split, "salmon fillet");
+  assert(salmon && salmon.cols[2].quantity === 2 && salmon.cols[4].quantity === 4, "names block then quantity lines are paired in order", JSON.stringify(salmon));
+  assert(hfByName(split, "ginger").cols[4].unit === "cm", "cm is read as a unit");
+  const us = parseHelloFreshCard([hfFix("us-front.txt")]);
+  assert(JSON.stringify(us.people) === "[2,4]" && hfByName(us, "long grain rice").cols[4].quantity === 1.5, "US 2/4 columns and mixed fractions", JSON.stringify(hfByName(us, "long grain rice")));
+  const partial = parseHelloFreshCard([hfFix("partial-front-only.txt")]);
+  assert(partial.title === "Creamy Mushroom Gnocchi" && partial.steps.length === 0, "front only still gives title and ingredients");
+  assert(partial.warnings.some((w) => /method/i.test(w)), "front only warns that the method is missing", JSON.stringify(partial.warnings));
+  const none = parseHelloFreshCard(["", ""]);
+  assert(none.ingredients.length === 0 && none.warnings.length >= 2, "empty OCR gives warnings, not an exception");
+}
+
+section("Hello Fresh parser: modern card layout (2 Person / 4 Person, sidebar + step grid)");
+{
+  const r = parseHelloFreshCard([hfFix("grid-front.txt"), hfFix("grid-back.txt")]);
+  assert(r.title === "Lemon Herb Turkey Meatballs with Roasted Courgette and Couscous", "logo noise skipped, subtitle joined", r.title);
+  assert(r.cookTime === "30 min", "'30 Minutes' is the cooking time", r.cookTime);
+  assert(JSON.stringify(r.people) === "[2,4]" && r.chosenPeople === 2, "'2 Person 4 Person' columns", JSON.stringify(r.people));
+  assert(hfByName(r, "turkey mince").cols[4].quantity === 500, "4-person column read");
+  assert(["oil", "salt", "pepper"].every((n) => hfByName(r, n) && hfByName(r, n).aisle === "cupboard"), "'Oil*' and 'Salt and Pepper*' become separate pantry items");
+  assert(!r.ingredients.some((i) => /pantry|cook to|minimum|contact|hello@/.test(i.name)), "footnote legends and contact lines are not ingredients", JSON.stringify(r.ingredients.map((i) => i.name)));
+  assert(/2 baking trays, large bowl, grater, zester, small pot with lid, paper towels/.test(r.kitNeeded), "a wrapped Bust Out list is joined", r.kitNeeded);
+  assert(JSON.stringify(r.steps) === "[1,2,3,4,5,6]", "lone step numbers with headings below them", JSON.stringify(r.steps));
+  assert(/^1\. Prep\nPreheat the oven/.test(r.method) && /6\. Finish and serve\n/.test(r.method) && !/Dinner Solved/.test(r.method), "step headings kept; footer dropped");
+  assert(!/\*\*/.test(r.method), "'**' footnote marks removed from steps");
+  assert(r.notes.length === 1 && /handles egg/.test(r.notes[0]) && !/Hey home cooks|Calorie Smart/.test(r.notes[0]), "allergen sentence kept, marketing lines dropped", JSON.stringify(r.notes));
+  assert(r.warnings.length === 0, "no warnings", JSON.stringify(r.warnings));
+
+  const n = parseHelloFreshCard([hfFix("grid-front.txt"), hfFix("grid-back-numbered.txt")]);
+  assert(JSON.stringify(n.steps) === "[1,2,3,4,5,6]" && /^1\. Prep\n/.test(n.method) && /\n4\. Whisk Sauce\n/.test(n.method), "'1. PREP' style steps, ALL CAPS headings tidied", n.method.slice(0, 60));
+  assert(!/4\. 4\./.test(n.method) && !/NAA|Dinnar/.test(n.method), "duplicate numbers and speckle lines are dropped");
+  assert(JSON.stringify(n.people) === "[2,4]" && n.warnings.some((w) => /Only one quantity heading/.test(w)), "a single '4 Person' heading with two amounts per row maps to 2 and 4", JSON.stringify(n.people));
+  const ket = hfByName(n, "ketchup");
+  assert(ket.cols[2].quantity === 2 && ket.cols[4].quantity === 4, "a stray digit after the amounts is ignored", JSON.stringify(ket));
+  const rice = hfByName(n, "jasmine rice");
+  assert(rice.uncertain && rice.cols[4].unit === "cup" && rice.cols[4].quantity == null, "a lost fraction ('cup', '1%cup') keeps the unit and flags the amount", JSON.stringify(rice));
+  assert(hfByName(n, "cornstarch").cols[2].quantity === 1 && hfByName(n, "cornstarch").cols[2].unit === "tsp", "'Ltsp' is read as 1 tsp");
+  assert(/\[\?\] tbsp oil/.test(n.method) && n.warnings.some((w) => /cut off/.test(w)), "a missing amount in a step is marked [?]");
+  assert(markMissingAmounts("Drizzle thsp oil") === "Drizzle [?] tbsp oil" && markMissingAmounts("Add 2 tbsp oil") === "Add 2 tbsp oil" && markMissingAmounts("Add 1 ½ tsp salt") === "Add 1 ½ tsp salt", "markMissingAmounts fixes thsp and leaves real amounts alone", markMissingAmounts("Drizzle thsp oil"));
+  assert(markMissingAmounts("Add ½ tsp salt") === "Add ½ tsp salt" && markMissingAmounts("Add tsp salt") === "Add [?] tsp salt", "[?] only where the number is missing", markMissingAmounts("Add tsp salt"));
+}
+
+section("Hello Fresh parser: helpers");
+assert(JSON.stringify(detectColumns("2 Person 4 Person")) === "[2,4]" && JSON.stringify(detectColumns("4 Person")) === "[4]", "detectColumns: person labels");
+assert(JSON.stringify(detectColumns("Ingredients 2P 3P 4P")) === "[2,3,4]" && JSON.stringify(detectColumns("2 People 4 People")) === "[2,4]", "detectColumns: 2P and people labels");
+assert(detectColumns("Chop 2 people's carrots").length === 0, "detectColumns: ordinary sentences are not headings");
+assert(isColumnHeaderLine("2Person | 4 Person") && !isColumnHeaderLine("2") && !isColumnHeaderLine("Ingredients") && !isColumnHeaderLine("Ingredients that you have received."), "isColumnHeaderLine");
+assert(fixOcrNumbers("Bake at 200*C for 24Og") === "Bake at 200°C for 240g", "fixOcrNumbers", fixOcrNumbers("Bake at 200*C for 24Og"));
+assert(JSON.stringify(parseQuantityGroup("1 1/2 cups")) === '{"quantity":1.5,"unit":"cup"}' && parseQuantityGroup("Yacup").quantity === null, "parseQuantityGroup");
+assert(splitTrailingQuantities("Sweet Potato 2 3 4").groups.length === 3, "splitTrailingQuantities");
+assert(findTitle(["HELLOFRESH", "BEEF TACOS", "with Slaw", "Cooking time 25 mins"]) === "Beef Tacos with Slaw", "findTitle title-cases ALL CAPS");
+assert(normaliseOcrLines("a b\n\n  ~~ \n|Chop|\n").join("/") === "a b/Chop", "normaliseOcrLines drops empty and symbol-only lines", normaliseOcrLines("a b\n\n  ~~ \n|Chop|\n").join("/"));
+
+section("Hello Fresh layout: sidebar, ingredient table and 3x2 step grid");
+function layoutWords(lines, x, y, { pitch = 35, h = 17, charW = 9, conf = 95 } = {}) {
+  const out = [];
+  lines.forEach((line, li) => {
+    let cx = x;
+    for (const w of line.split(" ")) {
+      const wd = Math.max(8, w.length * charW);
+      out.push({ text: w, conf, x0: cx, x1: cx + wd, y0: y + li * pitch, y1: y + li * pitch + h });
+      cx += wd + 9;
+    }
+  });
+  return out;
+}
+function gridPage({ header = true, junk = true, tilt = 0, noNumbers = false, someNumbers = false } = {}) {
+  const w = [];
+  w.push(...layoutWords(["Bust Out"], 40, 300), ...layoutWords(["2 Baking trays, large bowl,", "grater and zester"], 40, 335, { pitch: 24 }));
+  w.push(...layoutWords(["Ingredients"], 40, 440));
+  if (header) w.push(...layoutWords(["2 Person"], 250, 490), ...layoutWords(["4 Person"], 380, 490));
+  const rows = [["Turkey Mince", "250g", "500g"], ["Courgette", "2", "4"], ["Couscous", "120g", "240g"], ["Lemon", "1", "1"], ["Dried Oregano", "1tsp", "2tsp"]];
+  rows.forEach((r, i) => {
+    const y = 535 + i * 32;
+    w.push(...layoutWords([r[0]], 40, y), ...layoutWords([r[1]], 262, y), ...layoutWords([r[2]], 385, y));
+  });
+  w.push(...layoutWords(["Oil*"], 40, 535 + 5 * 32), ...layoutWords(["Salt and Pepper*"], 40, 535 + 6 * 32));
+  w.push(...layoutWords(["* Pantry items."], 40, 790, { h: 14 }));
+  w.push(...layoutWords(["Allergens"], 40, 840), ...layoutWords(["Packaged in a facility that handles egg and milk."], 40, 875));
+  // 3 columns x 2 rows of steps. Step texts are written in their reading order 1..6.
+  const stepText = [
+    ["Prep", ["Cut the courgette into moons.", "Zest the lemon."]],
+    ["Roast", ["Toss the courgette with oil.", "Roast until golden."]],
+    ["Shape", ["Mix the mince with oregano.", "Form into twelve balls."]],
+    ["Cook meatballs", ["Bake the balls on a tray.", "Until cooked through."]],
+    ["Couscous", ["Pour stock over couscous.", "Cover and rest."]],
+    ["Serve", ["Divide between warm bowls.", "Top with meatballs and kale."]],
+  ];
+  stepText.forEach(([head, body], i) => {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const x = 560 + col * 500;
+    const y = 50 + row * 780;
+    if (!noNumbers && (!someNumbers || i === 0 || i === 4)) w.push(...layoutWords([String(i + 1)], x, y, { charW: 12 }));
+    if (!noNumbers) w.push(...layoutWords([head], x, y + 280, { h: 20, charW: 11 }));
+    w.push(...layoutWords(body, x, y + 330));
+  });
+  if (junk) {
+    // Speckles read off the photos, including one that sits in the gutter between two columns.
+    w.push({ text: "~~", conf: 51, x0: 1000, x1: 1030, y0: 410, y1: 424 });
+    w.push({ text: "4", conf: 63, x0: 560, x1: 570, y0: 158, y1: 175 });
+    w.push({ text: "weied", conf: 0, x0: 700, x1: 760, y0: 120, y1: 137 });
+  }
+  if (tilt) return w.map((q) => { const dy = tilt * ((q.x0 + q.x1) / 2); return { ...q, y0: q.y0 + dy, y1: q.y1 + dy }; });
+  return w;
+}
+{
+  const out = layoutText(gridPage());
+  const lines = out.text.split("\n");
+  assert(out.ok && out.tableFound, "layout: table found from the Person header");
+  assert(lines.includes("Turkey Mince 250g 500g") && lines.includes("Courgette 2 4") && lines.includes("Dried Oregano 1tsp 2tsp"), "layout: table rows keep names beside their amounts", out.text.slice(0, 400));
+  assert(lines.some((l) => /^2 Person 4 Person$/.test(l)), "layout: the column header is one line");
+  const order = ["Cut the courgette", "Toss the courgette", "Mix the mince", "Bake the balls", "Pour stock", "Divide between"].map((t) => out.text.indexOf(t));
+  assert(order.every((n) => n > 0) && order.every((n, i) => i === 0 || n > order[i - 1]), "layout: step columns are never merged and are read 1..6", JSON.stringify(order));
+  assert(!/~~|weied/.test(out.text), "layout: speckles are dropped");
+  assert(out.text.indexOf("Ingredients") < out.text.indexOf("Cut the courgette") && out.text.indexOf("Allergens") < out.text.indexOf("Cut the courgette"), "layout: sidebar before the steps");
+  assert(/\n1\nPrep\nCut the courgette/.test("\n" + out.text), "layout: each step number sits above its heading and text");
+  assert(!/Roast until golden\.? *Cut/.test(out.text), "layout: no text from two steps on one line");
+  const parsed = parseHelloFreshCard(["Sample Dish\nwith Sides\n30 Minutes", out.text]);
+  assert(JSON.stringify(parsed.steps) === "[1,2,3,4,5,6]" && parsed.people.join() === "2,4" && parsed.ingredients.length === 8, "layout text parses end to end", JSON.stringify({ s: parsed.steps, p: parsed.people, n: parsed.ingredients.map((i) => i.name) }));
+  assert(parsed.ingredients.find((i) => i.name === "turkey mince").cols[4].quantity === 500, "layout + parser: 4-person column");
+
+  const noHeader = layoutText(gridPage({ header: false }));
+  const nl = noHeader.text.split("\n");
+  assert(!noHeader.tableFound && nl.includes("Turkey Mince 250g 500g") && nl.includes("Courgette 2 4"), "layout: without the header, amounts are still joined to names by row", noHeader.text.slice(0, 300));
+
+  const tilted = layoutText(gridPage({ tilt: 0.02 }));
+  assert(Math.abs(tilted.slope - 0.02) < 0.01, "layout: estimates a small tilt", String(tilted.slope));
+  assert(tilted.text.split("\n").includes("Turkey Mince 250g 500g"), "layout: rows still join on a 1° tilted page");
+  const tOrder = ["Cut the courgette", "Toss the courgette", "Mix the mince", "Bake the balls", "Pour stock", "Divide between"].map((t) => tilted.text.indexOf(t));
+  assert(tOrder.every((n, i) => n > 0 && (i === 0 || n > tOrder[i - 1])), "layout: step order holds on a tilted page");
+
+  const bare = layoutText(gridPage({ noNumbers: true }));
+  const bareOrder = ["Cut the courgette", "Toss the courgette", "Mix the mince", "Bake the balls", "Pour stock", "Divide between"].map((t) => bare.text.indexOf(t));
+  assert(bare.implicitSteps && bareOrder.every((n, i) => n > 0 && (i === 0 || n > bareOrder[i - 1])), "layout: with no step numbers or headings read, the prose grid is numbered 1..6 in reading order", JSON.stringify(bareOrder));
+  const bareParsed = parseHelloFreshCard(["Dish", bare.text]);
+  assert(JSON.stringify(bareParsed.steps) === "[1,2,3,4,5,6]" && /^4\. Bake the balls/.test(bareParsed.method.split("\n\n")[3]), "layout: implicit numbers parse as six steps", JSON.stringify(bareParsed.steps));
+  const some = layoutText(gridPage({ someNumbers: true }));
+  const someParsed = parseHelloFreshCard(["Dish", some.text]);
+  assert(some.implicitSteps && JSON.stringify(someParsed.steps) === "[1,2,3,4,5,6]", "layout: only some step numbers read, still six steps in order", JSON.stringify(someParsed.steps));
+  const front = [];
+  front.push(...layoutWords(["HELLO", "FRESH"], 60, 80, { h: 60, charW: 34, conf: 92 }));
+  front.push(...layoutWords(["Lemon Herb Meatballs"], 700, 90, { h: 56, charW: 32 }));
+  front.push(...layoutWords(["with Couscous and Peas"], 700, 160, { h: 36, charW: 20 }));
+  front.push(...layoutWords(["Calorie Smart"], 700, 230, { h: 24, charW: 14 }), ...layoutWords(["30 Minutes"], 940, 230, { h: 30, charW: 17 }));
+  front.push(...layoutWords(["Turkey Mince", "Courgette", "Couscous"], 1700, 400, { h: 16, charW: 8, pitch: 60 }));
+  front.push(...layoutWords(["Roasted courgette sits beside couscous."], 60, 1700, { h: 18, charW: 9 }));
+  front.push(...layoutWords(["Turkey Mince", "Courgette", "Couscous", "Lemon"], 100, 300, { h: 16, charW: 8, pitch: 50 }));
+  const frontOut = layoutText(front);
+  assert(frontOut.title === "Lemon Herb Meatballs with Couscous and Peas", "layout: the title is the biggest type, not the logo or the time", frontOut.title);
+  assert(parseHelloFreshCard([frontOut.text], { titleHint: frontOut.title }).title === "Lemon Herb Meatballs with Couscous and Peas", "parser uses the size-based title hint");
+  assert(parseHelloFreshCard(["HELLO\nFRESH\nOdd Words", ""], { titleHint: "30 Minutes" }).title === "Odd Words", "an unusable title hint (a time line) is ignored");
+
+  const tooFew = layoutText([{ text: "hello", conf: 90, x0: 0, y0: 0, x1: 40, y1: 17 }]);
+  assert(!tooFew.ok && tooFew.text === "", "layout: too few words falls back (ok=false)");
+  assert(!layoutText(null).ok && !layoutText([]).ok, "layout: empty input is safe");
+  assert(estimateSlope([], 17) === 0, "estimateSlope with nothing is 0");
+}
+
+section("Hello Fresh storage: kind, tag, thumbnail");
+{
+  const tiny = "data:image/jpeg;base64," + "A".repeat(2000);
+  const saved = await storage.saveRecipe({ title: "HF test dish", kind: "hellofresh", servings: 2, cookTime: "30 min", kitNeeded: "large pan", method: "1. Cook", ingredients: [{ name: "rice", quantity: 1, unit: "cup" }], image: tiny });
+  assert(saved.kind === "hellofresh" && saved.tags.includes("hello fresh"), "saving kind=hellofresh adds the 'hello fresh' tag", JSON.stringify(saved.tags));
+  const back = await storage.getRecipe(saved.id);
+  assert(back.kind === "hellofresh" && back.cookTime === "30 min" && back.kitNeeded === "large pan" && back.image === tiny, "kind, cooking time, kit and thumbnail persist");
+  assert(storage.kindLabel(back) === "Hello Fresh", "kind label");
+  await storage.migrateRecipeKinds();
+  assert((await storage.getRecipe(saved.id)).kind === "hellofresh", "kind migration leaves Hello Fresh recipes alone");
+  assert((await storage.listRecipes()).find((r) => r.id === saved.id).image === tiny, "listRecipes returns the thumbnail");
+  assert(storage.cleanRecipeImage("https://example.com/a.jpg") === "" && storage.cleanRecipeImage("data:text/html;base64,AAAA") === "", "only data:image URLs are kept");
+  assert(storage.cleanRecipeImage("data:image/jpeg;base64," + "A".repeat(storage.MAX_IMAGE_DATA_URL)) === "", "a full-size photo is refused (over 140 KB)");
+  assert(storage.cleanRecipeImage(tiny) === tiny && storage.cleanRecipeImage(null) === "", "small thumbnails pass, null is empty");
+  const huge = await storage.saveRecipe({ title: "HF huge", kind: "hellofresh", ingredients: [], method: "", image: "data:image/jpeg;base64," + "A".repeat(storage.MAX_IMAGE_DATA_URL + 10) });
+  assert(!(await storage.getRecipe(huge.id)).image, "an oversize image is never stored");
+  const meal = await storage.saveRecipe({ title: "Plain meal", ingredients: [], method: "" });
+  assert(meal.kind === "meal" && !meal.tags.includes("hello fresh"), "ordinary meals are not tagged");
+  await storage.deleteRecipe(saved.id);
+  await storage.deleteRecipe(huge.id);
+  await storage.deleteRecipe(meal.id);
+}
+
+section("Hello Fresh photo prep (pure maths)");
+{
+  const rgba = new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
+  const g = toGreyscale(rgba);
+  assert(g.length === 4 && g[0] === 76 && g[1] === 150 && g[2] === 29 && g[3] === 255, "greyscale weights", Array.from(g).join());
+  const dim = new Uint8ClampedArray(1000).map((_, i) => (i % 10 === 0 ? 110 : 150));
+  const stretched = flattenAndStretch(dim, null);
+  assert(Math.min(...stretched) === 0 && Math.max(...stretched) === 255, "contrast stretch uses the full range");
+  const shadow = new Uint8ClampedArray(200).map((_, i) => (i < 100 ? 100 : 200));
+  const bg = new Uint8ClampedArray(200).map((_, i) => (i < 100 ? 100 : 200));
+  const flat = flattenAndStretch(shadow, bg);
+  assert(Math.abs(flat[10] - flat[150]) <= 2, "flattening evens out a shadow", flat[10] + " vs " + flat[150]);
+  const r = percentileRange(new Uint8ClampedArray(100).fill(128));
+  assert(r.high - r.low >= 24, "percentileRange widens a flat image");
+  assert(OCR_MAX_EDGE === 3000 && JSON.stringify(scaledSize(4000, 3000)) === JSON.stringify({ width: 3000, height: 2250, scale: 0.75 }) && scaledSize(800, 600).scale === 1, "downscale to a 3000 px long edge (small print needs it), never upscale");
+  assert(thumbSize(3000, 2000).width === 600 && thumbSize(3000, 2000).height === 400 && thumbSize(500, 300).width === 500, "thumbnail is 600 px wide");
+  assert(THUMB_MAX_BYTES === 80 * 1024, "thumbnail budget is 80 KB");
+}
+
+section("Hello Fresh exports carry the card photo");
+{
+  const png = (() => {
+    const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (type, data) => { const t = Buffer.concat([Buffer.from(type), data]); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(t)); return Buffer.concat([len, t, c]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(8, 0); ihdr.writeUInt32BE(6, 4); ihdr[8] = 8; ihdr[9] = 2;
+    const raw = Buffer.alloc(6 * (1 + 8 * 3), 200);
+    for (let y = 0; y < 6; y += 1) raw[y * 25] = 0;
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  })();
+  const url = "data:image/png;base64," + png.toString("base64");
+  const dims = imageDimensions(dataUrlBytes(url).bytes);
+  assert(dims && dims.width === 8 && dims.height === 6, "reads PNG size for Word", JSON.stringify(dims));
+  const rec = await storage.saveRecipe({ title: "HF export dish", kind: "hellofresh", servings: 2, cookTime: "30 min", kitNeeded: "large pan, whisk", method: "1. Cook\nStir.", ingredients: [{ name: "rice", quantity: 1, unit: "cup" }], image: url });
+  const exp = await storage.getRecipe(rec.id);
+  const printHtml = renderPrintHtml(exp, { includeNotes: false });
+  assert(/<img class="print-photo" src="data:image\/png;base64,/.test(printHtml), "print/PDF shows the card photo");
+  assert(/Cooking time 30 min/.test(printHtml) && /Bust out: large pan, whisk/.test(printHtml), "print/PDF shows time and Bust out", printHtml.match(/Cooking time[^<]*/)?.[0]);
+  const docxBytes = await buildDocx(exp, { includeNotes: false });
+  const names = listZipEntries(docxBytes).map((e) => e.name);
+  assert(names.some((n) => /^word\/media\/image\d+\.png$/.test(n)), "Word file contains the photo", names.join());
+  assert(/Extension="png"/.test(readZipEntry(docxBytes, "[Content_Types].xml")), "Word content types declare png");
+  assert(/relationships\/image/.test(readZipEntry(docxBytes, "word/_rels/document.xml.rels")) && /<w:drawing>/.test(readZipEntry(docxBytes, "word/document.xml")), "Word document references the image");
+  const noImg = await buildDocx({ ...exp, image: "" }, { includeNotes: false });
+  assert(!listZipEntries(noImg).some((e) => e.name.startsWith("word/media/")), "no image, no media part");
+  await storage.deleteRecipe(rec.id);
+}
+
+section("Hello Fresh service worker and offline");
+{
+  const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+  assert(/djk-recipes-v11/.test(sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
+  assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
+  const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
+  assert(/needs an internet connection the first time/.test(ocr) && /crossOrigin = "anonymous"/.test(ocr), "offline message and CORS-friendly script tag");
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

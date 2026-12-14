@@ -321,6 +321,7 @@ function render() {
   const html = viewHtml(route);
   root.innerHTML = html + toastHtml();
   bind(root, route);
+  focusFoodSearch();
 }
 
 function viewHtml(route) {
@@ -2631,6 +2632,13 @@ function onInput(e) {
       if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
     }, 200);
   }
+  if (e.target.id === "weaning-guide-search") {
+    // v15: typing on the Guide opens the Foods list with the same text and keeps typing there.
+    const q = e.target.value;
+    if (!q.trim()) return;
+    guideSearchToFoods(q);
+    return;
+  }
   if (e.target.id === "weaning-food-search") {
     // v13: filter instantly and keep the query in the URL (replacing, so Back leaves the search).
     const usp = new URLSearchParams(currentRoute().params);
@@ -2715,7 +2723,7 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
 /* v14: keep the app up to date. The worker is fetched fresh, checked on load and
    whenever the app comes back to the foreground, and the page reloads once when a
    new worker takes over. None of this touches saved recipes or lists. */
-export const APP_VERSION = Number(window.APP_VERSION) || 14;
+export const APP_VERSION = Number(window.APP_VERSION) || 15;
 let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
@@ -2765,6 +2773,37 @@ async function checkForUpdates() {
 }
 
 setupServiceWorker();
+
+function guideSearchToFoods(q) {
+  const query = String(q || "").trim();
+  state._focusFoodSearch = true;
+  const target = "#/weaning/foods" + (query ? "?q=" + encodeURIComponent(query) : "");
+  if (location.hash === target) { render(); focusFoodSearch(); }
+  else location.hash = target;
+}
+
+function focusFoodSearch() {
+  if (!state._focusFoodSearch) return;
+  state._focusFoodSearch = false;
+  const box = document.getElementById("weaning-food-search");
+  if (box) {
+    box.focus();
+    try { box.selectionStart = box.selectionEnd = box.value.length; } catch { /* search inputs */ }
+  }
+}
+
+document.addEventListener("focusin", (e) => {
+  // v15: tapping the Guide search opens the Foods list with the keyboard ready.
+  if (e.target && e.target.id === "weaning-guide-search") guideSearchToFoods(e.target.value);
+});
+
+document.addEventListener("submit", (e) => {
+  if (e.target && e.target.matches && e.target.matches("form[data-guide-search]")) {
+    e.preventDefault();
+    const input = document.getElementById("weaning-guide-search");
+    guideSearchToFoods(input ? input.value : "");
+  }
+});
 
 boot();
 

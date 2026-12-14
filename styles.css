@@ -692,3 +692,8 @@ details.weaning-original summary { cursor: pointer; font-weight: 600; }
 /* v14: version and update check at the bottom of More */
 .app-version { margin-top: 1.2rem; padding-top: 0.8rem; border-top: 1px solid rgba(0,0,0,0.08); }
 .app-version p { margin: 0.3rem 0; }
+
+/* v15: search at the top of the weaning Guide */
+.weaning-guide-search { margin: 0.6rem 0 0.4rem; }
+.weaning-foods-count { margin: 0.35rem 0 0; font-size: 0.9rem; }
+.weaning-subnav .unit-seg { flex: 1 1 0; text-align: center; }

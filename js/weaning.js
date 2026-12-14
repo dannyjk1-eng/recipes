@@ -68,6 +68,7 @@ export function weaningSubnavHtml(active) {
   };
   return `<div class="kind-toggle weaning-subnav" role="tablist" aria-label="Baby and weaning">
     ${tab("guide", "#/weaning", "Guide")}
+    ${tab("foods", "#/weaning/foods", "Foods")}
     ${tab("recipes", "#/weaning/recipes", "Recipes")}
   </div>`;
 }
@@ -163,6 +164,11 @@ export function overviewHtml(data, stageId) {
       <h1>Baby &amp; weaning</h1>
       <div class="sub">NHS guidance, checked ${escapeHtml(data.checkedDate || "")}</div>
     </div></header>
+    <form class="weaning-search-wrap weaning-guide-search" data-guide-search role="search" action="#/weaning/foods">
+      <label class="weaning-search-label" for="weaning-guide-search">Search foods</label>
+      <input type="search" id="weaning-guide-search" class="weaning-search" value="" placeholder="Type a food, e.g. carrot" aria-label="Search foods" autocomplete="off" enterkeyhint="search">
+      <p class="muted weaning-foods-count">Now ${(data.foods || []).length} foods with prepare, cook and serve tips. <a href="#/weaning/foods">Browse all foods</a></p>
+    </form>
     ${disclaimerHtml(data, "top")}
     <section class="weaning-section">
       ${heading("Ready for first foods")}
@@ -571,15 +577,15 @@ export function weaningViewHtml(data, route) {
   else if (page === "allergens") html = allergensHtml(data);
   else if (page === "choking") html = chokingHtml(data);
   else html = overviewHtml(data, stage);
-  return withSubnav("guide", html);
+  return withSubnav(page === "foods" || page === "food" ? "foods" : "guide", html);
 }
 
 export const WEANING_VIEWS = ["overview", "foods", "food", "avoid", "allergens", "choking"];
 
 export function htmlForWeaningView(data, view, opts = {}) {
   switch (view) {
-    case "foods": return withSubnav("guide", foodsHtml(data, opts));
-    case "food": return withSubnav("guide", foodDetailHtml(data, opts.foodId || "grapes", opts.stage, opts.from));
+    case "foods": return withSubnav("foods", foodsHtml(data, opts));
+    case "food": return withSubnav("foods", foodDetailHtml(data, opts.foodId || "grapes", opts.stage, opts.from));
     case "avoid": return withSubnav("guide", avoidHtml(data));
     case "allergens": return withSubnav("guide", allergensHtml(data));
     case "choking": return withSubnav("guide", chokingHtml(data));

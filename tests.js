@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v11/.test(swSource), "service worker cache is djk-recipes-v11");
+assert(/djk-recipes-v12/.test(swSource), "service worker cache is djk-recipes-v12");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v11/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(/djk-recipes-v12/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v11/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(/djk-recipes-v12/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,11 +1242,177 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(/djk-recipes-v11/.test(sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(/djk-recipes-v12/.test(sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
   assert(/needs an internet connection the first time/.test(ocr) && /crossOrigin = "anonymous"/.test(ocr), "offline message and CORS-friendly script tag");
+}
+
+
+/* v12: shopping names                                                     */
+section("v12 shopping names");
+{
+  const { shoppingName, prepareListIngredients, shoppingAisle, SHOP_DICTIONARY, isPlainWaterOrIce, garlicBulbs, aliasKey } = await import("./js/shop-name.js");
+  const nm = (n, o) => shoppingName(n, o).name;
+
+  // The three screenshot examples.
+  assert(nm("Onion cut into quarters") === "Onion", "screenshot: 'Onion cut into quarters' becomes Onion", nm("Onion cut into quarters"));
+  assert(nm("Boneless pork shoulder or pork butt roast") === "Pork shoulder joint", "screenshot: pork shoulder becomes Pork shoulder joint", nm("Boneless pork shoulder or pork butt roast"));
+  assert(nm("Unsalted chicken broth or water") === "Chicken stock", "screenshot: broth becomes Chicken stock", nm("Unsalted chicken broth or water"));
+  assert(shoppingAisle("Chicken stock") === "cupboard", "chicken stock is cupboard, not meat");
+  assert(shoppingAisle("Chicken stock cube") === "cupboard" && shoppingAisle("Vegetable broth") === "cupboard", "stock cubes and broth are cupboard");
+  assert(shoppingAisle("Chicken thighs") === "meat", "chicken itself is still meat");
+
+  // Prep and state words.
+  const prep = [
+    ["onion, diced", "Onion"], ["onion, quartered", "Onion"], ["large onion, finely chopped", "Onion"],
+    ["red onion, thinly sliced", "Red onion"], ["garlic, crushed", "Garlic"], ["ginger, grated", "Ginger"],
+    ["potatoes, peeled and cut into chunks", "Potatoes"], ["carrots, peeled", "Carrots"],
+    ["chicken thighs, boneless and skinless", "Chicken thighs"], ["butter, softened", "Butter"],
+    ["butter, at room temperature", "Butter"], ["salt, to taste", "Salt"], ["parsley, chopped, for garnish", "Parsley"],
+    ["coriander (chopped)", "Coriander"], ["spring onions, sliced", "Spring onions"], ["onion cut into wedges", "Onion"],
+    ["medium onion, peeled", "Onion"], ["diced chicken thigh", "Chicken thigh"], ["minced garlic", "Garlic"],
+    ["red pepper, deseeded and sliced", "Red pepper"], ["parmesan, grated", "Parmesan"],
+  ];
+  for (const [from, to] of prep) assert(nm(from) === to, `prep stripped: ${from} -> ${to}`, nm(from));
+
+  // Product names that only look like prep stay.
+  for (const [from, to] of [["chopped tomatoes", "Chopped tomatoes"], ["tin chopped tomatoes", "Tin chopped tomatoes"], ["grated cheese", "Grated cheese"], ["frozen sliced peppers", "Frozen sliced peppers"], ["beef mince", "Beef mince"], ["cooked sausages, sliced", "Cooked sausages"], ["smoked bacon", "Smoked bacon"], ["5 spice powder", "5 spice powder"]]) {
+    assert(nm(from) === to, `kept product name: ${from}`, nm(from));
+  }
+
+  // Alternatives keep the first, unless the first is water.
+  assert(nm("pork shoulder or pork butt roast") === "Pork shoulder joint", "alternative: first kept");
+  assert(nm("butter or margarine") === "Butter", "alternative: butter or margarine -> Butter");
+  assert(nm("water or chicken stock") === "Chicken stock", "alternative: water first, use the stock", nm("water or chicken stock"));
+
+  // Descriptors.
+  assert(nm("unsalted butter") === "Unsalted butter", "unsalted butter kept");
+  assert(nm("smoked paprika") === "Smoked paprika", "smoked paprika kept");
+  assert(nm("chicken breast") === "Chicken breast" && nm("chicken thigh") === "Chicken thigh", "breast and thigh kept apart");
+  assert(nm("unsalted vegetable broth") === "Vegetable stock", "unsalted dropped for broth", nm("unsalted vegetable broth"));
+  assert(nm("large eggs") === "Eggs", "large dropped for eggs");
+
+  // Dictionary.
+  assert(SHOP_DICTIONARY.length >= 60, "dictionary has 60+ entries", String(SHOP_DICTIONARY.length));
+  const dict = [
+    ["pork butt", "Pork shoulder joint"], ["beef chuck", "Braising steak"], ["ground beef", "Beef mince"], ["scallions", "Spring onions"],
+    ["cilantro", "Coriander"], ["beef broth", "Beef stock"], ["heavy cream", "Double cream"], ["bell pepper", "Pepper"], ["zucchini", "Courgettes"],
+    ["eggplant", "Aubergine"], ["all-purpose flour", "Plain flour"], ["cornstarch", "Cornflour"], ["baking soda", "Bicarbonate of soda"],
+    ["powdered sugar", "Icing sugar"], ["shrimp", "Prawns"], ["arugula", "Rocket"], ["whole wheat flour", "Wholemeal flour"], ["ground pork", "Pork mince"],
+  ];
+  for (const [from, to] of dict) assert(nm(from) === to, `dictionary: ${from} -> ${to}`, nm(from));
+  assert(nm("pork shoulder joint") === "Pork shoulder joint", "dictionary is idempotent for pork shoulder joint", nm("pork shoulder joint"));
+  assert(nm("ONION, DICED") === "Onion", "sentence case", nm("ONION, DICED"));
+
+  // Citrus and garlic.
+  assert(nm("lemon juice") === "Lemon" && shoppingName("lemon juice", { quantity: 2, unit: "tbsp" }).quantity === 1, "lemon juice -> Lemon, 1");
+  assert(nm("zest of 1 lemon") === "Lemon", "zest of 1 lemon -> Lemon");
+  assert(shoppingName("juice of 2 limes").quantity === 2 && nm("juice of 2 limes") === "Lime", "juice of 2 limes -> Lime 2");
+  assert(nm("garlic cloves") === "Garlic", "garlic cloves -> Garlic");
+  assert(garlicBulbs(2) === null && garlicBulbs(3) === 1 && garlicBulbs(10) === 1 && garlicBulbs(12) === 2, "garlic bulbs roll-up thresholds");
+
+  // Water and ice.
+  for (const w of ["water", "cold water", "boiling water", "ice", "ice cubes", "Water"]) assert(isPlainWaterOrIce(w), `water/ice detected: ${w}`);
+  for (const w of ["coconut water", "rose water", "ice cream", "tonic water", "watermelon"]) assert(!isPlainWaterOrIce(w), `not plain water: ${w}`);
+
+  // Preparing list items.
+  const src = "Instant Pot Roast Pork Recipe";
+  const recipeIngs = [
+    { name: "Onion cut into quarters", quantity: 1, unit: "", aisle: "fruit and veg" },
+    { name: "Boneless pork shoulder or pork butt roast", quantity: 905, unit: "g", aisle: "meat" },
+    { name: "Unsalted chicken broth or water", quantity: 240, unit: "ml", aisle: "meat" },
+    { name: "water", quantity: 100, unit: "ml", aisle: "other" },
+  ].map((i) => ({ ...i, sourceTitle: src }));
+  const prep1 = prepareListIngredients(recipeIngs);
+  assert(prep1.items.length === 3 && prep1.skipped.length === 1 && prep1.skipped[0].name === "water", "plain water skipped by default");
+  assert(prepareListIngredients(recipeIngs, { skipWater: false }).items.length === 4, "water kept when the setting is off");
+  assert(prep1.items.every((i) => i.shop_v === 12), "prepared items are marked v12");
+  const pork = prep1.items[1];
+  assert(pork.quantity === 905 && pork.unit === "g", "meat weight kept");
+  assert(prep1.items[2].aisle === "cupboard", "stock aisle fixed on adding");
+  assert(prep1.items[0].original_name === "Onion cut into quarters", "original wording kept");
+
+  const withAlias = prepareListIngredients([{ name: "onion, diced", quantity: 1, unit: "" }], { aliases: { onion: "Brown onions" } });
+  assert(withAlias.items[0].name === "Brown onions" && withAlias.items[0].shop_key === "onion", "alias applied when adding", JSON.stringify(withAlias.items[0]));
+
+  // Merging.
+  const onions = prepareListIngredients([
+    { name: "onion, diced", quantity: 1, unit: "", sourceTitle: "Soup" },
+    { name: "onion, quartered", quantity: 1, unit: "", sourceTitle: "Roast" },
+  ]).items;
+  const mergedOnions = mergeListItems(onions);
+  assert(mergedOnions.length === 1 && mergedOnions[0].name === "Onion" && mergedOnions[0].display === "2", "'onion, diced' and 'onion, quartered' merge into Onion 2", JSON.stringify(mergedOnions.map((r) => [r.name, r.display])));
+  assert(/For: Soup – onion, diced/.test(mergedOnions[0].originText) && /For: Roast – onion, quartered/.test(mergedOnions[0].originText), "small print shows source and original wording", mergedOnions[0].originText);
+
+  const shot = mergeListItems(prep1.items);
+  const onionRow = shot.find((r) => r.name === "Onion");
+  assert(onionRow && onionRow.originText === "For: Instant Pot Roast Pork Recipe – onion cut into quarters", "screenshot small print format", onionRow && onionRow.originText);
+
+  const garlic = mergeListItems(prepareListIngredients([
+    { name: "garlic cloves", quantity: 2, unit: "", sourceTitle: "A" },
+    { name: "garlic, crushed", quantity: 2, unit: "clove", sourceTitle: "B" },
+  ]).items);
+  assert(garlic.length === 1 && garlic[0].display === "1 bulb", "garlic cloves merge and roll up to 1 bulb at 3+", JSON.stringify(garlic.map((r) => [r.name, r.display])));
+  const garlic2 = mergeListItems(prepareListIngredients([{ name: "garlic cloves", quantity: 2, unit: "" }]).items);
+  assert(garlic2[0].display === "2 cloves", "2 garlic cloves stay as cloves", garlic2[0].display);
+
+  // Existing list items (no shop_v) are untouched and keep the old merge behaviour.
+  const old = mergeListItems([
+    { id: "a", name: "Onion cut into quarters", quantity: 1, unit: "", aisle: "fruit and veg", source_recipe: "" },
+    { id: "b", name: "Onion", quantity: 1, unit: "" },
+  ]);
+  assert(old.length === 2 && old.some((r) => r.name === "Onion cut into quarters") && old.every((r) => !r.originText), "existing list items stay as they are", JSON.stringify(old.map((r) => r.name)));
+  const oldMerge = mergeListItems([{ name: "large onion", quantity: 1 }, { name: "onion", quantity: 1 }]);
+  assert(oldMerge.length === 1, "old merge rules unchanged for existing items");
+
+  // Storage: prepared fields persist, aliases persist.
+  const stored = await storage.addItemsToList(prep1.items, src);
+  const listNow = await storage.getActiveList();
+  const storedOnion = listNow.items.find((i) => i.id === stored[0].id);
+  assert(storedOnion && storedOnion.shop_v === 12 && storedOnion.original_name === "Onion cut into quarters" && storedOnion.name === "Onion", "v12 fields saved with the list item", JSON.stringify(storedOnion));
+  await storage.setShopAlias("onion", "Brown onions");
+  assert((await storage.getShopAliases()).onion === "Brown onions", "alias saved in IndexedDB");
+  const aliased = mergeListItems(listNow.items.filter((i) => i.shop_v === 12).map((i) => ({ ...i, sourceTitle: i.source_recipe })), { aliases: await storage.getShopAliases() });
+  assert(aliased.some((r) => r.name === "Brown onions"), "saved alias used when showing the list", JSON.stringify(aliased.map((r) => r.name)));
+  await storage.deleteShopAlias("onion");
+  assert(!(await storage.getShopAliases()).onion, "alias deleted");
+  for (const row of stored) await storage.deleteListItem(row.id);
+
+  // Recipes are not changed by adding to the list.
+  const rec = await storage.saveRecipe({ title: "V12 recipe check", servings: 2, ingredients: [{ name: "Onion cut into quarters", quantity: 1, unit: "" }], method: "" });
+  const before = JSON.stringify((await storage.getRecipe(rec.id)).ingredients);
+  prepareListIngredients((await storage.getRecipe(rec.id)).ingredients);
+  assert(JSON.stringify((await storage.getRecipe(rec.id)).ingredients) === before && /Onion cut into quarters/.test(before), "recipe ingredients unchanged");
+  await storage.deleteRecipe(rec.id);
+
+  const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+  assert(/djk-recipes-v12/.test(sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
+}
+
+
+section("v12 potatoes and fresh produce containers");
+{
+  const { shoppingName, prepareListIngredients } = await import("./js/shop-name.js");
+  const nm = (n, o) => shoppingName(n, o).name;
+  assert(nm("tin new potatoes, drained") === "New potatoes", "tin new potatoes -> New potatoes", nm("tin new potatoes, drained"));
+  const w = shoppingName("300 g tin new potatoes");
+  assert(w.name === "New potatoes" && w.quantity === 300 && w.unit === "g", "'300 g tin new potatoes' -> New potatoes 300 g", JSON.stringify(w));
+  const stored = prepareListIngredients([{ name: "tin new potatoes, drained", quantity: 300, unit: "g" }]).items[0];
+  assert(stored.name === "New potatoes" && stored.quantity === 300 && stored.unit === "g", "stored 300 g tin new potatoes -> New potatoes 300 g", JSON.stringify(stored));
+  assert(nm("baby potatoes") === "Baby potatoes", "baby potatoes stays Baby potatoes");
+  assert(nm("Maris Piper potatoes, peeled and diced") === "Maris Piper potatoes", "Maris Piper potatoes keeps its variety", nm("Maris Piper potatoes, peeled and diced"));
+  assert(nm("potatoes") === "Potatoes", "plain potatoes stays Potatoes");
+  for (const c of ["can new potatoes", "jar new potatoes", "pack baby potatoes", "packet of potatoes", "bag of potatoes"]) {
+    assert(!/\b(tin|can|jar|pack|packet|bag)\b/i.test(nm(c)), `container word dropped: ${c}`, nm(c));
+  }
+  assert(nm("pack baby potatoes") === "Baby potatoes" && nm("packet of potatoes") === "Potatoes", "pack baby potatoes / packet of potatoes", nm("pack baby potatoes"));
+  assert(nm("King Edward potatoes") === "King Edward potatoes", "King Edward potatoes keeps capitals", nm("King Edward potatoes"));
+  for (const [from, to] of [["tin kidney beans, drained", "Tin kidney beans"], ["tin chopped tomatoes", "Tin chopped tomatoes"], ["tin coconut milk", "Tin coconut milk"], ["jar roasted peppers", "Jar roasted peppers"], ["tin tuna", "Tin tuna"], ["tin sweetcorn", "Tin sweetcorn"]]) {
+    assert(nm(from) === to, `container kept where it is how you buy it: ${from}`, nm(from));
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

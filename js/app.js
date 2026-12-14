@@ -3,6 +3,7 @@ import { parseJsonLdFromHtml, parsePastedText, parsePastedRecipes, parseIngredie
 import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./aisles.js";
 import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
+import { aliasKey, prepareListIngredients, sentenceCase } from "./shop-name.js";
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
@@ -70,7 +71,7 @@ function navKey(view) {
   if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "weaning";
   if (["recipes", "recipe", "add", "import", "edit", "hellofresh"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
-  if (view === "pantry") return "more";
+  if (view === "pantry" || view === "shop-names") return "more";
   return "more";
 }
 
@@ -112,6 +113,7 @@ async function refresh() {
   state.settings = await storage.getSettings();
   state.recipes = await storage.listRecipes();
   state.list = await storage.getActiveList();
+  state._shopAliases = await storage.getShopAliases();
   state.pantry = await storage.listPantry();
 }
 
@@ -331,6 +333,7 @@ function viewHtml(route) {
     case "hellofresh": return hellofreshScanView();
     case "plan": return planView(route.params);
     case "pantry": return pantryView();
+    case "shop-names": return shopNamesView();
     case "more":
     case "settings": return moreView();
     case "weaning": return weaningView(route);
@@ -366,13 +369,26 @@ function toastHtml() {
   </div>`;
 }
 
+/** v12: streamline recipe ingredients for the shopping list (names, aisles, water/ice). */
+async function forShoppingList(items) {
+  const aliases = await storage.getShopAliases();
+  const skipWater = state.settings?.skip_water_ice !== false;
+  return prepareListIngredients(items, { aliases, skipWater });
+}
+
+function skippedNote(skipped) {
+  if (!skipped.length) return "";
+  const names = [...new Set(skipped.map((i) => String(i.name || "").toLowerCase()))].join(", ");
+  return ` Left off ${names} (change in More).`;
+}
+
 function listView() {
   const system = state.settings?.units || METRIC;
   const items = (state.list?.items || []).map((item) => ({
     ...item,
     sourceTitle: item.source_recipe,
   }));
-  const merged = mergeListItems(items, { system });
+  const merged = mergeListItems(items, { system, aliases: state._shopAliases || {} });
   // After merge, restore ticked if all source ids ticked — mergeListItems already uses ticked.
   // Re-apply ticked from originals by key is already done.
   const sectionsPromiseNote = !navigator.onLine ? `<p class="offline-note">Saved on this device. It will sync when you are back online.</p>` : "";
@@ -426,7 +442,9 @@ function itemRow(item) {
       <div class="item-main">
         <button class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}" style="background:none;border:0;padding:0;text-align:left">${escapeHtml(item.name)}</button>
         <div class="item-qty">${escapeHtml(item.display || "")}</div>
-        ${item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
+        ${item.shopV && item.originText
+          ? `<div class="item-source item-origin">${escapeHtml(item.originText)}</div>`
+          : item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
         <label class="item-aisle-label">Aisle
           <select class="item-aisle" data-action="set-item-aisle" data-ids="${escapeHtml(ids)}" aria-label="Aisle for ${escapeHtml(item.name)}">
             ${aisleSelectHtml(item.aisle)}
@@ -1284,6 +1302,26 @@ function blankIng() {
   return { name: "", quantity: null, unit: "", aisle: "other" };
 }
 
+function shopNamesView() {
+  const aliases = state._shopAliases || {};
+  const keys = Object.keys(aliases).sort((a, b) => a.localeCompare(b));
+  const rows = keys.map((k) => `
+    <div class="item">
+      <div class="item-main">
+        <div class="item-name">${escapeHtml(aliases[k])}</div>
+        <div class="item-source">Instead of: ${escapeHtml(sentenceCase(k))}</div>
+      </div>
+      <button class="btn btn-quiet" data-action="delete-shop-alias" data-key="${escapeHtml(k)}">Delete</button>
+    </div>`).join("") || `<p class="empty">No saved shopping names yet. Tap an item on the shopping list and rename it, and the app will use your name next time.</p>`;
+  return `
+    <header class="topbar"><div><h1>Shopping names</h1><div class="sub">${keys.length} saved</div></div></header>
+    ${flashHtml()}
+    <p class="hint">When you rename an item that came from a recipe, the app remembers it and uses your name the next time that ingredient is added.</p>
+    ${rows}
+    <div class="toolbar"><a class="btn" href="#/more">Back to More</a></div>
+  `;
+}
+
 function pantryView() {
   const rows = (state.pantry || []).map((p) => `
     <div class="item">
@@ -1369,6 +1407,10 @@ function moreView() {
       <h2>Baby &amp; weaning</h2>
       <div class="muted">Guide and NHS weaning recipes — also on the Weaning tab.</div>
     </a>
+    <a class="card weaning-nav-card" href="#/shop-names">
+      <h2>Shopping names</h2>
+      <div class="muted">Names you changed on the shopping list. The app reuses them next time.</div>
+    </a>
     <a class="card weaning-nav-card" href="#/pantry">
       <h2>Pantry</h2>
       <div class="muted">Foods you already have, used to untick ingredients on a recipe.</div>
@@ -1386,6 +1428,10 @@ function moreView() {
       <label class="ingredient-line" style="border:0;margin-top:0.8rem">
         <input type="checkbox" id="receipt-reminder" ${state.settings?.receipt_reminder ? "checked" : ""}>
         <span>Remind me to photograph the receipt after a shop</span>
+      </label>
+      <label class="ingredient-line" style="border:0;margin-top:0.4rem">
+        <input type="checkbox" id="skip-water-ice" ${state.settings?.skip_water_ice === false ? "" : "checked"}>
+        <span>Leave plain water and ice off the shopping list</span>
       </label>
     </div>
     <h2 class="aisle-heading">Aisle sections for ${escapeHtml((SHOPS.find((s) => s.id === shop) || {}).label || shop)}</h2>
@@ -1521,24 +1567,44 @@ async function handleAction(action, btn) {
     const list = await storage.getActiveList();
     const item = list.items.find((i) => ids.includes(i.id));
     if (!item) return;
-    const name = window.prompt("Item name", item.name);
+    const aliases = await storage.getShopAliases();
+    const currentName = item.shop_v === 12 && !item.renamed && aliases[item.shop_key] ? aliases[item.shop_key] : item.name;
+    const name = window.prompt("Item name", currentName);
     if (name == null) return;
     const qty = window.prompt("Amount (number)", item.quantity == null ? "" : String(item.quantity));
     if (qty == null) return;
     const unit = window.prompt("Unit (g, ml, or leave blank)", item.unit || "");
     if (unit == null) return;
+    const newName = name.trim();
+    const renamedNow = Boolean(newName) && newName !== currentName;
     for (const id of ids) {
       const it = list.items.find((i) => i.id === id);
       if (it) {
         await storage.saveListItem({
           ...it,
-          name: name.trim() || it.name,
+          name: newName || it.name,
           quantity: qty === "" ? null : Number(qty),
           unit: unit.trim(),
+          ...(it.shop_v === 12 && renamedNow ? { renamed: true } : {}),
         });
       }
     }
+    // v12: remember the new name for next time this ingredient comes from a recipe.
+    if (item.shop_v === 12 && renamedNow) {
+      const key = item.shop_key || aliasKey(item.name);
+      if (aliasKey(newName) === key) await storage.deleteShopAlias(key);
+      else await storage.setShopAlias(key, sentenceCase(newName));
+      state.flash = `Saved. Next time, "${currentName}" will be added as "${sentenceCase(newName)}".`;
+    }
     await refresh();
+    render();
+    return;
+  }
+  if (action === "delete-shop-alias") {
+    const key = btn.getAttribute("data-key") || "";
+    await storage.deleteShopAlias(key);
+    await refresh();
+    state.flash = "Shopping name removed.";
     render();
     return;
   }
@@ -1738,9 +1804,10 @@ async function handleAction(action, btn) {
       includeBaseIds,
       recipes: state.recipes,
     });
-    await storage.addItemsToList(chosen, recipe.title);
+    const prepared = await forShoppingList(chosen);
+    await storage.addItemsToList(prepared.items, recipe.title);
     await refresh();
-    state.flash = `Added ${chosen.length} item${chosen.length === 1 ? "" : "s"} to the list.`;
+    state.flash = `Added ${prepared.items.length} item${prepared.items.length === 1 ? "" : "s"} to the list.` + skippedNote(prepared.skipped);
     go("/list");
     return;
   }
@@ -1999,11 +2066,12 @@ async function handleAction(action, btn) {
       servings: recipe.servings || 1,
       recipes: state.recipes,
     }));
-    await storage.addItemsToList(items);
+    const preparedVan = await forShoppingList(items);
+    await storage.addItemsToList(preparedVan.items);
     state.selectMode = false;
     state.selectedIds = new Set();
     await refresh();
-    state.flash = `Added ${picked.length} van lunch${picked.length === 1 ? "" : "es"} to the list.`;
+    state.flash = `Added ${picked.length} van lunch${picked.length === 1 ? "" : "es"} to the list.` + skippedNote(preparedVan.skipped);
     go("/list");
     return;
   }
@@ -2048,8 +2116,9 @@ async function handleAction(action, btn) {
       const recipe = state.recipes.find((r) => r.id === meal.recipe_id);
       if (!recipe) continue;
       const items = (recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
-      await storage.addItemsToList(items, recipe.title);
-      added += items.length;
+      const preparedPlan = await forShoppingList(items);
+      await storage.addItemsToList(preparedPlan.items, recipe.title);
+      added += preparedPlan.items.length;
     }
     await refresh();
     state.flash = added ? "This week's ingredients are on the list." : "Add some recipes to the week first.";
@@ -2406,6 +2475,11 @@ async function onChange(e) {
     state._aisles = null;
     await refresh();
     render();
+  }
+  if (e.target.id === "skip-water-ice") {
+    await storage.saveSettings({ skip_water_ice: e.target.checked });
+    await refresh();
+    return;
   }
   if (e.target.id === "receipt-reminder") {
     await storage.saveSettings({ receipt_reminder: e.target.checked });

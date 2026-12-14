@@ -426,6 +426,33 @@ export async function deleteListItem(id) {
   return remove("shopping_list_items", id);
 }
 
+/* ---- v12: shopping-name aliases (IndexedDB meta) ---------------------- */
+
+const ALIAS_META = "shop_name_aliases";
+
+/** Saved shopping-name aliases: { [normalised shopping key]: "Name you prefer" }. */
+export async function getShopAliases() {
+  const value = await getMeta(ALIAS_META, {});
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+export async function setShopAlias(key, name) {
+  const k = String(key || "").trim().toLowerCase();
+  const n = String(name || "").trim();
+  if (!k || !n) return getShopAliases();
+  const aliases = { ...(await getShopAliases()) };
+  aliases[k] = n;
+  await setMeta(ALIAS_META, aliases);
+  return aliases;
+}
+
+export async function deleteShopAlias(key) {
+  const aliases = { ...(await getShopAliases()) };
+  delete aliases[String(key || "").trim().toLowerCase()];
+  await setMeta(ALIAS_META, aliases);
+  return aliases;
+}
+
 export async function addItemsToList(items, sourceTitle) {
   const list = await getActiveList();
   const start = list.items.length;
@@ -443,6 +470,13 @@ export async function addItemsToList(items, sourceTitle) {
       source_recipe: sourceTitle || item.sourceTitle || "",
       sort_order: start + i,
       notes: item.notes || "",
+      // v12 shopping-name fields, only present on items added from a recipe since v12.
+      ...(item.shop_v === 12 ? {
+        shop_v: 12,
+        shop_key: item.shop_key || "",
+        original_name: item.original_name || "",
+        ...(item.garlic_cloves ? { garlic_cloves: true } : {}),
+      } : {}),
     });
     added.push(row);
   }

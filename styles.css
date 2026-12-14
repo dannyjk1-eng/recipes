@@ -653,3 +653,6 @@ a.btn-big { display: inline-flex; align-items: center; justify-content: center; 
 }
 /* v11: the active segment keeps white text in every toggle (it was dark on green in the edit form). */
 .kind-toggle .unit-seg.is-on { color: #fff; }
+
+/* v12: shopping names */
+.item-origin { font-size: 0.76rem; line-height: 1.3; overflow-wrap: anywhere; }

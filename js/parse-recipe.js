@@ -314,8 +314,17 @@ export function decodeEntities(str) {
   });
 }
 
+/**
+ * Bread words. An item with one of these is bakery even if it also names a meat
+ * ("sausage buns", "sausage rolls", "chicken wrap", "hot dog rolls").
+ */
+export const BREAD_WORDS = /\b(?:buns?|rolls?|baps?|brioche|wraps?|tortillas?|pitta|pittas|pita|pitas|bread|baguettes?|croissants?|crumpets?|muffins?|bagels?|flatbreads?)\b/;
+
 export function guessAisle(name) {
   const n = (name || "").toLowerCase();
+  // Kitchen roll and foil-type items are household, not bread.
+  if (/\b(?:kitchen|toilet|loo)\s+rolls?\b|\brolling pin\b/.test(n)) return "household";
+  if (BREAD_WORDS.test(n)) return "bakery";
   const groups = [
     ["cupboard", /(\bsalt and pepper\b|\bblack pepper\b|\bwhite pepper\b|\bpepper to taste\b|\bcrushed red pepper\b|\bred pepper flakes\b|\bchilli flakes\b|\bchili flakes\b|\bchilli powder\b|\bchili powder\b|\bpowder\b|\bsalt\b|\bcan\b|\btin\b|canned|purée|puree|passata|paste|stock cube|tomato puree|chopped tomato)/],
     ["fruit and veg", /(onion|garlic|bell pepper|red pepper|green pepper|yellow pepper|sweet pepper|chilli|chili|tomato|carrot|celery|leek|potato|mushroom|spinach|lettuce|salad|courgette|zucchini|aubergine|eggplant|cucumber|apple|banana|lemon|lime|orange|herb|parsley|coriander|cilantro|basil|mint|ginger|avocado|cabbage|broccoli|pea|bean sprout|spring onion|shallot)/],

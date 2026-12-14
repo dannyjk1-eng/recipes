@@ -751,8 +751,8 @@ section("Stocks, sauces and spice mixes");
 
 section("Baby and weaning");
 const weaningJson = JSON.parse(readFileSync(new URL("./data/weaning.json", import.meta.url), "utf8"));
-assert(weaningJson.title && weaningJson.foods.length === 28, "weaning JSON loads with 28 foods", String(weaningJson.foods?.length));
-assert(weaningJson.checkedDate === "30 November 2026" && weaningJson.checkedDateIso === "2026-11-30", "checked date is 30 November 2026");
+assert(weaningJson.title && weaningJson.foods.length === 50, "weaning JSON loads with 50 foods (28 original + 22 added in v13)", String(weaningJson.foods?.length));
+assert(weaningJson.checkedDate === "14 December 2026" && weaningJson.checkedDateIso === "2026-12-14", "checked date is 14 December 2026");
 assert(typeof weaningJson.disclaimer === "string" && /not medical advice/i.test(weaningJson.disclaimer), "disclaimer is present in the JSON");
 assert(everyFoodHasSourceUrls(weaningJson), "every food has nhs.uk sourceUrls");
 assert((weaningJson.foodsToAvoid || []).every((x) => x.sourceUrls?.length), "every foods-to-avoid item has sourceUrls");
@@ -764,14 +764,14 @@ for (const view of WEANING_VIEWS) {
 }
 const grape = htmlForWeaningView(weaningJson, "food", { foodId: "grapes", stage: "around-6-months" });
 assert(/Choking risk/.test(grape) && /quarters/.test(grape), "grape card shows the choking-risk box");
-assert(/NHS does not specify/i.test(grape), "grape card shows NHS does not specify lines");
-assert(/Checked 30 November 2026/.test(grape), "food detail shows the date checked");
+assert(/Not officially specified/i.test(grape), "grape card shows the not-officially-specified lines");
+assert(/Checked 14 December 2026/.test(grape), "food detail shows the date checked");
 assert(/href="https:\/\/www\.nhs\.uk\//.test(grape), "food detail has NHS source links");
 const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v12/.test(swSource), "service worker cache is djk-recipes-v12");
+assert(/djk-recipes-v13/.test(swSource), "service worker cache is djk-recipes-v13");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v12/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(/djk-recipes-v13/.test(swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(/djk-recipes-v12/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(/djk-recipes-v13/.test(swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(/djk-recipes-v12/.test(sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(/djk-recipes-v13/.test(sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(/djk-recipes-v12/.test(sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(/djk-recipes-v13/.test(sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1413,6 +1413,136 @@ section("v12 potatoes and fresh produce containers");
   for (const [from, to] of [["tin kidney beans, drained", "Tin kidney beans"], ["tin chopped tomatoes", "Tin chopped tomatoes"], ["tin coconut milk", "Tin coconut milk"], ["jar roasted peppers", "Jar roasted peppers"], ["tin tuna", "Tin tuna"], ["tin sweetcorn", "Tin sweetcorn"]]) {
     assert(nm(from) === to, `container kept where it is how you buy it: ${from}`, nm(from));
   }
+}
+
+
+/* v13: weaning foods                                                     */
+section("v13 weaning foods, search and aisles");
+{
+  const W = await import("./js/weaning.js");
+  const data = JSON.parse(readFileSync(new URL("./data/weaning.json", import.meta.url), "utf8"));
+  const stages = ["around-6-months", "7-to-9-months", "10-to-12-months", "over-12-months"];
+  const added = ["parsnip", "butternut-squash", "swede", "courgette", "cauliflower", "green-beans", "spinach", "cabbage", "kale", "peppers", "beetroot", "leek", "mushrooms", "asparagus", "lamb", "pork", "turkey", "beef-strips", "salmon", "white-fish", "sardines-mackerel", "liver"];
+  const ids = new Set(data.foods.map((f) => f.id));
+  assert(added.length >= 20 && added.every((id) => ids.has(id)), "at least 20 new foods added", String(added.filter((id) => ids.has(id)).length));
+  assert(added.filter((id) => data.foods.find((f) => f.id === id).group === "vegetables").length === 14, "14 new vegetables");
+  assert(added.filter((id) => data.foods.find((f) => f.id === id).group === "meat-fish").length === 8, "8 new meat and fish foods");
+  assert(ids.size === data.foods.length, "food ids are unique");
+  const groupIds = new Set(data.foodGroups.map((g) => g.id));
+  for (const f of data.foods) {
+    const problems = [];
+    if (!f.id || !f.name) problems.push("id/name");
+    if (!groupIds.has(f.group)) problems.push("group");
+    if (!Array.isArray(f.synonyms)) problems.push("synonyms");
+    if (!Array.isArray(f.prepare) || !f.prepare.length || f.prepare.some((t) => typeof t !== "string" || !t.trim())) problems.push("prepare");
+    if (!f.cook || !Array.isArray(f.cook.methods) || !f.cook.methods.length || typeof f.cook.time !== "string" || typeof f.cook.doneness !== "string" || !Array.isArray(f.cook.notes)) problems.push("cook");
+    if (!f.serve || stages.some((st) => typeof f.serve[st] !== "string" || !f.serve[st].trim())) problems.push("serve");
+    if (!f.chokingRisk) problems.push("choking");
+    if (!Array.isArray(f.nhsDoesNotSpecify)) problems.push("gaps");
+    if (!Array.isArray(f.sourceUrls) || !f.sourceUrls.length || !f.sourceUrls.some((u) => u.startsWith("https://www.nhs.uk/"))) problems.push("sources");
+    if ((f.sourceUrls || []).some((u) => !/^https:\/\//.test(u))) problems.push("source url format");
+    assert(problems.length === 0, `schema: ${f.name} has prepare, cook, serve by stage, choking note and NHS sources`, problems.join(","));
+  }
+  // Meat doneness and liver limit.
+  for (const id of ["chicken", "lamb", "pork", "turkey", "beef-mince", "liver"]) {
+    const f = data.foods.find((x) => x.id === id);
+    assert(/no pink|through/i.test(f.cook.doneness), `${f.name}: cooked through / no pink`, f.cook.doneness);
+  }
+  const liver = data.foods.find((f) => f.id === "liver");
+  assert(liver.cook.notes.some((n) => /once a week/.test(n) && /vitamin A/i.test(n)), "liver notes the once-a-week vitamin A limit");
+  assert(liver.sourceUrls.some((u) => /vitamin-a/.test(u)), "liver cites the NHS vitamin A page");
+  const nonNhs = data.foods.flatMap((f) => f.sourceUrls.filter((u) => !u.startsWith("https://www.nhs.uk/")).map((u) => [f.id, u]));
+  assert(nonNhs.every(([, u]) => /firststepsnutrition\.org|gov\.uk\/government\/publications\/cooking-your-food/.test(u)), "non-NHS sources are only First Steps Nutrition Trust or FSA", JSON.stringify(nonNhs));
+  assert(/not medical advice/i.test(data.disclaimer), "disclaimer kept");
+
+  // Detail pages.
+  for (const id of ["carrot", "lamb", "liver", "banana"]) {
+    const html = W.htmlForWeaningView(data, "food", { foodId: id });
+    assert(/data-section="prepare"/.test(html) && /data-section="cook"/.test(html) && /data-section="serve"/.test(html), `${id} page has Prepare, Cook and Serve sections`);
+    assert(/Around 6 months/.test(html) && /7 to 9 months/.test(html) && /10 to 12 months/.test(html), `${id} page serves by stage`);
+    assert(html.includes(data.disclaimer), `${id} page keeps the disclaimer`);
+  }
+  const carrot = W.htmlForWeaningView(data, "food", { foodId: "carrot", from: "#/weaning/foods?q=carrot" });
+  assert(/href="#\/weaning\/foods\?q=carrot"/.test(carrot), "food page back link returns to the search results");
+  assert(/Original NHS notes by stage/.test(carrot), "existing foods keep their original NHS notes");
+
+  // Search.
+  const names = (q, group = "") => W.filterFoods(data, { q, group }).map((f) => f.id);
+  assert(names("carrot").includes("carrot"), "search 'carrot' finds Carrot");
+  assert(names("CARROT").includes("carrot") && names("  CaRrOt ").includes("carrot"), "search is case-insensitive and trims");
+  assert(names("zucchini").includes("courgette"), "synonym zucchini finds courgette");
+  assert(names("courgette").includes("courgette"), "courgette finds courgette");
+  assert(names("ground beef").includes("beef-mince"), "synonym ground beef finds beef mince", JSON.stringify(names("ground beef")));
+  assert(names("mince").includes("beef-mince"), "mince finds beef mince");
+  assert(names("rutabaga").includes("swede") && names("beets").includes("beetroot"), "US names find swede and beetroot");
+  assert(names("cod").includes("white-fish") && names("mackerel").includes("sardines-mackerel"), "fish names find the right cards");
+  assert(names("carrots").includes("carrot"), "plural finds singular");
+  assert(names("xyzzy").length === 0, "no match gives an empty list");
+  assert(names("", "vegetables").length >= 20 && names("", "vegetables").every((id) => data.foods.find((f) => f.id === id).group === "vegetables"), "Vegetables chip filters");
+  assert(names("", "meat-fish").length === 11, "Meat & fish chip lists 11 foods", String(names("", "meat-fish").length));
+  assert(names("", "fruit").every((id) => data.foods.find((f) => f.id === id).group === "fruit") && names("", "dairy-eggs").includes("egg"), "Fruit and Dairy & eggs chips");
+  const az = W.filterFoods(data, {}).map((f) => f.name);
+  assert(JSON.stringify(az) === JSON.stringify(az.slice().sort((a, b) => a.localeCompare(b, "en-GB"))), "list is A–Z");
+  const listHtml = W.htmlForWeaningView(data, "foods", { q: "carrot" });
+  assert(/id="weaning-food-search"/.test(listHtml) && /value="carrot"/.test(listHtml), "search box keeps the query");
+  assert(/weaning-letter/.test(W.htmlForWeaningView(data, "foods", {})) && />Vegetables</.test(listHtml) && /Meat &amp; fish/.test(listHtml) && /Dairy &amp; eggs/.test(listHtml), "A–Z headings and category chips are shown");
+  assert(/q=carrot/.test(W.htmlForWeaningView(data, "foods", { q: "carrot" }).match(/weaning\/food\/carrot[^"]*/)[0].replace(/&amp;/g, "&")) || /from=/.test(listHtml), "food links carry the list state");
+  assert(W.foodsHref({ q: "carrot", group: "vegetables" }) === "#/weaning/foods?q=carrot&group=vegetables", "foods URL keeps query and category");
+
+  // Sausage buns and bakery.
+  const { guessAisle } = await import("./js/parse-recipe.js");
+  const { shoppingAisle, prepareListIngredients } = await import("./js/shop-name.js");
+  for (const n of ["sausage buns", "Sausage rolls", "hot dog rolls", "burger buns", "chicken wrap", "brioche", "baps", "finger rolls", "baguette", "croissants", "crumpets", "muffins", "pitta", "naan", "tortilla wraps", "bread"]) {
+    assert(guessAisle(n) === "bakery", `bakery wins for "${n}"`, guessAisle(n));
+  }
+  for (const [n, a] of [["sausages", "meat"], ["chicken thighs", "meat"], ["beef mince", "meat"], ["breaded chicken", "meat"], ["kitchen roll", "household"]]) {
+    assert(guessAisle(n) === a, `"${n}" stays ${a}`, guessAisle(n));
+  }
+  const sb = prepareListIngredients([{ name: "sausage buns", quantity: 4, unit: "" }]).items[0];
+  assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
+
+  const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+  assert(/djk-recipes-v13/.test(sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v13 and precaches weaning data");
+}
+
+section("v13 multi-recipe bundle links");
+{
+  const { deflateRawSync } = await import("node:zlib");
+  // Minimal DOM stubs so the app module can be imported outside a browser.
+  const noop = () => {};
+  globalThis.window = globalThis.window || { addEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop }) };
+  globalThis.document = globalThis.document || { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, documentElement: {}, body: {} };
+  globalThis.location = globalThis.location || { hash: "", search: "", href: "http://localhost/" };
+
+  const app = await import("./js/app.js");
+  const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const five = [1, 2, 3, 4, 5].map((n) => ({ title: "Van lunch " + n, servings: 1, kind: "onthego", potSize: "2.8 L", kitNeeded: "spork", pressureRelease: "NR 10", ingredients: [{ quantity: 150, unit: "g", name: "rice" }], method: "Cook " + n + "." }));
+
+  assert(Array.isArray(app.bundleRecipeList(five)) && app.bundleRecipeList(five).length === 5, "an array bundle is treated as a list of recipes");
+  assert(app.bundleRecipeList({ recipes: five }).length === 5, "a {recipes:[...]} bundle is treated as a list of recipes");
+  assert(app.bundleRecipeList({ title: "Solo", recipes: "nope" }) === null && app.bundleRecipeList({ title: "Solo" }) === null, "a single-object bundle is not a list (behaves as before)");
+
+  const decodedArr = JSON.parse(app.decodeBundle(b64url(JSON.stringify(five))));
+  assert(decodedArr.length === 5 && decodedArr[4].title === "Van lunch 5", "plain bundle= decodes an array of recipes");
+  const z = await app.decodeBundleZ(b64url(deflateRawSync(Buffer.from(JSON.stringify({ recipes: five }), "utf8"))));
+  assert(JSON.parse(z).recipes[0].title === "Van lunch 1", "bundlez= decodes deflate-raw + base64url JSON");
+  const uni = [{ title: "Café pâté – chilli", ingredients: ["½ tsp salt"], method: "Cook." }];
+  assert(JSON.parse(await app.decodeBundleZ(b64url(deflateRawSync(Buffer.from(JSON.stringify(uni), "utf8")))))[0].title === "Café pâté – chilli", "bundlez= keeps accents and symbols");
+  const plainLen = b64url(JSON.stringify(five)).length;
+  const zLen = b64url(deflateRawSync(Buffer.from(JSON.stringify(five), "utf8"))).length;
+  assert(zLen < plainLen * 0.6, `compressed bundle is much shorter (${zLen} vs ${plainLen} chars)`);
+
+  const src = readFileSync("js/app.js", "utf8");
+  assert(/include: false, decision: ""/.test(src), "bundle recipes start unticked and undecided");
+  assert(/data-action="batch-keep"/.test(src) && /data-action="batch-skip"/.test(src), "review cards have Keep and Skip choices");
+  assert(/<details>[\s\S]{0,200}batch-ings/.test(src) && /d\.method \? `<p class="method">/.test(src), "review cards have an expandable ingredients and method preview");
+  assert(/batchAsOnTheGo = state\.batchDrafts\.every\(\(d\) => d\.kind === "onthego"\)/.test(src), "'Save as On the Go' is pre-ticked when the bundle recipes are onthego");
+  assert(/\.filter\(\(d\) => d\.include !== false\)/.test(src), "only kept (included) recipes are saved");
+  assert(/state\.batchFromBundle && draft\.kind \? draft\.kind/.test(src), "bundle kind is kept when saving");
+  assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
+  assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
+  const swText = readFileSync("sw.js", "utf8");
+  assert(/djk-recipes-v13/.test(swText), "service worker cache is djk-recipes-v13");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

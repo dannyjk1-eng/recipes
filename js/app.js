@@ -1,7 +1,7 @@
 import * as storage from "./storage.js";
 import { parseJsonLdFromHtml, parsePastedText, parsePastedRecipes, parseIngredientLine, parseOcrText, extractRecipeUrl, extractPressureRelease, DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle, normaliseAisleList, removeAisle, renameAisle, OTHER_AISLE } from "./aisles.js";
-import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText } from "./weaning.js";
+import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText, foodResultsHtml } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
 import { aliasKey, prepareListIngredients, sentenceCase } from "./shop-name.js";
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
@@ -841,6 +841,7 @@ function syncBatchTitles() {
 
 function batchReviewView() {
   const drafts = state.batchDrafts || [];
+  const fromBundle = Boolean(state.batchFromBundle);
   if (!drafts.length) {
     return `
       <header class="topbar"><h1>Import</h1></header>
@@ -849,6 +850,7 @@ function batchReviewView() {
       <p><a class="btn" href="#/import">Back to import</a></p>`;
   }
   const included = drafts.filter((d) => d.include !== false).length;
+  const undecided = fromBundle ? drafts.filter((d) => !d.decision).length : 0;
   const cards = drafts.map((d, i) => {
     const ings = (d.ingredients || []).map((ing) => {
       const qty = formatQuantity(ing.quantity, ing.unit);
@@ -857,22 +859,32 @@ function batchReviewView() {
     const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (d.title || "").trim().toLowerCase());
     const meta = [
       "Serves " + (d.servings || 1),
+      d.potSize ? "Pot: " + d.potSize : "",
       d.pressureRelease ? "Pressure: " + d.pressureRelease : "",
       d.kitNeeded ? "Kit: " + d.kitNeeded : "",
     ].filter(Boolean).join(" · ");
-    return `
-      <div class="card batch-card">
+    const choice = fromBundle ? `
+        <div class="batch-choice" role="group" aria-label="Keep or skip ${escapeHtml(d.title || "this recipe")}">
+          <button type="button" class="btn batch-keep${d.decision === "keep" ? " is-on" : ""}" data-action="batch-keep" data-i="${i}" aria-pressed="${d.decision === "keep"}">Keep</button>
+          <button type="button" class="btn batch-skip${d.decision === "skip" ? " is-on" : ""}" data-action="batch-skip" data-i="${i}" aria-pressed="${d.decision === "skip"}">Skip</button>
+          <span class="muted batch-decision">${d.decision === "keep" ? "Keeping" : d.decision === "skip" ? "Skipping" : "Not decided"}</span>
+        </div>` : `
         <div class="select-row batch-title-row">
           <input type="checkbox" data-action="toggle-batch-include" data-i="${i}" aria-label="Include ${escapeHtml(d.title || "this recipe")}" ${d.include !== false ? "checked" : ""}>
           <span>
             <label for="batch-title-${i}">Title</label>
             <input type="text" id="batch-title-${i}" data-batch-title="${i}" value="${escapeHtml(d.title || "")}">
           </span>
-        </div>
+        </div>`;
+    return `
+      <div class="card batch-card${fromBundle && d.decision === "skip" ? " is-skipped" : ""}${fromBundle && d.decision === "keep" ? " is-kept" : ""}">
+        ${fromBundle ? `<h2 class="batch-card-title">${escapeHtml(d.title || "Untitled recipe")}</h2>` : ""}
+        ${fromBundle ? "" : ""}
+        ${choice}
         <div class="muted">${escapeHtml(meta)}</div>
-        ${already ? `<p class="muted batch-already">Already saved. Untick it to skip a duplicate.</p>` : ""}
+        ${already ? `<p class="muted batch-already">Already saved.${fromBundle ? "" : " Untick it to skip a duplicate."}</p>` : ""}
         <details>
-          <summary>${(d.ingredients || []).length} ingredients</summary>
+          <summary>${(d.ingredients || []).length} ingredients${d.method ? " and method" : ""}</summary>
           <ul class="batch-ings">${ings || "<li>None found</li>"}</ul>
           ${d.method ? `<p class="method">${escapeHtml(d.method)}</p>` : ""}
         </details>
@@ -881,8 +893,8 @@ function batchReviewView() {
   return `
     <header class="topbar">
       <div>
-        <h1>Review ${drafts.length} recipes</h1>
-        <div class="sub">Untick any you do not want to save.</div>
+        <h1>Review ${drafts.length} recipe${drafts.length === 1 ? "" : "s"}</h1>
+        <div class="sub">${fromBundle ? `${included} kept${undecided ? ` · ${undecided} not decided` : ""}. Tap Keep or Skip for each recipe.` : "Untick any you do not want to save."}</div>
       </div>
     </header>
     ${flashHtml()}
@@ -891,13 +903,16 @@ function batchReviewView() {
       Save as On the Go
     </label>
     <p class="muted">On the Go lunches go in Recipes → On the Go, with pot size 2.8 L.</p>
+    ${fromBundle ? `<div class="toolbar batch-bulk">
+      <button type="button" class="btn" data-action="batch-keep-all">Keep all</button>
+      <button type="button" class="btn" data-action="batch-skip-all">Skip all</button>
+    </div>` : ""}
     ${cards}
     <div class="toolbar">
-      <button type="button" class="btn btn-primary" data-action="save-batch" ${included ? "" : "disabled"}>Save ${included} recipe${included === 1 ? "" : "s"}</button>
+      <button type="button" class="btn btn-primary" data-action="save-batch" ${included ? "" : "disabled"}>${fromBundle ? `Save ${included} kept recipe${included === 1 ? "" : "s"}` : `Save ${included} recipe${included === 1 ? "" : "s"}`}</button>
       <a class="btn" href="#/import">Cancel</a>
     </div>`;
 }
-
 
 /* ---------------------------------------------------------------- */
 /* Hello Fresh card scanning                                         */
@@ -2014,6 +2029,20 @@ async function handleAction(action, btn) {
     render();
     return;
   }
+  if (action === "batch-keep" || action === "batch-skip" || action === "batch-keep-all" || action === "batch-skip-all") {
+    syncBatchTitles();
+    const drafts = state.batchDrafts || [];
+    const keep = action === "batch-keep" || action === "batch-keep-all";
+    const all = action.endsWith("-all");
+    const i = Number(btn.getAttribute("data-i"));
+    drafts.forEach((d, k) => {
+      if (!all && k !== i) return;
+      d.decision = keep ? "keep" : "skip";
+      d.include = keep;
+    });
+    render();
+    return;
+  }
   if (action === "toggle-batch-include") {
     syncBatchTitles();
     const i = Number(btn.getAttribute("data-i"));
@@ -2028,7 +2057,7 @@ async function handleAction(action, btn) {
     const asOnTheGo = otgBox ? otgBox.checked : Boolean(state.batchAsOnTheGo);
     const drafts = (state.batchDrafts || []).filter((d) => d.include !== false);
     if (!drafts.length) {
-      state.flash = "Tick at least one recipe to save.";
+      state.flash = state.batchFromBundle ? "Tap Keep on at least one recipe to save." : "Tick at least one recipe to save.";
       render();
       return;
     }
@@ -2038,7 +2067,7 @@ async function handleAction(action, btn) {
       await storage.saveRecipe({
         ...draft,
         tags: Array.from(tags),
-        kind: asOnTheGo ? "onthego" : (draft.kind === "onthego" ? "onthego" : "meal"),
+        kind: asOnTheGo ? "onthego" : (state.batchFromBundle && draft.kind ? draft.kind : (draft.kind === "onthego" ? "onthego" : "meal")),
         potSize: asOnTheGo ? (draft.potSize || storage.DEFAULT_POT_SIZE) : (draft.potSize || ""),
         pressureRelease: draft.pressureRelease || extractPressureRelease(draft.method || ""),
         kitNeeded: draft.kitNeeded || "",
@@ -2046,6 +2075,7 @@ async function handleAction(action, btn) {
     }
     const n = drafts.length;
     state.batchDrafts = null;
+    state.batchFromBundle = false;
     await refresh();
     state.flash = `Saved ${n} recipe${n === 1 ? "" : "s"}${asOnTheGo ? " as On the Go" : ""}.`;
     go(asOnTheGo ? "/recipes?kind=onthego" : "/recipes?kind=meal");
@@ -2334,18 +2364,62 @@ export function decodeBundle(bundle) {
   }
 }
 
+/** Decode a bundlez= value: base64url of raw-deflate compressed JSON. */
+export async function decodeBundleZ(bundlez) {
+  const b64 = String(bundlez).replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Response(stream).text();
+}
+
+/** Recipes in a decoded bundle: an array, {recipes:[...]}, or null for a single recipe. */
+export function bundleRecipeList(parsed) {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object" && Array.isArray(parsed.recipes)) return parsed.recipes;
+  return null;
+}
+
 async function openBundleFromUrl() {
   const hashParams = new URLSearchParams((location.hash.split("?")[1] || ""));
-  const bundle = hashParams.get("bundle") || new URLSearchParams(location.search).get("bundle");
-  if (!bundle) return false;
+  const search = new URLSearchParams(location.search);
+  const bundle = hashParams.get("bundle") || search.get("bundle");
+  const bundlez = hashParams.get("bundlez") || search.get("bundlez");
+  if (!bundle && !bundlez) return false;
   try {
-    const json = decodeBundle(bundle);
-    await openDraftFromParsed(JSON.parse(json), "share");
+    const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
+    const parsed = JSON.parse(json);
+    const list = bundleRecipeList(parsed);
+    if (list) {
+      await openBundleBatch(list);
+      return true;
+    }
+    await openDraftFromParsed(parsed, "share");
     return true;
   } catch {
     state.flash = "That share link could not be read.";
     return false;
   }
+}
+
+/** v13: a bundle with several recipes opens the batch review, all unticked (undecided). */
+async function openBundleBatch(list) {
+  const recipes = list.filter((r) => r && typeof r === "object");
+  if (!recipes.length) {
+    state.flash = "That share link had no recipes.";
+    go("/import");
+    return;
+  }
+  state.batchDrafts = recipes.map((parsed) => {
+    const draft = draftFromParsed(parsed, "share");
+    const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (draft.title || "").trim().toLowerCase());
+    return { ...draft, include: false, decision: "", already, fromBundle: true };
+  });
+  state.batchFromBundle = true;
+  state.batchAsOnTheGo = state.batchDrafts.every((d) => d.kind === "onthego");
+  state.flash = "";
+  await storage.clearPendingShare();
+  go("/import/batch");
 }
 
 function draftFromParsed(parsed, source) {
@@ -2385,6 +2459,7 @@ async function importFromText(text) {
       return { ...draft, include: !already };
     });
     state.batchAsOnTheGo = looksLikeVanLunchBatch(text, state.batchDrafts);
+    state.batchFromBundle = false;
     state.flash = "";
     await storage.clearPendingShare();
     go("/import/batch");
@@ -2545,17 +2620,17 @@ function onInput(e) {
     }, 200);
   }
   if (e.target.id === "weaning-food-search") {
-    clearTimeout(onInput._t);
-    onInput._t = setTimeout(() => {
-      const usp = new URLSearchParams(currentRoute().params);
-      if (e.target.value) usp.set("q", e.target.value);
-      else usp.delete("q");
-      const q = usp.toString();
-      history.replaceState(null, "", "#/weaning/foods" + (q ? "?" + q : ""));
-      render();
-      const box = document.getElementById("weaning-food-search");
-      if (box) { box.focus(); box.selectionStart = box.selectionEnd = box.value.length; }
-    }, 200);
+    // v13: filter instantly and keep the query in the URL (replacing, so Back leaves the search).
+    const usp = new URLSearchParams(currentRoute().params);
+    if (e.target.value) usp.set("q", e.target.value);
+    else usp.delete("q");
+    const qs = usp.toString();
+    history.replaceState(null, "", "#/weaning/foods" + (qs ? "?" + qs : ""));
+    const results = document.getElementById("weaning-food-results");
+    if (results && state.weaning) {
+      results.innerHTML = foodResultsHtml(state.weaning, { q: e.target.value, stage: usp.get("stage") || "", group: usp.get("group") || "" });
+    }
+    return;
   }
   if (e.target.id === "weaning-recipe-search") {
     clearTimeout(onInput._t);

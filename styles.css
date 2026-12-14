@@ -656,3 +656,35 @@ a.btn-big { display: inline-flex; align-items: center; justify-content: center; 
 
 /* v12: shopping names */
 .item-origin { font-size: 0.76rem; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* v13: weaning foods search and A–Z list */
+.weaning-search-wrap { margin: 0.6rem 0 0.4rem; }
+.weaning-search-label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+input.weaning-search {
+  width: 100%; box-sizing: border-box; font-size: 1.1rem; padding: 0.75rem 0.9rem;
+  border: 2px solid var(--accent, #2f7d4f); border-radius: 12px; background: #fff;
+}
+.weaning-groups { flex-wrap: wrap; margin: 0.4rem 0 0.6rem; }
+.weaning-letter {
+  font-size: 0.85rem; letter-spacing: 0.08em; color: var(--muted); margin: 0.8rem 0 0.3rem;
+  border-bottom: 1px solid rgba(0,0,0,0.08); padding-bottom: 0.15rem;
+}
+.weaning-az .weaning-food-card { display: block; margin-bottom: 0.5rem; }
+.weaning-az .weaning-food-card h2 { margin: 0 0 0.15rem; font-size: 1.1rem; }
+.weaning-count { margin: 0.2rem 0; }
+.weaning-stage-block { padding: 0.35rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); }
+.weaning-stage-block:last-child { border-bottom: 0; }
+.weaning-stage-block h3 { margin: 0.2rem 0; }
+.weaning-stage-block.is-selected { background: rgba(47,125,79,0.08); border-radius: 8px; padding: 0.35rem 0.5rem; }
+.weaning-howto .card p { margin: 0.3rem 0; }
+details.weaning-original { margin: 0.8rem 0; }
+details.weaning-original summary { cursor: pointer; font-weight: 600; }
+
+/* v13: keep / skip choices for bundle links */
+.batch-choice { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0.4rem; }
+.batch-choice .btn { min-width: 4.6rem; }
+.batch-choice .batch-keep.is-on { background: #2f7d4f; color: #fff; border-color: #2f7d4f; }
+.batch-choice .batch-skip.is-on { background: #8a3b3b; color: #fff; border-color: #8a3b3b; }
+.batch-card.is-skipped { opacity: 0.6; }
+.batch-card.is-kept { border-color: #2f7d4f; }
+.batch-card-title { margin: 0 0 0.2rem; font-size: 1.1rem; }

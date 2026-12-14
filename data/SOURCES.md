@@ -122,3 +122,36 @@ The listing page used to choose them: [Recipes and meal ideas](https://www.nhs.u
 | Fish curry | 12 months and older | https://www.nhs.uk/best-start-in-life/baby/recipes-and-meal-ideas/fish-curry/ |
 
 The file is `/workspace/weaning-content/recipes.json` (also shipped in the app as `data/weaning-recipes.json`).
+
+## v13 weaning foods update (checked 14 December 2026)
+
+v13 adds 22 foods (50 in total) and gives every food structured **Prepare**, **Cook** (method, time where sourced, doneness) and **Serve** sections for around 6 months, 7 to 9 months, 10 to 12 months and over 12 months. The 28 existing foods keep their original NHS notes, shown in a collapsed "Original NHS notes by stage" section on each food page.
+
+Date checked for the pages below: **14 December 2026**.
+
+### Foods added in v13
+
+Vegetables: parsnip, butternut squash, swede, courgette, cauliflower, green beans, spinach, cabbage, kale, peppers, beetroot, leek, mushrooms, asparagus.
+Meat and fish: lamb, pork, turkey, beef strips and steak, salmon, white fish (cod or haddock), sardines and mackerel, liver.
+
+### Sources used for v13
+
+NHS (primary):
+
+- Start for Life "from around 6 months" and the 7 to 9 months, 10 to 12 months and over 12 months stage pages, and "Baby's first solid foods": which foods are suitable, texture, finger foods, lumpy foods, choking.
+- Preparing food safely; Food and drinks to avoid (fresh pâté and food poisoning).
+- NHS recipe pages: root vegetable mash, autumn lentil soup, butternut squash and red pepper soup, green mash, vegetable pasta, vegetable biryani, veggie biryani, veggie finger foods, butterbean goulash with green beans, African stew, beetroot dip with pitta bread fingers, leek and potato, chicken and leek hotpot, cheese and mushroom cakes, egg and mushroom cups, Mexican chicken, crustless mini quiche, tender lamb strips, lamb curry, beef curry with rice, aromatic beef curry, beefy veg curry, tasty salmon risotto, simple baked fish, fish ratatouille, fish risotto with red pepper sticks, Jamaican fish, Jamaican fish curry, fish curry. Cooking times are taken from these recipes and say so in the text.
+- Vitamins and minerals — Vitamin A: liver or liver products such as pâté should not be eaten more than once a week (general, not baby-specific, advice).
+
+Other UK bodies, used only where the NHS gives no detail. Each such fact names its source in the food text, and the food page says when non-NHS sources are used:
+
+- First Steps Nutrition Trust, "Eating well: the first year" (https://www.firststepsnutrition.org/eating-well-in-the-first-year): finger-food preparation for parsnip, courgette, butternut squash, cauliflower, green beans and swede; cook meat and fish well and check for bones and gristle; liver no more than once a week.
+- Food Standards Agency, "Cooking your food" (https://www.gov.uk/government/publications/cooking-your-food/cooking-your-food): poultry, pork, minced meat and offal such as liver must be cooked all the way through, with no pink meat and juices that run clear.
+
+### v13 gaps (shown on the food pages under "Not officially specified")
+
+- No NHS cooking time was found for cabbage, kale, asparagus, turkey, sardines or mackerel, or liver. Swede and parsnip have no time of their own; the NHS only says to cook roots until tender.
+- Pork has no pork-specific time. The NHS lamb strips recipe only says pork or beef strips can be used instead.
+- Liver is not named on the NHS first-food protein list. No baby-specific portion or cooking time was found. The once-a-week limit comes from general NHS vitamin A advice and FSNT.
+- The doneness test "soft enough to squash easily between your finger and thumb" was already used for the existing foods (for example carrot and broccoli). It is common weaning advice, but it is not a direct quote from the NHS pages checked.
+- Serve-by-stage wording for the new foods applies the NHS stage advice on textures to each food. It is not food-specific NHS text.

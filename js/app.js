@@ -1466,6 +1466,11 @@ function moreView() {
     </div>
     <input type="file" id="backup-file" accept="application/json" hidden>
     <p class="hint">Install this app on your Pixel from the browser menu (Add to Home screen) so you can share photos and links into it, and use the list offline in the shop.</p>
+    <div class="app-version">
+      <p class="muted" id="app-version">App version ${APP_VERSION}</p>
+      <button type="button" class="btn" data-action="check-updates">Check for updates</button>
+      <p class="hint">Checking for updates never removes your recipes, lists or settings.</p>
+    </div>
   `;
 }
 
@@ -1564,6 +1569,13 @@ async function onClick(e) {
 }
 
 async function handleAction(action, btn) {
+  if (action === "check-updates") {
+    btn.disabled = true;
+    btn.textContent = "Checking…";
+    await checkForUpdates();
+    return;
+  }
+
   if (action === "tick") {
     const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
     const list = await storage.getActiveList();
@@ -2700,11 +2712,59 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
   }
 }
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+/* v14: keep the app up to date. The worker is fetched fresh, checked on load and
+   whenever the app comes back to the foreground, and the page reloads once when a
+   new worker takes over. None of this touches saved recipes or lists. */
+export const APP_VERSION = Number(window.APP_VERSION) || 14;
+let swRegistration = null;
+let hadController = false;
+let reloadedForUpdate = false;
+
+function setupServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const sw = navigator.serviceWorker;
+  hadController = Boolean(sw.controller);
+  sw.addEventListener("controllerchange", () => {
+    // First install (no previous controller) does not need a reload.
+    if (!hadController) { hadController = true; return; }
+    if (reloadedForUpdate) return;
+    reloadedForUpdate = true;
+    // Loop guard: at most one automatic reload per 30 seconds.
+    try {
+      const last = Number(sessionStorage.getItem("djk-sw-reloaded-at") || 0);
+      if (Date.now() - last < 30000) return;
+      sessionStorage.setItem("djk-sw-reloaded-at", String(Date.now()));
+    } catch { /* storage blocked: the in-memory flag still guards this page */ }
+    window.location.reload();
+  });
+  window.addEventListener("load", async () => {
+    try {
+      swRegistration = await sw.register("./sw.js", { updateViaCache: "none" });
+      swRegistration.update().catch(() => {});
+    } catch { /* offline or unsupported */ }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && swRegistration) swRegistration.update().catch(() => {});
   });
 }
+
+async function checkForUpdates() {
+  if (!("serviceWorker" in navigator)) {
+    window.location.reload();
+    return;
+  }
+  try {
+    const reg = swRegistration || await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update();
+      // Give a newly found worker a moment to install and activate.
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+  } catch { /* offline */ }
+  window.location.reload();
+}
+
+setupServiceWorker();
 
 boot();
 

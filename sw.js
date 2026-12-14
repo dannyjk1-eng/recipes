@@ -1,4 +1,5 @@
-const CACHE = "djk-recipes-v13";
+importScripts("./js/version.js");
+const CACHE = "djk-recipes-v" + (self.APP_VERSION || 14);
 // Kept across app versions so the scanner (about 15 MB) is only downloaded once.
 const OCR_CACHE = "djk-recipes-ocr";
 const ASSETS = [
@@ -6,6 +7,7 @@ const ASSETS = [
   "./index.html",
   "./styles.css",
   "./config.js",
+  "./js/version.js",
   "./manifest.json",
   "./js/app.js",
   "./js/storage.js",
@@ -45,9 +47,61 @@ const PROXY_HOSTS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE).then((cache) => precacheFresh(cache, ASSETS)).then(() => self.skipWaiting())
   );
 });
+
+// v14: bypass the browser HTTP cache (GitHub Pages sends max-age=600) so a new
+// versioned cache never captures stale copies of the old release.
+async function precacheFresh(cache, assets) {
+  await Promise.all(assets.map(async (url) => {
+    try {
+      const res = await fetch(new Request(url, { cache: "reload" }));
+      if (res && res.ok) await cache.put(url, res);
+    } catch {
+      // Offline during install: fall back to whatever the HTTP cache has.
+      try { await cache.add(url); } catch { /* leave it for runtime caching */ }
+    }
+  }));
+}
+
+const NETWORK_TIMEOUT_MS = 3500;
+
+function isAppShellRequest(request, url) {
+  if (url.origin !== self.location.origin) return false;
+  if (request.mode === "navigate") return true;
+  const path = url.pathname.toLowerCase();
+  if (path.endsWith("/") || path.endsWith("/sw.js")) return true;
+  return /\.(?:js|css|json|html|webmanifest)$/.test(path);
+}
+
+// v14: network first for the app's own pages, scripts, styles and data, so an
+// update shows as soon as the phone is online. Falls back to the cache offline.
+async function networkFirst(request) {
+  const isNav = request.mode === "navigate";
+  const cacheKey = isNav ? "./index.html" : request;
+  let timer;
+  try {
+    const network = fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" }));
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), NETWORK_TIMEOUT_MS); });
+    const res = await Promise.race([network, timeout]);
+    clearTimeout(timer);
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
+      return res;
+    }
+    const cached = await caches.match(cacheKey, { ignoreSearch: isNav }) || await caches.match(request);
+    return cached || res;
+  } catch {
+    clearTimeout(timer);
+    const cached = isNav
+      ? (await caches.match(cacheKey, { ignoreSearch: true }) || await caches.match("./") || await caches.match(request))
+      : await caches.match(request);
+    if (cached) return cached;
+    return fetch(request);
+  }
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -72,6 +126,11 @@ self.addEventListener("fetch", (event) => {
 
   if (TESSERACT_HOSTS.includes(url.hostname)) {
     event.respondWith(cacheFirst(event.request));
+    return;
+  }
+
+  if (isAppShellRequest(event.request, url)) {
+    event.respondWith(networkFirst(event.request));
     return;
   }
 

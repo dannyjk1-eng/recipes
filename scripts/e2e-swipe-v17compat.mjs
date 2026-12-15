@@ -152,7 +152,8 @@ await page.screenshot({ path: join(outDir, "v16-swipe-sent-360.png") });
 // Optional save on partner's phone
 await page.click('[data-action="swipe-save"]');
 await sleep(800);
-check((await recipeCount(page)) === before + 10, "optional 'Save to my recipes' saves the 10 recipes only when tapped");
+const afterSaveTitles = await savedTitles(page);
+check((await recipeCount(page)) === before && new Set(afterSaveTitles).size === afterSaveTitles.length && /Saved to your recipes/.test(await page.evaluate(() => document.body.innerText)), "optional 'Save to my recipes': the 10 are already on this phone (seeded into Choose), so none are duplicated", `${before} -> ${await recipeCount(page)}`);
 check(page.__errors.length === 0, "no page errors on the partner page", page.__errors.join(" | "));
 
 // ---- Danny's phone: open the add-back link ----

@@ -1,0 +1,767 @@
+{
+  "recipes": [
+    {
+      "title": "Tomato and basil soup",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "35 min",
+      "kit": "Gas hob",
+      "healthyNote": "Tomatoes, carrots and onion make roughly 2 of your 5 a day per bowl.",
+      "method": [
+        "Heat the oil in a large saucepan over a medium heat. Add the onion, garlic and carrots and cook gently for 8 minutes, stirring now and then, until soft.",
+        "Add the tomatoes, stock, basil and sugar if using. Bring to the boil, then simmer for 15–20 minutes until the carrots are tender.",
+        "Blend with a stick blender until smooth (or blend in batches in a jug blender, with the lid held on).",
+        "Season with pepper and a little salt, and serve with crusty bread or toast."
+      ],
+      "ingredients": [
+        {
+          "name": "Olive oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Carrots",
+          "quantity": 2,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Chopped tomatoes",
+          "quantity": 2,
+          "unit": "× 400 g tins",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Vegetable stock cubes",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Dried basil",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Sugar",
+          "quantity": "½",
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Black pepper (and a pinch of salt)",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Chicken, pepper and potato traybake",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "1 hr",
+      "kit": "Oven",
+      "healthyNote": "One tin, very little oil, and peppers and onion add to your 5 a day.",
+      "method": [
+        "Heat the oven to 200°C / 180°C fan / Gas 6.",
+        "Put the potatoes in a large roasting tin, toss with half the oil and roast for 15 minutes.",
+        "Meanwhile, toss the chicken, peppers and onion with the rest of the oil, the paprika, herbs and pepper.",
+        "Add them to the tin, stir to mix, and roast for 30–35 minutes, turning once halfway, until the chicken is cooked through (no pink inside) and the potatoes are golden and tender.",
+        "Rest for 5 minutes and serve with a green salad or peas."
+      ],
+      "ingredients": [
+        {
+          "name": "Potatoes",
+          "quantity": 700,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Chicken thighs (boneless)",
+          "quantity": 600,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Peppers",
+          "quantity": 2,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Red onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Olive oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Smoked paprika",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Dried oregano",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Baked salmon with new potatoes and broccoli",
+      "servings": 4,
+      "activeTime": "10 min",
+      "totalTime": "40 min",
+      "kit": "Oven",
+      "healthyNote": "Salmon is an oily fish, a source of omega-3 fats; the NHS suggests at least 1 portion of oily fish a week.",
+      "method": [
+        "Heat the oven to 200°C / 180°C fan / Gas 6.",
+        "Toss the potatoes with the oil in a roasting tin and roast for 20 minutes.",
+        "Add the broccoli to the tin. Lay the salmon on top, season with pepper and squeeze over a little lemon.",
+        "Bake for 12–15 minutes, until the salmon flakes easily and the potatoes are tender.",
+        "Serve with the lemon wedges."
+      ],
+      "ingredients": [
+        {
+          "name": "New potatoes",
+          "quantity": 600,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Olive oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Salmon fillets",
+          "quantity": 4,
+          "unit": "",
+          "aisle": "fish"
+        },
+        {
+          "name": "Broccoli",
+          "quantity": 250,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Lemon",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Turkey mince spaghetti bolognese",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "35 min",
+      "kit": "Gas hob",
+      "healthyNote": "Hidden grated carrot and tomatoes boost the veg, and turkey mince is a lean choice.",
+      "method": [
+        "Heat the oil in a large frying pan. Cook the onion, carrot, celery and garlic for 6 minutes until soft.",
+        "Add the turkey mince and cook for 6–8 minutes, breaking it up, until no pink remains.",
+        "Stir in the tomato purée, tomatoes, water and oregano. Simmer gently for 15 minutes, stirring now and then.",
+        "Meanwhile, cook the spaghetti in a large pan of boiling water for the time on the packet. Drain.",
+        "Season the sauce with pepper and serve over the spaghetti."
+      ],
+      "ingredients": [
+        {
+          "name": "Olive oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Carrot",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Celery",
+          "quantity": 1,
+          "unit": "stick",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Turkey mince",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Tomato purée",
+          "quantity": 2,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chopped tomatoes",
+          "quantity": 1,
+          "unit": "× 400 g tin",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Water or stock",
+          "quantity": 150,
+          "unit": "ml",
+          "aisle": "other"
+        },
+        {
+          "name": "Dried oregano",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Spaghetti",
+          "quantity": 350,
+          "unit": "g",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Chicken and vegetable stir-fry",
+      "servings": 4,
+      "activeTime": "20 min",
+      "totalTime": "30 min",
+      "kit": "Gas hob",
+      "healthyNote": "Four different vegetables in one pan, with lean chicken breast.",
+      "method": [
+        "Cook the rice in a pan of boiling water for the time on the packet, then drain.",
+        "Heat the oil in a large frying pan or wok over a high heat. Stir-fry the chicken for 5–6 minutes until cooked through and no longer pink. Tip onto a plate.",
+        "Add the carrot and broccoli with a splash of water, cover and cook for 3 minutes.",
+        "Add the pepper, mangetout and garlic and stir-fry for 2 minutes.",
+        "Return the chicken, add the soy sauce and toss for 1 minute. Serve with the rice."
+      ],
+      "ingredients": [
+        {
+          "name": "Basmati or long-grain rice",
+          "quantity": 300,
+          "unit": "g",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Vegetable or rapeseed oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chicken breast",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Carrot",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Broccoli",
+          "quantity": 200,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Pepper",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Mangetout or sugar snap peas",
+          "quantity": 100,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Reduced-salt soy sauce",
+          "quantity": 3,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Instant Pot chicken and vegetable rice",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "45 min",
+      "kit": "Instant Pot (6 L)",
+      "healthyNote": "A one-pot meal with hidden veg; frozen peas count towards your 5 a day.",
+      "method": [
+        "Press Sauté and heat the oil. Cook the onion for 3 minutes, then add the chicken and cook for 3 minutes, stirring, until sealed. Press Cancel.",
+        "Stir in the rice, pepper, stock and herbs. Scrape the base well so nothing is stuck.",
+        "Lock the lid, turn the valve to Sealing, and cook on High Pressure for 8 minutes.",
+        "Let the pressure release naturally for 10 minutes, then turn the valve to Venting to release any steam left.",
+        "Stir in the peas, put the lid back on for 2 minutes to warm them through, then check the chicken is cooked, season and serve."
+      ],
+      "ingredients": [
+        {
+          "name": "Olive oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Chicken thighs (boneless)",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Basmati rice",
+          "quantity": 250,
+          "unit": "g",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Pepper",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Chicken stock cubes",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Dried mixed herbs",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Frozen peas",
+          "quantity": 150,
+          "unit": "g",
+          "aisle": "frozen"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Instant Pot chicken and red lentil dhal",
+      "servings": 4,
+      "activeTime": "20 min",
+      "totalTime": "55 min",
+      "kit": "Instant Pot (6 L)",
+      "healthyNote": "Chicken thighs add protein, while red lentils bring fibre and plant protein and the spinach adds veg; still mild.",
+      "method": [
+        "Press Sauté and heat the oil. Add the chicken pieces and brown for 5–6 minutes, stirring, until golden. Tip onto a plate.",
+        "Add the onion and cook for 3 minutes, then add the garlic, turmeric and curry powder and cook for 1 minute. Press Cancel.",
+        "Return the chicken and stir in the lentils, tomatoes and water. Stir well and scrape the base.",
+        "Lock the lid, turn the valve to Sealing, and cook on High Pressure for 10 minutes.",
+        "Let the pressure release naturally for 10 minutes, then turn the valve to Venting to release any steam left.",
+        "Check the chicken is cooked through: it should be steaming hot all the way through with no pink in the middle (75°C on a food thermometer). If not, cook on High Pressure for 2 minutes more.",
+        "Stir in the spinach until wilted. Add a splash of water if it is too thick, season, and serve with rice or naan."
+      ],
+      "ingredients": [
+        {
+          "name": "Vegetable or rapeseed oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chicken thighs (boneless)",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Ground turmeric",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Mild curry powder",
+          "quantity": "1½",
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Red lentils",
+          "quantity": 250,
+          "unit": "g",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chopped tomatoes",
+          "quantity": 1,
+          "unit": "× 400 g tin",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Water or chicken stock",
+          "quantity": 700,
+          "unit": "ml",
+          "aisle": "other"
+        },
+        {
+          "name": "Spinach",
+          "quantity": 100,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Instant Pot lamb, chickpea and sweet potato curry",
+      "servings": 4,
+      "activeTime": "20 min",
+      "totalTime": "1 hr 15 min",
+      "kit": "Instant Pot (6 L)",
+      "healthyNote": "Lean lamb and chickpeas add protein and fibre, with sweet potato and spinach for veg; mild enough for little ones.",
+      "method": [
+        "Press Sauté and heat the oil. Brown the lamb in two batches for 6–8 minutes, until browned all over. Tip onto a plate.",
+        "Add the onion and cook for 3 minutes, then add the garlic and curry paste and cook for 1 minute. Press Cancel.",
+        "Return the lamb with the tomatoes and water. Stir and scrape the base.",
+        "Lock the lid, turn the valve to Sealing, and cook on High Pressure for 20 minutes.",
+        "Let the pressure release naturally for 10 minutes, then turn the valve to Venting to release any steam left. Check the lamb is tender.",
+        "Stir in the chickpeas and sweet potato chunks. Press Sauté and simmer gently, uncovered and stirring now and then, for 12–15 minutes, until the sweet potato is tender.",
+        "Stir in the spinach until wilted, season, and serve with rice."
+      ],
+      "ingredients": [
+        {
+          "name": "Vegetable or rapeseed oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Diced lamb (leg)",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Mild curry paste",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chopped tomatoes",
+          "quantity": 1,
+          "unit": "× 400 g tin",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Water",
+          "quantity": 300,
+          "unit": "ml",
+          "aisle": "other"
+        },
+        {
+          "name": "Chickpeas",
+          "quantity": 2,
+          "unit": "× 400 g tins",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Sweet potatoes",
+          "quantity": 600,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Spinach",
+          "quantity": 100,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Slow cooker chicken, leek and potato casserole",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "4 hr 15 min (High)",
+      "kit": "Slow cooker",
+      "healthyNote": "Low active time and plenty of veg; prep it in the morning and it's ready for tea.",
+      "method": [
+        "Put the leeks, carrots and potatoes in the slow cooker and lay the chicken on top.",
+        "Pour over the stock and sprinkle with the thyme and pepper.",
+        "Cover and cook on High for 4 hours, or on Low for 7 hours, until the chicken is cooked through and the vegetables are tender.",
+        "For a thicker sauce, stir in the cornflour mixture, cover and cook on High for 15 minutes more.",
+        "Slice or shred the chicken and serve with crusty bread."
+      ],
+      "ingredients": [
+        {
+          "name": "Leeks",
+          "quantity": 2,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Carrots",
+          "quantity": 3,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Potatoes",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Chicken thighs (boneless)",
+          "quantity": 600,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Chicken stock cubes",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Dried thyme",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Cornflour",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "title": "Slow cooker beef and bean chilli",
+      "servings": 4,
+      "activeTime": "20 min",
+      "totalTime": "4 hr 20 min (High)",
+      "kit": "Slow cooker",
+      "healthyNote": "Kidney beans add fibre and protein; lean mince keeps it lighter. Browning first is optional but gives more flavour.",
+      "method": [
+        "Heat the oil in a frying pan and brown the mince for 6–8 minutes, breaking it up, until no pink remains.",
+        "Add the onion, pepper and garlic and cook for 4 minutes, then stir in the spices for 1 minute.",
+        "Tip everything into the slow cooker with the tomatoes and kidney beans, and stir.",
+        "Cover and cook on High for 4 hours, or on Low for 7 hours.",
+        "Stir in the sweetcorn if using and cook for 10 minutes more. Serve with rice, jacket potatoes or wraps."
+      ],
+      "ingredients": [
+        {
+          "name": "Vegetable or rapeseed oil",
+          "quantity": 1,
+          "unit": "tbsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Lean beef mince",
+          "quantity": 500,
+          "unit": "g",
+          "aisle": "meat"
+        },
+        {
+          "name": "Onion",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Pepper",
+          "quantity": 1,
+          "unit": "",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Garlic",
+          "quantity": 2,
+          "unit": "cloves",
+          "aisle": "fruit and veg"
+        },
+        {
+          "name": "Mild chilli powder",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Smoked paprika",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Ground cumin",
+          "quantity": 1,
+          "unit": "tsp",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Chopped tomatoes",
+          "quantity": 1,
+          "unit": "× 400 g tin",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Kidney beans",
+          "quantity": 1,
+          "unit": "× 400 g tin",
+          "aisle": "cupboard"
+        },
+        {
+          "name": "Frozen sweetcorn",
+          "quantity": 150,
+          "unit": "g",
+          "aisle": "frozen"
+        },
+        {
+          "name": "Black pepper",
+          "quantity": "",
+          "unit": "",
+          "aisle": "cupboard"
+        }
+      ],
+      "tags": [],
+      "kind": "meal"
+    }
+  ]
+}

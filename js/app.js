@@ -70,7 +70,8 @@ function isBabyContext() {
 function navKey(view) {
   if (["list"].includes(view)) return "list";
   if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "weaning";
-  if (view === "picks") return "plan";
+  if (view === "picks") return "choose";
+  if (view === "choose") return "choose";
   if (["recipes", "recipe", "add", "import", "edit", "hellofresh"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
   if (view === "pantry" || view === "shop-names") return "more";
@@ -93,7 +94,14 @@ async function boot() {
   } catch (err) {
     console.warn("Van lunches were not seeded.", err);
   }
+  try {
+    const tenData = await storage.loadTenEasyData();
+    await storage.seedChooseShortlist(tenData);
+  } catch (err) {
+    console.warn("The Choose list was not seeded.", err);
+  }
   state.settings = await storage.getSettings();
+  try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = { seeded: false, ids: [] }; }
   await rememberRecipesSegment();
   await refresh();
   const pending = await storage.getPendingShare();
@@ -119,6 +127,7 @@ async function refresh() {
   state.pantry = await storage.listPantry();
   try { state.weeklyPicks = await storage.listWeeklyPicks(); } catch { state.weeklyPicks = state.weeklyPicks || []; }
   try { state.swipeResults = await storage.listSwipeResults(); } catch { state.swipeResults = state.swipeResults || []; }
+  try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = state.chooseList || { seeded: false, ids: [] }; }
 }
 
 let swipeLeaveAllowed = false;
@@ -284,7 +293,7 @@ function weaningRecipesView() {
         <div class="sub">${list.length} recipe${list.length === 1 ? "" : "s"} from NHS Start for Life, plus any you add</div>
       </div>
       <div class="toolbar" style="margin:0">
-        <button type="button" class="btn btn-primary" data-action="add-in-section">Add</button>
+        <button type="button" class="btn btn-primary" data-action="add-in-section" class="btn btn-primary btn-small">Add</button>
       </div>
     </header>
     ${weaningSubnavHtml("recipes")}
@@ -354,6 +363,7 @@ function viewHtml(route) {
     case "plan": return planView(route.params);
     case "picks": return picksHistoryView();
     case "favourites": return favouritesView();
+    case "choose": return route.id === "add" ? chooseAddView() : chooseView();
     case "pantry": return pantryView();
     case "shop-names": return shopNamesView();
     case "more":
@@ -541,6 +551,135 @@ function onTheGoCardExtras(recipe) {
   return `<div class="otg-extras">${bits.join("")}${lines.join("")}</div>`;
 }
 
+function shortTagLabel(name) {
+  return /^instant pot\s*\/\s*pressure cooker$/i.test(String(name || "")) ? "Instant Pot" : name;
+}
+
+/* ---- v19: Choose tab ---------------------------------------------------- */
+
+function chooseShortlistRecipes() {
+  const ids = (state.chooseList && state.chooseList.ids) || [];
+  const byId = new Map(state.recipes.map((r) => [r.id, r]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+}
+
+function chooseKindLabel(r) {
+  const kind = storage.normaliseRecipeKind(r).kind;
+  return kind === "onthego" ? "On the Go" : kind === "hellofresh" ? "Hello Fresh" : kind === "base" ? "Stocks & sauces" : kind === "baby" ? "Weaning" : "";
+}
+
+function choosePicksHtml() {
+  const pick = currentWeeklyPick();
+  if (!pick) return "";
+  const recipes = pickRecipes(pick);
+  return `<section class="card picks-card choose-picks" aria-label="This week's picks">
+      <div class="picks-head">
+        <h2>★ This week's picks from ${escapeHtml(pickerName(pick))}</h2>
+        <span class="muted">${escapeHtml(pick.label || "")} · ${recipes.length} picked</span>
+      </div>
+      ${recipes.length ? `<ul class="picks-list">${recipes.map((r) => `<li class="picks-item"><a class="picks-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a></li>`).join("")}</ul>` : `<p class="muted">No recipes were picked this week.</p>`}
+      <div class="toolbar picks-actions">
+        <a class="btn btn-small" href="#/plan">See on Plan</a>
+        <a class="btn btn-small" href="#/picks">Past picks</a>
+        <a class="btn btn-small" href="#/favourites">Favourites</a>
+      </div>
+    </section>`;
+}
+
+function chooseView() {
+  const list = chooseShortlistRecipes();
+  const n = list.length;
+  const rows = list.map((r) => {
+    const kind = chooseKindLabel(r);
+    return `<li class="choose-item">
+        <a class="choose-item-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}${kind ? `<span class="choose-kind">${escapeHtml(kind)}</span>` : ""}</a>
+        <button type="button" class="btn btn-small choose-remove" data-action="choose-remove" data-id="${escapeHtml(r.id)}" aria-label="Remove ${escapeHtml(r.title)} from Choose">Remove</button>
+      </li>`;
+  }).join("");
+  const from = state.chooseFromDraft ?? state.settings?.choose_from ?? "Danny";
+  const intro = state.chooseIntro ?? "Danny's asking: which of these should he cook?";
+  return `
+    <div class="choose-page">
+    <header class="topbar recipes-topbar">
+      <div class="recipes-title">
+        <h1>Choose</h1>
+        <span class="sub recipes-count">${n} recipe${n === 1 ? "" : "s"}</span>
+      </div>
+      <div class="recipes-actions">
+        <a class="btn btn-small" href="#/choose/add">Add from Recipes</a>
+      </div>
+    </header>
+    ${flashHtml()}
+    <p class="muted choose-intro-note">Pick the recipes to offer, then send them to your partner. They swipe yes or no and send their picks back.</p>
+    <div class="choose-send-bar">
+      <button type="button" class="btn btn-primary choose-send" data-action="choose-send" ${n ? "" : "disabled"}>Send ${n} to choose</button>
+      ${state.chooseFallback ? `<div class="choose-fallback">
+        <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.chooseFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button type="button" class="btn" data-action="choose-copy">Copy link</button>
+      </div>` : ""}
+      ${state.chooseNote ? `<p class="hint">${escapeHtml(state.chooseNote)}</p>` : ""}
+    </div>
+    <section class="card choose-list-card" aria-label="Recipes to choose from">
+      <div class="picks-head">
+        <h2>To send</h2>
+        <span class="muted choose-count">${n} recipe${n === 1 ? "" : "s"}</span>
+      </div>
+      ${n ? `<ul class="choose-list">${rows}</ul>` : `<p class="empty">Nothing here yet. Tap <strong>Add from Recipes</strong> to pick some.</p>`}
+      ${n ? `<div class="toolbar choose-list-actions"><a class="btn btn-small" href="#/choose/add">Add from Recipes</a><button type="button" class="btn btn-small" data-action="choose-clear">Clear list</button></div>` : ""}
+    </section>
+    ${choosePicksHtml()}
+    <section class="card choose-send-card">
+      <details class="choose-message"${state.chooseMessageOpen ? " open" : ""}>
+        <summary>Message settings</summary>
+        <div class="choose-fields">
+          <label>From <input type="text" id="choose-from" maxlength="30" value="${escapeHtml(from)}"></label>
+          <label>Intro <input type="text" id="choose-intro" maxlength="120" value="${escapeHtml(intro)}"></label>
+        </div>
+      </details>
+    </section>
+    </div>
+  `;
+}
+
+function chooseAddView() {
+  const q = String(state.choosePickQuery || "").trim().toLowerCase();
+  const inList = new Set((state.chooseList && state.chooseList.ids) || []);
+  const picked = state.choosePickIds || new Set();
+  let bank = state.recipes.slice().sort((a, b) => String(a.title).localeCompare(String(b.title), "en-GB"));
+  if (q) bank = bank.filter((r) => (r.title + " " + (r.tags || []).join(" ") + " " + chooseKindLabel(r)).toLowerCase().includes(q));
+  const rows = bank.map((r) => {
+    const already = inList.has(r.id);
+    const kind = chooseKindLabel(r);
+    return `<li class="choose-pick-row${already ? " is-in" : ""}">
+        <label class="select-row">
+          <input type="checkbox" data-action="choose-pick-toggle" data-id="${escapeHtml(r.id)}" ${already ? "checked disabled" : picked.has(r.id) ? "checked" : ""}>
+          <span>
+            <span class="choose-pick-title">${escapeHtml(r.title)}</span>
+            <span class="muted choose-pick-meta">${[kind, already ? "Already in Choose" : ""].filter(Boolean).join(" · ") || escapeHtml(recipeCardMeta(r))}</span>
+          </span>
+        </label>
+      </li>`;
+  }).join("");
+  const k = picked.size;
+  return `
+    <header class="topbar recipes-topbar">
+      <div class="recipes-title">
+        <h1>Add from Recipes</h1>
+        <span class="sub recipes-count">${k} ticked</span>
+      </div>
+      <div class="recipes-actions">
+        <a class="btn btn-small" href="#/choose">Cancel</a>
+      </div>
+    </header>
+    ${flashHtml()}
+    <input type="search" id="choose-pick-search" class="recipes-search" value="${escapeHtml(state.choosePickQuery || "")}" placeholder="Search recipes" aria-label="Search recipes">
+    ${bank.length ? `<ul class="choose-pick-list">${rows}</ul>` : `<p class="empty">No recipes match.</p>`}
+    <div class="choose-add-bar">
+      <button type="button" class="btn btn-primary btn-big" data-action="choose-pick-add" ${k ? "" : "disabled"}>Add ${k || ""} to Choose</button>
+    </div>
+  `;
+}
+
 function recipesView() {
   const q = (state.params.get("q") || "").toLowerCase();
   const tag = state.params.get("tag") || "";
@@ -566,11 +705,12 @@ function recipesView() {
   const picksChip = weekPickIds.size
     ? `<a class="chip picks-chip${picksOnly ? " active" : ""}" href="#/recipes?kind=${encodeURIComponent(section)}${picksOnly ? "" : "&picks=week"}" aria-pressed="${picksOnly}">★ This week's picks</a>`
     : "";
-  const chips = picksChip + DEFAULT_TAG_NAMES.map((name) => {
+  const weaningChip = section === "meal" ? `<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>` : "";
+  const chips = picksChip + weaningChip + DEFAULT_TAG_NAMES.map((name) => {
     const active = tag === name ? " active" : "";
-    return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(name)}</button>`;
+    return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(shortTagLabel(name))}</button>`;
   }).join("") + (tag ? `<button class="chip" data-action="filter-tag" data-tag="">All</button>` : "");
-  const selectMode = state.selectMode || state.chooseMode;
+  const selectMode = Boolean(state.selectMode); // v19: choosing moved to the Choose tab
   const selected = state.selectedIds || new Set();
   const cards = list.length
     ? list.map((r) => {
@@ -603,22 +743,19 @@ function recipesView() {
         : section === "hellofresh"
         ? `<p class="empty">No Hello Fresh cards saved yet. Tap Scan a card, then photograph the front and back.</p>`
         : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
-  const headerActions = state.chooseMode
-    ? `<button type="button" class="btn" data-action="choose-cancel">Cancel</button>`
-    : selectMode
-    ? `<button type="button" class="btn" data-action="cancel-select">Cancel</button>
-        <button type="button" class="btn btn-primary" data-action="export-selected-docx" ${selected.size ? "" : "disabled"}>Export ${selected.size || ""} to Word</button>`
-    : `<button type="button" class="btn" data-action="toggle-select">Select</button>
-        <button type="button" class="btn" data-action="choose-start">Choose your recipes</button>
-        <button type="button" class="btn btn-primary" data-action="add-in-section">Add</button>`;
+  const headerActions = selectMode
+    ? `<button type="button" class="btn btn-small" data-action="cancel-select">Cancel</button>
+        <button type="button" class="btn btn-primary btn-small" data-action="export-selected-docx" ${selected.size ? "" : "disabled"}>Export ${selected.size || ""} to Word</button>`
+    : `<button type="button" class="btn btn-small" data-action="toggle-select">Select</button>
+        <button type="button" class="btn btn-primary btn-small" data-action="add-in-section">Add</button>`;
   const vanLunchHelper = section === "onthego"
-    ? `<div class="card van-week-card">
-        <h2>Week's van lunches</h2>
+    ? `<details class="card van-week-card van-week-compact"${selectMode || state.vanWeekOpen ? " open" : ""}>
+        <summary>Week's van lunches</summary>
         <p class="muted">${selectMode
           ? "Tick the lunches you want, then add them. Matching ingredients are merged on the list."
           : "Add every On the Go lunch to the shopping list in one tap. Or tap Select to choose some of them."}</p>
         <button type="button" class="btn btn-primary" data-action="add-van-lunches" data-scope="${selectMode ? "selected" : "all"}" ${(selectMode ? selected.size : list.length) ? "" : "disabled"}>${selectMode ? `Add ${selected.size || ""} selected to the list` : "Add all to the shopping list"}</button>
-      </div>`
+      </details>`
     : "";
   const hfScanCard = section === "hellofresh"
     ? `<div class="card hf-scan-card">
@@ -628,62 +765,41 @@ function recipesView() {
         ${hfOfflineNoteHtml()}
       </div>`
     : "";
-  const kindToggle = `<div class="kind-toggle recipes-segments" role="group" aria-label="Recipe type">
-      <a class="unit-seg${section === "meal" ? " is-on" : ""}" href="#${recipesHref({ kind: "meal", subtype: "" })}" aria-pressed="${section === "meal"}">Meals</a>
-      <a class="unit-seg${section === "onthego" ? " is-on" : ""}" href="#${recipesHref({ kind: "onthego", subtype: "" })}" aria-pressed="${section === "onthego"}">On the Go</a>
-      <a class="unit-seg${section === "hellofresh" ? " is-on" : ""}" href="#${recipesHref({ kind: "hellofresh", subtype: "" })}" aria-pressed="${section === "hellofresh"}">Hello Fresh</a>
-      <a class="unit-seg${section === "base" ? " is-on" : ""}" href="#${recipesHref({ kind: "base", subtype: "" })}" aria-pressed="${section === "base"}">Stocks &amp; sauces</a>
+  const segChip = (key, label) => `<a class="chip seg-chip${section === key ? " active" : ""}" href="#${recipesHref({ kind: key, subtype: "" })}" aria-pressed="${section === key}">${label}</a>`;
+  const kindToggle = `<div class="chip-scroll recipes-segments" role="group" aria-label="Recipe type">
+      ${segChip("meal", "Meals")}${segChip("onthego", "On the Go")}${segChip("hellofresh", "Hello Fresh")}${segChip("base", `<span title="Stocks &amp; sauces">Stocks</span>`)}
     </div>`;
   const subtypeChips = section === "base"
-    ? `<div class="chips" style="margin-top:0.6rem">${storage.BASE_SUBTYPES.map((s) => {
+    ? `<div class="chip-scroll">${storage.BASE_SUBTYPES.map((s) => {
         const on = subtype === s.value;
         return `<a class="chip${on ? " active" : ""}" href="#${recipesHref({ kind: "base", subtype: on ? "" : s.value })}">${escapeHtml(s.plural)}</a>`;
       }).join("")}</div>`
     : "";
-  const chooseN = (state.selectedIds || new Set()).size;
-  const chooseBar = state.chooseMode
-    ? `<div class="choose-bar">
-        <div class="choose-fields">
-          <label>From <input type="text" id="choose-from" maxlength="30" value="${escapeHtml(state.chooseFromDraft ?? state.settings?.choose_from ?? "Danny")}"></label>
-          <label>Intro <input type="text" id="choose-intro" maxlength="120" value="${escapeHtml(state.chooseIntro ?? "Danny's asking: which of these should he cook?")}"></label>
-        </div>
-        <div class="choose-actions">
-          <button type="button" class="btn btn-primary choose-send" data-action="choose-send" ${chooseN ? "" : "disabled"}>Send ${chooseN} to choose</button>
-        </div>
-        ${state.chooseFallback ? `<div class="choose-fallback">
-          <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.chooseFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
-          <button type="button" class="btn" data-action="choose-copy">Copy link</button>
-        </div>` : ""}
-        ${state.chooseNote ? `<p class="hint">${escapeHtml(state.chooseNote)}</p>` : ""}
-      </div>`
-    : "";
-  const exportNotes = selectMode && !state.chooseMode
+  const exportNotes = selectMode
     ? `<label class="export-notes-opt">
         <input type="checkbox" id="export-notes" ${state.includeNotesInExport !== false ? "checked" : ""}>
         Include notes in the Word file
       </label>`
     : "";
   return `
-    <header class="topbar">
-      <div>
-        <h1>${section === "base" ? "Stocks, sauces & spice mixes" : section === "onthego" ? "Instant Pot On the Go" : section === "hellofresh" ? "Hello Fresh" : "Recipes"}</h1>
-        <div class="sub">${list.length} saved${state.chooseMode ? " · tick recipes to send" : selectMode ? " · select to export" : ""}</div>
+    <header class="topbar recipes-topbar">
+      <div class="recipes-title">
+        <h1>${section === "base" ? "Stocks &amp; sauces" : section === "onthego" ? "On the Go" : section === "hellofresh" ? "Hello Fresh" : "Recipes"}</h1>
+        <span class="sub recipes-count">${list.length} saved${selectMode ? " · select to export" : ""}</span>
       </div>
-      <div class="toolbar" style="margin:0">
+      <div class="recipes-actions">
         ${headerActions}
       </div>
     </header>
     ${flashHtml()}
+    <input type="search" id="recipe-search" class="recipes-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
     ${kindToggle}
+    ${subtypeChips}
+    <div class="chip-scroll recipes-filters" aria-label="Filters">${chips}</div>
+    ${exportNotes}
     ${hfScanCard}
     ${vanLunchHelper}
-    ${subtypeChips}
-    ${section === "meal" ? `<div class="chips" style="margin-top:0">${`<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>`}</div>` : ""}
-    ${exportNotes}
-    <input type="search" id="recipe-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
-    <div class="chips" style="margin-top:0.8rem">${chips}</div>
     ${cards}
-    ${chooseBar}
   `;
 }
 
@@ -1528,7 +1644,7 @@ function picksHistoryView() {
       <div class="sub">Choose your recipes · picks by week</div>
     </div></header>
     ${flashHtml()}
-    <p class="back-link"><a href="#/plan">Back to Plan</a></p>
+    <p class="back-link"><a href="#/choose">Back to Choose</a></p>
     ${weeks || `<p class="empty">No weekly picks yet. When picks come back from a Choose your recipes link, they appear here.</p>`}`;
 }
 
@@ -1766,6 +1882,36 @@ async function handleAction(action, btn, e) {
     state.chooseFallback = "";
     state.chooseNote = "";
     render();
+    return;
+  }
+  if (action === "choose-remove") {
+    await storage.removeFromChooseShortlist(btn.dataset.id);
+    state.chooseList = await storage.getChooseShortlist();
+    state.chooseFallback = "";
+    state.chooseNote = "";
+    render();
+    return;
+  }
+  if (action === "choose-clear") {
+    if (!confirm("Clear the Choose list? Your recipes stay saved in Recipes.")) return;
+    const list = await storage.getChooseShortlist();
+    await storage.saveChooseShortlist({ ...list, seeded: true, ids: [] });
+    state.chooseList = await storage.getChooseShortlist();
+    state.chooseFallback = "";
+    state.chooseNote = "";
+    render();
+    return;
+  }
+  if (action === "choose-pick-add") {
+    const ids = Array.from(state.choosePickIds || []);
+    if (ids.length) await storage.addToChooseShortlist(ids);
+    state.chooseList = await storage.getChooseShortlist();
+    state.choosePickIds = new Set();
+    state.choosePickQuery = "";
+    state.chooseFallback = "";
+    state.chooseNote = "";
+    state.flash = ids.length ? `${ids.length} added to Choose.` : "";
+    go("/choose");
     return;
   }
   if (action === "choose-send") {
@@ -2904,6 +3050,15 @@ async function onChange(e) {
     state.chooseFromDraft = e.target.value;
     return;
   }
+  if (e.target && e.target.matches && e.target.matches('[data-action="choose-pick-toggle"]')) {
+    // v19: tick recipes to add to the Choose list.
+    if (!state.choosePickIds) state.choosePickIds = new Set();
+    const id = e.target.dataset.id;
+    if (e.target.checked) state.choosePickIds.add(id);
+    else state.choosePickIds.delete(id);
+    render();
+    return;
+  }
   if (e.target && e.target.matches && e.target.matches('[data-action="toggle-recipe-select"]')) {
     const id = e.target.getAttribute("data-id");
     if (!state.selectedIds) state.selectedIds = new Set();
@@ -2985,6 +3140,16 @@ function onInput(e) {
   }
   if (e.target && e.target.id === "choose-intro") { state.chooseIntro = e.target.value; return; }
   if (e.target && e.target.id === "choose-from") { state.chooseFromDraft = e.target.value; return; }
+  if (e.target && e.target.id === "choose-pick-search") {
+    state.choosePickQuery = e.target.value;
+    render();
+    const box = document.getElementById("choose-pick-search");
+    if (box) {
+      box.focus();
+      try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* ignore */ }
+    }
+    return;
+  }
   if (e.target.id === "recipe-search") {
     clearTimeout(onInput._t);
     onInput._t = setTimeout(() => {
@@ -3089,7 +3254,7 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
 /* v14: keep the app up to date. The worker is fetched fresh, checked on load and
    whenever the app comes back to the foreground, and the page reloads once when a
    new worker takes over. None of this touches saved recipes or lists. */
-export const APP_VERSION = Number(window.APP_VERSION) || 18;
+export const APP_VERSION = Number(window.APP_VERSION) || 19;
 let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
@@ -3197,7 +3362,12 @@ async function sendSwipePicks() {
 async function saveSwipeRecipes() {
   const sw = state.swipe;
   if (!sw || !sw.payload || sw.saved) return;
+  // v19: skip recipes already saved on this phone (same title), e.g. the ten seeded into Choose.
+  const savedTitles = new Set((await storage.listRecipes()).map((x) => String(x.title || "").trim().toLowerCase().replace(/\s+/g, " ")));
   for (const r of sw.payload.recipes) {
+    const k = String(r.title || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (savedTitles.has(k)) continue;
+    savedTitles.add(k);
     await storage.saveRecipe({
       title: r.title,
       servings: r.servings || 4,
@@ -3278,8 +3448,7 @@ window.addEventListener("beforeunload", (e) => {
 
 
 async function sendChooseLink() {
-  const ids = state.selectedIds || new Set();
-  const recipes = state.recipes.filter((r) => ids.has(r.id));
+  const recipes = chooseShortlistRecipes();
   if (!recipes.length) return;
   const fromInput = document.getElementById("choose-from");
   const introInput = document.getElementById("choose-intro");
@@ -3369,3 +3538,11 @@ window.__recipesTest = {
   parseHelloFreshCard,
   state,
 };
+
+// v19: remember whether the compact van lunches card and Choose message settings are open.
+document.addEventListener("toggle", (e) => {
+  const el = e.target;
+  if (!el || !el.classList) return;
+  if (el.classList.contains("van-week-compact")) state.vanWeekOpen = el.open;
+  if (el.classList.contains("choose-message")) state.chooseMessageOpen = el.open;
+}, true);

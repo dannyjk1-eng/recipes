@@ -925,3 +925,74 @@ export function summariseSwipeResults(results, recipes = []) {
   }
   return Array.from(map.values()).map((row) => ({ ...row, pct: row.offered ? Math.round((row.yes / row.offered) * 100) : 0 }));
 }
+
+/* ---- v19: Choose shortlist ------------------------------------------------ */
+
+export const CHOOSE_SHORTLIST_KEY = "choose_shortlist";
+export const TEN_EASY_URL = "./data/ten-easy-recipes.json";
+const titleKey = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+export async function loadTenEasyData(url = TEN_EASY_URL) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not load the ten recipes.");
+  return res.json();
+}
+
+export async function getChooseShortlist() {
+  const v = await getMeta(CHOOSE_SHORTLIST_KEY, null);
+  if (!v || typeof v !== "object") return { seeded: false, ids: [] };
+  return { seeded: Boolean(v.seeded), ids: Array.isArray(v.ids) ? v.ids.filter(Boolean) : [], seededAt: v.seededAt || "" };
+}
+
+export async function saveChooseShortlist(list) {
+  const ids = Array.from(new Set((list.ids || []).filter(Boolean)));
+  const value = { seeded: Boolean(list.seeded), ids, seededAt: list.seededAt || "" };
+  await setMeta(CHOOSE_SHORTLIST_KEY, value);
+  return value;
+}
+
+export async function addToChooseShortlist(ids) {
+  const list = await getChooseShortlist();
+  return saveChooseShortlist({ ...list, ids: [...list.ids, ...ids] });
+}
+
+export async function removeFromChooseShortlist(id) {
+  const list = await getChooseShortlist();
+  return saveChooseShortlist({ ...list, ids: list.ids.filter((x) => x !== id) });
+}
+
+/**
+ * Seed the Choose shortlist once with Danny's ten easy recipes.
+ * A recipe with the same title already in the bank is reused; otherwise it is added.
+ * Runs once only (meta flag), so removed items are never put back.
+ */
+export async function seedChooseShortlist(data) {
+  const list = await getChooseShortlist();
+  if (list.seeded) return { seeded: false, added: 0, reused: 0, ids: list.ids };
+  const seeds = Array.isArray(data?.recipes) ? data.recipes : Array.isArray(data) ? data : [];
+  if (!seeds.length) return { seeded: false, added: 0, reused: 0, ids: list.ids };
+  let bank = await listRecipes();
+  const ids = [...list.ids];
+  let added = 0, reused = 0;
+  for (const seed of seeds) {
+    if (!seed?.title) continue;
+    let match = bank.find((r) => titleKey(r.title) === titleKey(seed.title));
+    if (match) {
+      reused += 1;
+    } else {
+      const saved = await saveRecipe({
+        ...seed,
+        kind: seed.kind || "meal",
+        kitNeeded: seed.kitNeeded || seed.kit || "",
+        cookTime: seed.cookTime || seed.totalTime || "",
+        description: seed.description || seed.healthyNote || "",
+        source: "typed",
+      });
+      match = saved && saved.id ? saved : null;
+      if (match) { added += 1; bank = [...bank, match]; }
+    }
+    if (match && !ids.includes(match.id)) ids.push(match.id);
+  }
+  const savedList = await saveChooseShortlist({ seeded: true, ids, seededAt: nowIso() });
+  return { seeded: true, added, reused, ids: savedList.ids };
+}

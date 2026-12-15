@@ -27,6 +27,7 @@ const ASSETS = [
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",
+  "./data/ten-easy-recipes.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];

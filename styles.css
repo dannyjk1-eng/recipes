@@ -783,3 +783,79 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .swipe-name label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
 .swipe-name input { width: 100%; box-sizing: border-box; min-height: 44px; }
 .swipe-name .hint { margin: 0.25rem 0 0; }
+
+/* v19: tidy Recipes header */
+.recipes-topbar { align-items: center; padding: 0.8rem 0 0.6rem; gap: 0.5rem; }
+.recipes-title { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: nowrap; min-width: 0; }
+.recipes-title h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recipes-count { white-space: nowrap; font-size: 0.82rem; }
+.recipes-actions { display: flex; gap: 0.4rem; flex: 0 0 auto; align-items: center; }
+.recipes-actions .btn { white-space: nowrap; min-height: 40px; }
+.recipes-search { display: block; width: 100%; box-sizing: border-box; margin: 0 0 0.6rem; }
+.chip-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  margin: 0 -0.9rem 0.6rem;
+  padding: 0.1rem 0.9rem 0.25rem;
+}
+.chip-scroll::-webkit-scrollbar { display: none; }
+.chip-scroll .chip, .chip-scroll .seg-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.86rem;
+}
+.recipes-segments .seg-chip { font-weight: 600; }
+.van-week-compact { padding: 0.55rem 0.9rem; margin: 0 0 0.8rem; }
+.van-week-compact summary { cursor: pointer; font-weight: 650; min-height: 32px; display: list-item; padding: 0.2rem 0; }
+.van-week-compact[open] summary { margin-bottom: 0.3rem; }
+.van-week-compact p { margin: 0.2rem 0 0.6rem; }
+
+/* v19: Choose tab */
+.choose-intro-note { margin: 0 0 0.8rem; }
+.choose-list { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.choose-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.choose-item:first-child { border-top: 0; }
+.choose-item-title { flex: 1 1 auto; min-width: 0; color: inherit; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+.choose-kind { display: inline-block; margin-left: 0.4rem; font-weight: 500; font-size: 0.75rem; color: var(--muted); }
+.choose-remove { flex: 0 0 auto; }
+.choose-list-actions { margin-top: 0.5rem; }
+.choose-message { margin: 0 0 0.7rem; }
+.choose-message summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.choose-fields { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.choose-fields label { display: grid; grid-template-columns: 3.2rem 1fr; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
+.choose-fields input { width: 100%; box-sizing: border-box; min-height: 42px; }
+.choose-send { display: block; width: 100%; min-height: 60px; font-size: 1.25rem; font-weight: 750; }
+.choose-fallback { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.choose-fallback .btn { flex: 1 1 0; text-align: center; }
+.choose-pick-list { list-style: none; margin: 0; padding: 0 0 4.5rem; }
+.choose-pick-row { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 0.55rem 0.75rem; margin: 0 0 0.45rem; }
+.choose-pick-row.is-in { opacity: 0.65; }
+.choose-pick-row .select-row { display: flex; gap: 0.7rem; align-items: flex-start; }
+.choose-pick-row input { width: 22px; height: 22px; margin-top: 0.1rem; flex: 0 0 auto; }
+.choose-pick-title { display: block; font-weight: 600; }
+.choose-pick-meta { display: block; font-size: 0.82rem; }
+.choose-add-bar { position: fixed; left: 0; right: 0; bottom: calc(3.6rem + var(--safe-bottom)); z-index: 15; padding: 0.5rem 0.9rem; background: linear-gradient(rgba(0,0,0,0), var(--bg, #f6f1e7) 35%); }
+.choose-add-bar .btn { display: block; width: 100%; max-width: 520px; margin: 0 auto; }
+.tabbar a { padding-left: 0.1rem; padding-right: 0.1rem; font-size: 0.7rem; white-space: nowrap; }
+.choose-send-bar {
+  position: static;
+  z-index: 15;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.55rem;
+  margin: 0 0 0.8rem;
+}
+.choose-send-bar .choose-send { min-height: 60px; font-size: 1.3rem; font-weight: 800; border-radius: 14px; }
+.choose-send-bar .hint { margin: 0.35rem 0 0; text-align: center; }
+.choose-send-card { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+.recipes-segments { gap: 0.25rem; }
+.recipes-segments .seg-chip { padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.78rem; }

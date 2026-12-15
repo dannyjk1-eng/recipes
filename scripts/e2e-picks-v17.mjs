@@ -97,8 +97,8 @@ check(planned.includes(addedTitle) && /On this plan/.test(await danny.evaluate((
 
 // Recipes filter chip
 await go(danny, "#/recipes?kind=meal");
-check(await danny.evaluate(() => [...document.querySelectorAll(".chips a.chip")].some((a) => /This week's picks/.test(a.textContent))), "Recipes has a 'This week's picks' chip");
-await danny.evaluate(() => [...document.querySelectorAll(".chips a.chip")].find((a) => /This week's picks/.test(a.textContent)).click());
+check(await danny.evaluate(() => [...document.querySelectorAll(".chip-scroll a.chip")].some((a) => /This week's picks/.test(a.textContent))), "Recipes has a 'This week's picks' chip");
+await danny.evaluate(() => [...document.querySelectorAll(".chip-scroll a.chip")].find((a) => /This week's picks/.test(a.textContent)).click());
 await sleep(800);
 const shown = await danny.evaluate(() => [...document.querySelectorAll(".recipe-card h2")].map((h) => h.textContent.trim()));
 check(shown.length === 5 && card.items.every((t) => shown.includes(t)), "chip filters Recipes to the 5 picks", JSON.stringify(shown));
@@ -154,28 +154,31 @@ check(/Picked 2 of 2 times/.test(await danny.evaluate(() => document.querySelect
 await go(danny, "#/picks");
 check((await danny.evaluate(() => document.querySelectorAll(".picks-week").length)) === 1, "past picks lists the week");
 
-// ---- Custom selection from recipe bank ----
+// ---- Custom selection (v19: moved to the Choose tab) ----
 await go(danny, "#/recipes?kind=meal");
-check(await danny.evaluate(() => Boolean(document.querySelector('[data-action="choose-start"]'))), "Recipes has a 'Choose your recipes' action");
-await danny.evaluate(() => document.querySelector('[data-action="choose-start"]').click());
+check(!(await danny.evaluate(() => Boolean(document.querySelector('[data-action="choose-start"]')))), "Recipes no longer has the 'Choose your recipes' action");
+await go(danny, "#/choose");
+await danny.evaluate(async () => { const st = window.__recipesTest.storage; const l = await st.getChooseShortlist(); await st.saveChooseShortlist({ ...l, ids: [] }); });
+await danny.reload({ waitUntil: "networkidle0" });
+await danny.waitForFunction(() => window.__recipesTest && window.__recipesTest.state.ready);
+await go(danny, "#/choose/add");
 await sleep(500);
-check((await danny.evaluate(() => document.querySelectorAll('[data-action="toggle-recipe-select"]').length)) > 3, "choose mode shows checkboxes on recipe rows");
-await danny.evaluate(() => { const s = document.querySelector("#recipe-search"); s.value = "soup"; s.dispatchEvent(new Event("input", { bubbles: true })); });
+await danny.evaluate(() => { const s = document.querySelector("#choose-pick-search"); s.value = "soup"; s.dispatchEvent(new Event("input", { bubbles: true })); });
 await sleep(700);
-const boxes = await danny.$$('[data-action="toggle-recipe-select"]');
-check(boxes.length >= 1, "search works in choose mode", String(boxes.length));
-await boxes[0].evaluate((b) => b.click());
+await danny.evaluate(() => { const b = [...document.querySelectorAll('[data-action="choose-pick-toggle"]')].find((x) => !x.disabled); b.click(); });
 await sleep(400);
-await danny.evaluate(() => { const s = document.querySelector("#recipe-search"); s.value = ""; s.dispatchEvent(new Event("input", { bubbles: true })); });
+await danny.evaluate(() => { const s = document.querySelector("#choose-pick-search"); s.value = ""; s.dispatchEvent(new Event("input", { bubbles: true })); });
 await sleep(700);
-const boxes2 = await danny.$$('[data-action="toggle-recipe-select"]');
-// Tick two recipes that are not already ticked (the soup from the search may be in this list).
 for (let k = 0; k < 2; k++) {
-  await danny.evaluate(() => { const b = [...document.querySelectorAll('[data-action="toggle-recipe-select"]')].find((x) => !x.checked); b.click(); });
+  await danny.evaluate(() => { const b = [...document.querySelectorAll('[data-action="choose-pick-toggle"]')].find((x) => !x.checked && !x.disabled); b.click(); });
   await sleep(300);
 }
-const bar = await danny.evaluate(() => { const b = document.querySelector(".choose-bar"); return b ? { text: b.querySelector(".choose-send").textContent.trim(), pos: getComputedStyle(b).position, from: document.querySelector("#choose-from").value, intro: document.querySelector("#choose-intro").value } : null; });
-check(bar && bar.text === "Send 3 to choose" && bar.pos === "sticky", "sticky 'Send 3 to choose' bar keeps selections across searches", JSON.stringify(bar));
+await danny.evaluate(() => document.querySelector('[data-action="choose-pick-add"]').click());
+await sleep(900);
+await danny.evaluate(() => { const d = document.querySelector(".choose-message"); if (d) d.open = true; });
+await sleep(200);
+const bar = await danny.evaluate(() => { const b = document.querySelector(".choose-send-bar"); return b ? { text: b.querySelector(".choose-send").textContent.trim(), pos: getComputedStyle(b).position, from: document.querySelector("#choose-from").value, intro: document.querySelector("#choose-intro").value } : null; });
+check(bar && bar.text === "Send 3 to choose" && bar.pos === "static", "Choose tab: 'Send 3 to choose' button for the 3 added recipes", JSON.stringify(bar));
 check(bar && bar.from === "Danny" && /Danny's asking/.test(bar.intro), "From defaults to Danny and intro is editable");
 await danny.evaluate(() => { const f = document.querySelector("#choose-from"); f.value = "Dan"; f.dispatchEvent(new Event("input", { bubbles: true })); });
 await danny.screenshot({ path: join(outDir, "v17-choose-bar-360.png"), timeout: 15000 }).catch((e) => console.log("  info  screenshot failed", e.message));
@@ -190,12 +193,10 @@ const chooseUrl = (chooseText.match(/#\/swipe\?bundlez=(\S+)/) || [])[1] || "";
 const choosePayload = chooseUrl ? decodeZ(chooseUrl) : {};
 check(choosePayload.recipes?.length === 3 && choosePayload.from === "Dan", "choose link holds the 3 selected recipes and the edited name", JSON.stringify({ n: choosePayload.recipes?.length, from: choosePayload.from }));
 console.log("  info  choose link length", chooseUrl.length + 60);
-await danny.evaluate(() => document.querySelector('[data-action="choose-cancel"]')?.click());
-await sleep(300);
 await go(danny, "#/more");
-await go(danny, "#/recipes?kind=meal");
-await danny.evaluate(() => document.querySelector('[data-action="choose-start"]').click());
-await sleep(500);
+await go(danny, "#/choose");
+await danny.evaluate(() => { const d = document.querySelector(".choose-message"); if (d) d.open = true; });
+await sleep(200);
 check((await danny.evaluate(() => document.querySelector("#choose-from").value)) === "Dan", "edited name is remembered");
 // partner opens the custom link
 await partner.goto("about:blank");

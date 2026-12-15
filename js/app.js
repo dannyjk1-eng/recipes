@@ -238,6 +238,12 @@ async function refresh() {
   try { state.weeklyPicks = await storage.listWeeklyPicks(); } catch { state.weeklyPicks = state.weeklyPicks || []; }
   try { state.swipeResults = await storage.listSwipeResults(); } catch { state.swipeResults = state.swipeResults || []; }
   try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = state.chooseList || { seeded: false, ids: [] }; }
+  // v23: ticks for recipes Mariska picked recently.
+  try {
+    state.recentPicksAll = await storage.getRecentPicks();
+    state.recentPicks = storage.activeRecentPicks(state.recentPicksAll);
+    state.sentBatches = await storage.listSentBatches();
+  } catch { state.recentPicks = state.recentPicks || {}; }
 }
 
 let swipeLeaveAllowed = false;
@@ -255,6 +261,7 @@ window.addEventListener("hashchange", async () => {
   lastHash = location.hash;
   state.servings = null;
   state.flash = "";
+  if (routeFromHash().view !== "recipes" && !/bundlez?=/.test(location.hash) && routeFromHash().view !== "import") state.recentNotice = null;
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
   await rememberRecipesSegment();
@@ -1009,7 +1016,15 @@ function recipesView() {
     ? `<a class="chip picks-chip${picksOnly ? " active" : ""}" href="#/recipes?kind=${encodeURIComponent(section)}${picksOnly ? "" : "&picks=week"}" aria-pressed="${picksOnly}">★ This week's picks</a>`
     : "";
   const weaningChip = section === "meal" ? `<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>` : "";
-  const chips = picksChip + weaningChip + DEFAULT_TAG_NAMES.map((name) => {
+  // v23: "Recently picked" filter across all sections.
+  const recentMap = state.recentPicks || {};
+  const recentIds = new Set(Object.keys(recentMap).filter((id) => state.recipes.some((r) => r.id === id)));
+  const recentOnly = state.params.get("recent") === "1";
+  if (recentOnly) list = state.recipes.filter((r) => recentIds.has(r.id));
+  const recentChip = recentIds.size || recentOnly
+    ? `<a class="chip recent-chip${recentOnly ? " active" : ""}" href="#/recipes?kind=${encodeURIComponent(section)}${recentOnly ? "" : "&recent=1"}" aria-pressed="${recentOnly}">✓ Recently picked (${recentIds.size})</a>`
+    : "";
+  const chips = recentChip + picksChip + weaningChip + DEFAULT_TAG_NAMES.map((name) => {
     const active = tag === name ? " active" : "";
     return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(shortTagLabel(name))}</button>`;
   }).join("") + (tag ? `<button class="chip" data-action="filter-tag" data-tag="">All</button>` : "");
@@ -1029,6 +1044,20 @@ function recipesView() {
               ${onTheGoCardExtras(r)}
             </span>
           </label>
+        </div>`;
+        }
+        const tick = recentMap[r.id];
+        if (tick) {
+          return `
+        <div class="card recipe-card recent-picked-card">
+          <a class="recent-picked-link" href="#/recipe/${r.id}">
+            ${recipeThumbHtml(r)}
+            <h2>${escapeHtml(r.title)}</h2>
+            <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
+            ${onTheGoCardExtras(r)}
+          </a>
+          <p class="recent-picked-badge"><span class="recent-tick" aria-hidden="true">✓</span> Picked by ${escapeHtml(String(tick.by || "").trim() || "your partner")}</p>
+          <button type="button" class="btn btn-small btn-primary recent-add-plan" data-action="recent-add-to-plan" data-id="${escapeHtml(r.id)}">Add to plan</button>
         </div>`;
         }
         return `
@@ -1095,6 +1124,8 @@ function recipesView() {
       </div>
     </header>
     ${flashHtml()}
+    ${state.recentNotice && state.recentNotice.text ? `<div class="banner recent-notice" role="status"><p>${escapeHtml(state.recentNotice.text)}</p></div>` : ""}
+    ${state.recentNotice && state.recentNotice.incomplete ? `<section class="card link-cutoff" role="alert"><p>To get every pick, copy Mariska's whole message and paste it here.</p><form data-cutoff-paste><textarea id="cutoff-paste-input" rows="3" placeholder="Paste the whole picks message here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Paste the whole picks message"></textarea><button type="submit" class="btn btn-primary">Read picks</button></form></section>` : ""}
     <input type="search" id="recipe-search" class="recipes-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
     ${kindToggle}
     ${subtypeChips}
@@ -2274,6 +2305,27 @@ async function handleAction(action, btn, e) {
     return;
   }
 
+  if (action === "recent-add-to-plan") {
+    // v23: same as the Plan card's "Add to plan": first free day of this week.
+    const id = btn.getAttribute("data-id");
+    const week = mondayIso();
+    const meals = await storage.getWeekPlan(week);
+    const taken = new Set(meals.map((m) => m.day));
+    const day = DAYS.find((d) => !taken.has(d));
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!day) {
+      state.flash = "Every day this week already has a recipe. Clear a day on Plan first.";
+      render();
+      return;
+    }
+    await storage.setMeal(week, day, id);
+    await clearRecentPickForPlan(id);
+    await refresh();
+    state._meals = await storage.getWeekPlan(week);
+    state.flash = `${recipe ? recipe.title : "Recipe"} added to ${day}.`;
+    render();
+    return;
+  }
   if (action === "pick-add-to-plan") {
     const id = btn.getAttribute("data-id");
     const week = currentRoute().params.get("week") || mondayIso();
@@ -2287,6 +2339,8 @@ async function handleAction(action, btn, e) {
       return;
     }
     await storage.setMeal(week, day, id);
+    await clearRecentPickForPlan(id);
+    await refresh();
     state._meals = await storage.getWeekPlan(week);
     state.flash = `${recipe ? recipe.title : "Recipe"} added to ${day}.`;
     render();
@@ -3459,6 +3513,120 @@ async function openBundleFromUrl() {
   }
 }
 
+/**
+ * v23: apply picks returned by Mariska. Every recipe in the batch is kept in Recipes (added if
+ * missing, matched by the sent batch, then by title and ingredient similarity). Each Yes gets a
+ * "Recently picked" tick. Weekly picks and swipe results are recorded as the review screen did.
+ */
+async function applyReturnedPicks(drafts, picksInfo, cutOff) {
+  await refresh();
+  const key = (t) => String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const sentBatches = await storage.listSentBatches();
+  const sentIds = new Set(sentBatches.flatMap((b) => (b.recipes || []).map((r) => r.id)));
+  const byId = new Map(state.recipes.map((r) => [r.id, r]));
+  const findMatch = (draft) => {
+    const k = key(draft.title);
+    // Prefer a recipe that was sent from Choose.
+    const sentSame = state.recipes.find((r) => sentIds.has(r.id) && key(r.title) === k);
+    if (sentSame) return sentSame;
+    const same = state.recipes.find((r) => key(r.title) === k);
+    if (same) return same;
+    if (!(draft.ingredients || []).length) return null; // name only (cut-off link): title match only
+    const dup = similar.findSimilar(draft, state.recipes);
+    // Only treat a very close match as the same recipe, so a different dish is never ticked by mistake.
+    if (dup.kind === "exact") return dup.match;
+    if (dup.kind === "similar" && dup.ingredientScore >= 0.8 && dup.titleScore >= 0.5) return dup.match;
+    return null;
+  };
+  const pickedIds = [];
+  const touched = [];
+  let added = 0;
+  const by = String(picksInfo.pickedBy || "").trim().slice(0, 40);
+  for (const draft of drafts) {
+    if (draft.include === false) continue;
+    let match = findMatch(draft);
+    let id;
+    if (match) {
+      id = match.id;
+    } else {
+      const tags = new Set(draft.tags || []);
+      const saved = await storage.saveRecipe({
+        ...draft,
+        tags: Array.from(tags),
+        kind: draft.kind || "meal",
+        potSize: draft.potSize || "",
+        pressureRelease: draft.pressureRelease || extractPressureRelease(draft.method || ""),
+        kitNeeded: draft.kitNeeded || "",
+      });
+      id = saved && typeof saved === "object" ? saved.id : saved;
+      added += 1;
+      await refresh();
+    }
+    if (!id) continue;
+    touched.push({ id, title: draft.title, picked: Boolean(draft.picked) });
+    if (draft.picked) pickedIds.push(id);
+  }
+  // Ticks
+  const now = new Date().toISOString();
+  const recent = await storage.getRecentPicks();
+  const batchKey = picksInfo.batchId || picksInfo.weekStart || "";
+  for (const t of touched) {
+    if (!t.picked) continue;
+    const prev = recent[t.id];
+    // Opening the same picks again must not bring back a tick already cleared by adding to Plan.
+    if (prev && prev.planned && prev.batchId === batchKey) continue;
+    recent[t.id] = { at: now, by, title: t.title || "", batchId: batchKey };
+  }
+  await storage.setRecentPicks(recent);
+  // Weekly picks record (same rules as the old review screen)
+  const weekStart = /^\d{4}-\d{2}-\d{2}$/.test(picksInfo.weekStart) ? picksInfo.weekStart : swipe.mondayIsoLocal();
+  const batchId = picksInfo.batchId || (await swipe.encodeBundleZ(drafts.map((d) => [d.title, Boolean(d.picked)])));
+  const alreadyImported = ((await storage.listWeeklyPicks()) || []).some((p) => (p.batchIds || []).includes(batchId));
+  if (!alreadyImported) {
+    await storage.saveWeeklyPick({
+      label: picksInfo.label || swipe.weekLabel(weekStart),
+      weekStart,
+      from: picksInfo.from || "",
+      pickedBy: by,
+      recipeIds: pickedIds,
+      batchIds: [batchId],
+      dismissed: false,
+    });
+  } else if (by) {
+    const same = ((await storage.listWeeklyPicks()) || []).find((p) => (p.batchIds || []).includes(batchId));
+    if (same && !same.pickedBy) await storage.saveWeeklyPick({ ...same, pickedBy: by });
+  }
+  await storage.recordSwipeResults(batchId, touched.map((t) => ({ recipeId: t.id, title: t.title, picked: t.picked, weekStart, label: picksInfo.label || swipe.weekLabel(weekStart), from: picksInfo.from || "", pickedBy: by })));
+  state.batchDrafts = null;
+  state.batchFromBundle = false;
+  state.batchPicks = null;
+  state.batchCutOff = null;
+  await refresh();
+  const who = by || "your partner";
+  let msg = `${pickedIds.length} recipe${pickedIds.length === 1 ? "" : "s"} picked by ${who}. They have a green tick in Recipes.`;
+  if (added) msg += ` ${added} new recipe${added === 1 ? "" : "s"} added.`;
+  if (cutOff && !cutOff.complete) msg += " The link was cut off on the way, so some recipes or picks may be missing. Share or paste the whole picks message into the app to get them all.";
+  if (cutOff && cutOff.complete) msg += " The link was cut off, but the Yes and No lists in the message were read.";
+  state.flash = msg;
+  // v23: keep the message across the navigation to Recipes (hashchange clears flash).
+  state.recentNotice = { text: msg, incomplete: Boolean(cutOff && !cutOff.complete) };
+  const target = "/recipes?kind=meal&recent=1";
+  if (location.hash === "#" + target) render();
+  else go(target);
+}
+
+/** v23: clear a recipe's "Recently picked" tick once it is added to Plan. */
+async function clearRecentPickForPlan(recipeId) {
+  if (!recipeId) return;
+  try {
+    const all = await storage.getRecentPicks();
+    if (all[recipeId] && !all[recipeId].planned) {
+      all[recipeId] = { ...all[recipeId], planned: true };
+      await storage.setRecentPicks(all);
+    }
+  } catch { /* ignore */ }
+}
+
 /** v13: a bundle with several recipes opens the batch review, all unticked (undecided). */
 async function openBundleBatch(list, opts = {}) {
   const keepAll = Boolean(opts.keepAll);
@@ -3484,6 +3652,11 @@ async function openBundleBatch(list, opts = {}) {
   state.batchAsOnTheGo = state.batchDrafts.every((d) => d.kind === "onthego");
   state.flash = "";
   await storage.clearPendingShare();
+  // v23: picks sent back go straight into Recipes, with a tick on each Yes.
+  if (opts.picks) {
+    await applyReturnedPicks(state.batchDrafts, opts.picks, state.batchCutOff);
+    return;
+  }
   // v22: already on the review screen (e.g. after pasting the whole message): redraw it.
   if (location.hash === "#/import/batch") render();
   else go("/import/batch");
@@ -3672,6 +3845,7 @@ async function onChange(e) {
     const recipeId = e.target.value;
     if (recipeId) await storage.setMeal(week, day, recipeId);
     else await storage.clearMeal(week, day);
+    if (recipeId) { await clearRecentPickForPlan(recipeId); await refresh(); }
     state._meals = await storage.getWeekPlan(week);
     render();
   }
@@ -4291,19 +4465,58 @@ async function sendChooseLink() {
   state.chooseNote = shortId
     ? `Short link, ${url.length.toLocaleString("en-GB")} characters.`
     : `${url.length.toLocaleString("en-GB")} characters${trimmed ? ". To keep the link short, the methods were left out; they stay saved here." : ""}.`;
+  let shareCancelled = false;
   if (canShareText()) {
     try {
       await navigator.share({ title: swipe.SWIPE_TITLE, text });
       state.chooseNote = "Shared. " + state.chooseNote;
     } catch (err) {
-      if (!(err && err.name === "AbortError")) {
-        state.chooseFallback = text;
-      }
+      if (err && err.name === "AbortError") shareCancelled = true; // closed the share sheet without sending
+      else state.chooseFallback = text;
     }
   } else {
     state.chooseFallback = text;
   }
+  // v23: Choose works as an outbox. Once the link is made (and the share sheet wasn't cancelled),
+  // the batch moves into Recipes and Choose is cleared for the next batch.
+  if (!shareCancelled) await moveSentChooseBatch(recipes);
   render();
+}
+
+/**
+ * v23: remember the sent batch (batchId + recipe ids), make sure each recipe is in Recipes
+ * (reusing an existing one with the same title or a very similar one), then clear Choose.
+ */
+async function moveSentChooseBatch(recipes) {
+  try {
+    const bank = await storage.listRecipes();
+    const byId = new Map(bank.map((r) => [r.id, r]));
+    const sent = [];
+    let added = 0;
+    for (const r of recipes) {
+      let id = byId.has(r.id) ? r.id : "";
+      if (!id) {
+        const dup = similar.findSimilar(r, bank);
+        if (dup.kind !== "none" && dup.match) id = dup.match.id;
+        else {
+          const saved = await storage.saveRecipe({ ...r, kind: storage.normaliseRecipeKind(r).kind || "meal" });
+          id = saved && saved.id ? saved.id : saved;
+          added += 1;
+        }
+      }
+      if (id) sent.push({ id, title: r.title || "" });
+    }
+    const batchId = swipe.newBatchId();
+    await storage.addSentBatch({ batchId, sentAt: new Date().toISOString(), recipes: sent });
+    const list = await storage.getChooseShortlist();
+    await storage.saveChooseShortlist({ ...list, seeded: true, ids: [] });
+    await refresh();
+    state.chooseFallback = state.chooseFallback || "";
+    state.lastSentBatch = { batchId, count: sent.length, added };
+    state.chooseNote = `${state.chooseNote || ""} Sent. ${sent.length} recipe${sent.length === 1 ? "" : "s"} moved to Recipes, and Choose is clear for the next batch.`.trim();
+  } catch (err) {
+    state.chooseNote = `${state.chooseNote || ""} Choose was not cleared: ${String(err && err.message || err)}`.trim();
+  }
 }
 
 setupServiceWorker();

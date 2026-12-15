@@ -1060,3 +1060,46 @@ export async function replaceRecipeKeepingId(id, incoming) {
     description: incoming.description || incoming.healthyNote || "",
   });
 }
+
+/* ---- v23: sent Choose batches and "Recently picked" ticks ------------------ */
+// Stored in the existing meta store, so no database upgrade is needed and nothing is removed.
+
+export const SENT_BATCHES_KEY = "sent_choose_batches";
+export const RECENT_PICKS_KEY = "recent_picks";
+export const RECENT_PICK_DAYS = 14;
+
+export async function listSentBatches() {
+  const v = await getMeta(SENT_BATCHES_KEY, []);
+  return Array.isArray(v) ? v : [];
+}
+
+/** Remember a batch sent from Choose: { batchId, sentAt, recipes: [{ id, title }] }. Keeps the last 30. */
+export async function addSentBatch(batch) {
+  const all = await listSentBatches();
+  const next = [...all.filter((b) => b.batchId !== batch.batchId), batch].slice(-30);
+  await setMeta(SENT_BATCHES_KEY, next);
+  return next;
+}
+
+/** Recently picked recipes: { [recipeId]: { at, by, title, batchId } }. */
+export async function getRecentPicks() {
+  const v = await getMeta(RECENT_PICKS_KEY, {});
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+
+export async function setRecentPicks(map) {
+  await setMeta(RECENT_PICKS_KEY, map || {});
+  return map || {};
+}
+
+/** Ticks that are still current: not planned and less than 14 days old. */
+export function activeRecentPicks(map, now = Date.now()) {
+  const out = {};
+  for (const [id, p] of Object.entries(map || {})) {
+    if (!p || p.planned) continue;
+    const t = Date.parse(p.at || "");
+    if (!Number.isFinite(t) || now - t > RECENT_PICK_DAYS * 86400000) continue;
+    out[id] = p;
+  }
+  return out;
+}

@@ -906,3 +906,11 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .link-cutoff form, .link-cutoff-banner form { display: grid; gap: 8px; margin-top: 8px; }
 .link-cutoff textarea, .link-cutoff-banner textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .link-cutoff-banner form .btn { justify-self: start; }
+
+/* v23: recently picked ticks */
+.recent-picked-card { border-left: 4px solid #2e7d32; }
+.recent-picked-link { display: block; text-decoration: none; color: inherit; }
+.recent-picked-badge { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; padding: 2px 10px; border-radius: 999px; background: #e6f4e7; color: #1b5e20; font-weight: 600; font-size: 0.9rem; }
+.recent-tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #2e7d32; color: #fff; font-size: 12px; }
+.recent-add-plan { display: block; margin-top: 4px; }
+.chip.recent-chip.active { background: #2e7d32; color: #fff; }

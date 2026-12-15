@@ -6,7 +6,7 @@ import puppeteer from "/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/puppe
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "screenshots");
 mkdirSync(outDir, { recursive: true });
 const base = process.env.APP_URL || "http://127.0.0.1:4173/";
-const week1 = readFileSync("/workspace/van-lunches/week1.txt", "utf8");
+const week1 = readFileSync("fixtures/van-lunch-week1.txt", "utf8");
 
 const chrome = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",

@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(19, swSource), "service worker cache is djk-recipes-v19");
+assert(swIsVersion(20, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(19, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(20, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -880,7 +880,7 @@ assert(/Beef bolognese/.test(nhsPrint) && /10 to 12 months/.test(nhsPrint) && /n
 
 
 section("Instant Pot On the Go");
-const week1 = readFileSync("/workspace/van-lunches/week1.txt", "utf8");
+const week1 = readFileSync("fixtures/van-lunch-week1.txt", "utf8");
 const weekBatch = parsePastedRecipes(week1);
 assert(weekBatch.length === 5, "week1.txt splits into five recipes", String(weekBatch.length));
 assert(weekBatch.every((r) => !/^van lunch/i.test(r.title)), "Van Lunch prefix is stripped from titles", weekBatch.map((r) => r.title).join(" | "));
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(19, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(20, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(19, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(20, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(19, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(20, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(19, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v19 and precaches weaning data");
+  assert(swIsVersion(20, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(19, swText), "service worker cache is djk-recipes-v19");
+  assert(swIsVersion(20, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 19, "app version is 19");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 20, "app version is 20");
 }
 
 section("v16 swipe yes/no links");
@@ -1683,7 +1683,7 @@ section("v17 choose link and swipe metrics");
   assert(curry.yes === 0 && curry.offered === 2, "never picked recipe counted");
   assert((await storage.listSwipeResults()).length === 4, "duplicate import did not add rows");
   const src = readFileSync("js/app.js", "utf8");
-  assert(!src.includes('data-action="choose-start"') && src.includes("Send ${n} to choose"), "v19: choosing moved out of Recipes into the Choose tab");
+  assert(!src.includes('data-action="choose-start"') && src.includes('>Send</button>'), "v19: choosing moved out of Recipes into the Choose tab");
   assert(src.includes('case "favourites"') && src.includes('href="#/favourites"'), "Favourites screen exists and is linked");
   assert(src.includes("Picked ${row.yes} of ${row.offered} time"), "recipe detail shows picked line");
 }
@@ -1724,8 +1724,9 @@ section("v18 swiper name (pickedBy)");
 section("v19 Choose tab and tidy Recipes header");
 {
   const ten = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8"));
-  const ref = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8"));
-  assert(JSON.stringify(ten) === JSON.stringify(ref), "bundled ten recipes match the meat version in recipes-pdf");
+  const meatDhal = ten.recipes.find((r) => r.title === "Instant Pot chicken and red lentil dhal");
+  const meatLamb = ten.recipes.find((r) => r.title === "Instant Pot lamb, chickpea and sweet potato curry");
+  assert(meatDhal && meatLamb && /chicken/i.test(JSON.stringify(meatDhal.ingredients)) && /lamb/i.test(JSON.stringify(meatLamb.ingredients)), "bundled ten recipes are the version with meat in 7 and 8");
   assert(readFileSync("sw.js", "utf8").includes("./data/ten-easy-recipes.json"), "ten recipes JSON is precached for offline");
   const before = (await storage.listRecipes()).length;
   // One of the ten already exists under the same title (different case): reuse it.
@@ -1778,6 +1779,68 @@ section("v19 seeding when the ten are already imported");
   const appSrc = readFileSync("js/app.js", "utf8");
   const save = appSrc.slice(appSrc.indexOf("async function saveSwipeRecipes()"), appSrc.indexOf("function bindSwipeGestures()"));
   assert(save.includes("savedTitles.has(k)) continue"), "swipe 'Save to my recipes' skips recipes already saved by title");
+}
+
+section("v20 Choose and share, no limit, suggestions and similarity");
+{
+  const sim = await import("./js/similar.js");
+  const S = await import("./js/swipe.js");
+  const sug = JSON.parse(readFileSync("data/suggestions-1.json", "utf8"));
+  assert(sug.recipes.length === 10 && sug.batchId === "suggestions-1" && sug.label === "Suggestions · 15 Dec 2026", "suggestions file has 10 recipes, batch id and label");
+  assert(sug.recipes.every((r) => r.servings === 4 && r.ingredients.every((i) => i.aisle && i.name)), "suggestions serve 4 and have aisles");
+  assert(sug.recipes.every((r) => !/\b\d+\s*°F/.test(JSON.stringify(r))), "suggestions use °C");
+  const bread = sug.recipes.flatMap((r) => r.ingredients).filter((i) => /bread\b|rolls?\b/i.test(i.name) && !/breadcrumb/i.test(i.name));
+  assert(bread.length && bread.every((i) => i.aisle === "bakery"), "bread and rolls go to Bakery");
+  const bank = [...JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8")).recipes, ...(await storage.listRecipes())];
+  const dups = sug.recipes.map((r) => sim.findSimilar(r, bank)).filter((d) => d.kind !== "none");
+  assert(dups.length === 0, "none of the suggestions duplicates the ten easy recipes or the bank", JSON.stringify(dups.map((d) => d.match?.title)));
+
+  const mine = { id: "m1", title: "Beef and bean chilli", ingredients: [{ name: "Beef mince" }, { name: "Kidney beans" }, { name: "Onion" }, { name: "Chopped tomatoes" }] };
+  assert(sim.findSimilar({ title: "beef & bean  chilli", ingredients: [] }, [mine]).kind === "exact", "exact title match ignores case and punctuation");
+  const variant = { title: "Slow cooker beef and bean chilli", ingredients: [{ name: "Beef mince" }, { name: "Kidney bean" }, { name: "Onions" }] };
+  assert(sim.findSimilar(variant, [mine]).kind === "similar", "same dish with a method prefix is 'similar'");
+  const overlap = { title: "Chilli con carne", ingredients: [{ name: "Beef mince" }, { name: "Kidney beans" }, { name: "Chopped tomatoes" }, { name: "Garlic" }] };
+  assert(sim.findSimilar(overlap, [mine]).kind === "similar", "high ingredient overlap is 'similar'");
+  const different = { title: "Prawn orzo", ingredients: [{ name: "Prawns" }, { name: "Orzo" }, { name: "Peas" }, { name: "Onion" }] };
+  assert(sim.findSimilar(different, [mine]).kind === "none", "different recipe is not flagged");
+  const baseOnly = { title: "Carrot soup", ingredients: [{ name: "Onion" }, { name: "Garlic" }, { name: "Stock" }, { name: "Carrots" }, { name: "Potato" }] };
+  assert(sim.findSimilar(baseOnly, [{ title: "Chicken stew", ingredients: [{ name: "Onion" }, { name: "Garlic" }, { name: "Stock" }, { name: "Carrots" }, { name: "Chicken" }, { name: "Leek" }] }]).kind === "none", "shared everyday basics alone do not make recipes similar");
+  const cmp = sim.compareRecipes({ title: "A", cookTime: "30 min", ingredients: [{ name: "Onion" }, { name: "Peas" }], method: "Fry onion.\nAdd peas." }, { title: "B", totalTime: "45 min", ingredients: [{ name: "Onions" }, { name: "Cod" }], method: ["Fry onion.", "Add cod."] });
+  assert(cmp.timeDiffers && cmp.ingredientsMine.map((r) => r.shared).join() === "true,false" && cmp.methodOther.map((r) => r.shared).join() === "true,false", "compare marks shared and different ingredients, steps and time");
+
+  // replace keeps id
+  const orig = await storage.saveRecipe({ title: "Replace me stew", servings: 4, ingredients: [{ name: "Onion", quantity: 1 }], method: "Old." });
+  await storage.replaceRecipeKeepingId(orig.id, { title: "Replace me stew (new)", servings: 4, ingredients: [{ name: "Leek", quantity: 2 }], method: ["New step."] });
+  const rep = await storage.getRecipe(orig.id);
+  assert(rep && rep.id === orig.id && rep.title === "Replace me stew (new)" && rep.ingredients.length === 1 && rep.ingredients[0].name === "Leek" && /New step/.test(rep.method), "replace keeps the recipe id and swaps content", JSON.stringify({ id: rep?.id, t: rep?.title }));
+
+  // decisions remembered
+  await storage.setSuggestionDecision("suggestions-1", "s1-a", "skipped");
+  assert((await storage.getSuggestionDecisions())["suggestions-1"]["s1-a"].decision === "skipped", "suggestion decisions are remembered");
+  await storage.addSuggestionBatch({ batchId: "link-1", label: "More", recipes: [{ title: "X" }] });
+  await storage.addSuggestionBatch({ batchId: "link-1", label: "More", recipes: [{ title: "X" }] });
+  assert((await storage.getSuggestionBatches()).filter((b) => b.batchId === "link-1").length === 1, "a suggestion batch link is stored once");
+
+  // no limit: 25 recipes through shortlist and link
+  const ids = [];
+  for (let i = 0; i < 25; i++) ids.push((await storage.saveRecipe({ title: `Limit test recipe ${i + 1}`, servings: 4, ingredients: [{ name: "Onion", quantity: 1 }], method: "Cook for 10 minutes." })).id);
+  const cur = await storage.getChooseShortlist();
+  await storage.saveChooseShortlist({ ...cur, ids: [] });
+  await storage.addToChooseShortlist(ids);
+  assert((await storage.getChooseShortlist()).ids.length === 25, "Choose list holds 25 recipes");
+  const bankNow = await storage.listRecipes();
+  const link = await S.buildChooseLink(ids.map((id) => bankNow.find((r) => r.id === id)), {});
+  assert(!link.trimmed && link.url.length < S.ADD_LINK_MAX, "25-recipe swipe link keeps methods and stays within the link limit", `${link.url.length}`);
+  const { inflateRawSync } = await import("node:zlib");
+  const z = link.url.split("bundlez=")[1];
+  const decoded = JSON.parse(inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
+  assert(decoded.recipes.length === 25 && decoded.recipes.every((r) => r.method), "25-recipe link carries all recipes with methods");
+
+  const src = readFileSync("js/app.js", "utf8");
+  assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
+  assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
+  assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 20, "app version is 20");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

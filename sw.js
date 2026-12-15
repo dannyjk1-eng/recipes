@@ -24,10 +24,12 @@ const ASSETS = [
   "./js/image-prep.js",
   "./js/shop-name.js",
   "./js/swipe.js",
+  "./js/similar.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",
   "./data/ten-easy-recipes.json",
+  "./data/suggestions-1.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];

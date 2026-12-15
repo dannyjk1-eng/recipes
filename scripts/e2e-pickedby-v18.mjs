@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const decodeZ = (z) => JSON.parse(inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
 const z = (o) => b64(deflateRawSync(Buffer.from(JSON.stringify(o))));
-const src = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8"));
+const src = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8"));
 const recipes10 = src.recipes || src;
 const link = "#/swipe?bundlez=" + z({ from: "Danny", intro: "Danny's asking: which of these should he cook?", recipes: recipes10 });
 const click = (page, sel) => page.evaluate((s) => document.querySelector(s)?.click(), sel);

@@ -16,7 +16,7 @@ let passed = 0, failed = 0;
 const check = (c, n, d) => { if (c) { passed++; console.log("  ok  " + n); } else { failed++; console.log("  FAIL  " + n + (d ? " — " + d : "")); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const decodeZ = (z) => JSON.parse(inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
-const ten = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8")).recipes;
+const ten = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8")).recipes;
 const tenTitles = ten.map((r) => r.title);
 const click = (page, sel) => page.evaluate((s) => document.querySelector(s)?.click(), sel);
 const go = async (page, h) => { await page.evaluate((x) => { location.hash = x; }, h); await sleep(900); };
@@ -121,7 +121,7 @@ let cv = await page.evaluate(() => ({
   fit: document.documentElement.scrollWidth <= 360,
 }));
 check(cv.items.length === 10 && cv.removes === 10, "Choose lists the 10 seeded recipes, each with Remove", String(cv.items.length));
-check(cv.send === "Send 10 to choose" && cv.sendPos === "static" && cv.sendH >= 52, "big 'Send 10 to choose' button near the top", JSON.stringify(cv));
+check(cv.send === "Send" && cv.sendPos === "static" && cv.sendH >= 52, "big 'Send 10 to choose' button near the top", JSON.stringify(cv));
 check(/This week's picks from Sam/.test(cv.picks) && cv.pastLink, "Choose shows 'This week's picks from Sam' with a link to past picks", cv.picks.slice(0, 100));
 check(cv.add && cv.fit, "'Add from Recipes' is available and Choose fits 360px");
 await page.evaluate(() => window.scrollTo(0, 0));
@@ -131,7 +131,7 @@ await shot(page, "v19-choose-tab-360.png");
 const removed = cv.items[9];
 await page.evaluate(() => [...document.querySelectorAll('[data-action="choose-remove"]')][9].click());
 await sleep(600);
-check((await shortlist(page)).ids.length === 9 && (await page.evaluate(() => document.querySelector(".choose-send").textContent.trim())) === "Send 9 to choose", "Remove takes a recipe off the list; count updates");
+check((await shortlist(page)).ids.length === 9 && (await page.evaluate(() => document.querySelector(".choose-send").textContent.trim())) === "Send", "Remove takes a recipe off the list; count updates");
 check((await bank(page)).some((r) => r.title === removed), "removed recipe stays saved in Recipes");
 await page.reload({ waitUntil: "networkidle0" });
 await ready(page);

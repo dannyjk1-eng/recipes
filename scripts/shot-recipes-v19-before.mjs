@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import puppeteer from "/tmp/pptr/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js";
 const base = "http://127.0.0.1:4173/";
-const ten = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8")).recipes;
-const van = JSON.parse(readFileSync("/workspace/recipe-app/data/van-lunches.json", "utf8"));
+const ten = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8")).recipes;
+const van = JSON.parse(readFileSync("data/van-lunches.json", "utf8"));
 const vanList = (van.recipes || van).slice(0, 3);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chrome = await puppeteer.launch({ protocolTimeout: 20000, executablePath: "/usr/bin/google-chrome", headless: true, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"], userDataDir: "/tmp/recipe-v19-before-" + Date.now() });

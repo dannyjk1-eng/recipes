@@ -996,3 +996,67 @@ export async function seedChooseShortlist(data) {
   const savedList = await saveChooseShortlist({ seeded: true, ids, seededAt: nowIso() });
   return { seeded: true, added, reused, ids: savedList.ids };
 }
+
+/* ---- v20: suggestions and review decisions -------------------------------- */
+
+export const SUGGESTIONS_URL = "./data/suggestions-1.json";
+export const SUGGESTION_DECISIONS_KEY = "suggestion_decisions";
+export const SUGGESTION_BATCHES_KEY = "suggestion_batches";
+
+export async function loadSuggestionsData(url = SUGGESTIONS_URL) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not load suggestions.");
+  return res.json();
+}
+
+/** Decisions: { [batchId]: { [suggestionKey]: { decision, recipeId, at } } } */
+export async function getSuggestionDecisions() {
+  const v = await getMeta(SUGGESTION_DECISIONS_KEY, {});
+  return v && typeof v === "object" ? v : {};
+}
+
+export async function setSuggestionDecision(batchId, key, decision, recipeId = "") {
+  const all = await getSuggestionDecisions();
+  const batch = { ...(all[batchId] || {}) };
+  if (decision) batch[key] = { decision, recipeId, at: nowIso() };
+  else delete batch[key];
+  await setMeta(SUGGESTION_DECISIONS_KEY, { ...all, [batchId]: batch });
+  return batch;
+}
+
+/** Suggestion batches received by link: [{ batchId, label, recipes }] */
+export async function getSuggestionBatches() {
+  const v = await getMeta(SUGGESTION_BATCHES_KEY, []);
+  return Array.isArray(v) ? v : [];
+}
+
+export async function addSuggestionBatch(batch) {
+  const all = await getSuggestionBatches();
+  const next = [...all.filter((b) => b.batchId !== batch.batchId), batch];
+  await setMeta(SUGGESTION_BATCHES_KEY, next);
+  return next;
+}
+
+/** Replace a saved recipe's content but keep its id, so plans, picks and metrics stay linked. */
+export async function replaceRecipeKeepingId(id, incoming) {
+  const existing = await getRecipe(id);
+  if (!existing) return saveRecipe(incoming);
+  const method = Array.isArray(incoming.method) ? incoming.method.join("\n") : (incoming.method || "");
+  return saveRecipe({
+    ...existing,
+    ...incoming,
+    id,
+    method,
+    kind: existing.kind,
+    subtype: existing.subtype,
+    image: incoming.image || existing.image,
+    comments: existing.comments,
+    created_at: existing.created_at,
+    source: existing.source,
+    sourceUrl: existing.source_url,
+    tags: incoming.tags && incoming.tags.length ? incoming.tags : existing.tags,
+    kitNeeded: incoming.kitNeeded || incoming.kit || "",
+    cookTime: incoming.cookTime || incoming.totalTime || "",
+    description: incoming.description || incoming.healthyNote || "",
+  });
+}

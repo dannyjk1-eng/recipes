@@ -17,7 +17,7 @@ let passed = 0, failed = 0;
 const check = (c, n, d) => { if (c) { passed++; console.log("  ok  " + n); } else { failed++; console.log("  FAIL  " + n + (d ? " — " + d : "")); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const src = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8"));
+const src = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8"));
 const payload = { from: "Danny", intro: "Danny's asking: which of these should he cook?", recipes: src.recipes || src };
 const link = "#/swipe?bundlez=" + b64(deflateRawSync(Buffer.from(JSON.stringify(payload))));
 const titles = payload.recipes.map((r) => r.title);

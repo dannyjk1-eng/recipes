@@ -859,3 +859,36 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .choose-send-card { padding-top: 0.6rem; padding-bottom: 0.6rem; }
 .recipes-segments { gap: 0.25rem; }
 .recipes-segments .seg-chip { padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.78rem; }
+
+/* v20: Suggested for you and Compare */
+.suggestions-section { margin: 0 0 0.8rem; }
+.suggestions-section > summary { cursor: pointer; min-height: 36px; padding: 0.2rem 0; }
+.suggestions-title { font-weight: 700; font-size: 1.05rem; }
+.suggestion-note { margin: 0.3rem 0 0.5rem; }
+.suggestion-progress { margin: 0.3rem 0 0.5rem; font-weight: 600; }
+.suggestion-list { list-style: none; margin: 0; padding: 0; }
+.suggestion-card { padding: 0.7rem 0.8rem; margin: 0 0 0.55rem; }
+.suggestion-title { margin: 0 0 0.15rem; font-size: 1rem; }
+.suggestion-meta { margin: 0 0 0.3rem; font-size: 0.82rem; }
+.suggestion-actions { margin: 0.4rem 0 0; gap: 0.35rem; }
+.suggestion-actions .btn { min-height: 38px; }
+.dup-status { display: inline-block; margin: 0.15rem 0 0.35rem; padding: 0.12rem 0.55rem; border-radius: 999px; font-size: 0.82rem; font-weight: 650; }
+.dup-status.is-exact { background: #fde2e1; color: #8a1c13; }
+.dup-status.is-similar { background: #fff1c9; color: #6b4e00; }
+.compare-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; }
+@media (min-width: 700px) { .compare-grid { grid-template-columns: 1fr 1fr; } }
+.compare-col { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 0.7rem 0.8rem; }
+.compare-col h3 { margin: 0.1rem 0 0.3rem; font-size: 1.02rem; }
+.compare-col h4 { margin: 0.6rem 0 0.25rem; font-size: 0.9rem; }
+.compare-label { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+.compare-ings, .compare-method { margin: 0; padding-left: 1.2rem; }
+.compare-ings li, .compare-method li, .compare-time { padding: 0.1rem 0.3rem; border-radius: 6px; margin: 0.1rem 0; }
+.is-diff { background: #fff1c9; }
+.compare-time.is-diff { display: inline-block; }
+.legend-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 4px; vertical-align: -2px; border: 1px solid var(--line); }
+.compare-legend { margin: 0.5rem 0; font-size: 0.8rem; }
+.compare-actions { display: grid; gap: 0.45rem; margin: 0.6rem 0; }
+.compare-actions .btn { width: 100%; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.suggestion-detail h2 { margin-top: 0; }
+.choose-page .recipes-title { flex-wrap: wrap; row-gap: 0; }
+.choose-page .recipes-title h1 { white-space: normal; overflow: visible; font-size: 1.3rem; }

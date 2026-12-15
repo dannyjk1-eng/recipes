@@ -72,7 +72,7 @@ export const APP_BASE_URL = "https://dannyjk1-eng.github.io/recipes/";
 export const ADD_LINK_LABEL = "Add these to your recipes and this week's picks:";
 export const SWIPE_TITLE = "Choose your recipes";
 /** Keep the add-back link comfortably short for messaging apps. */
-export const ADD_LINK_MAX = 8000;
+export const ADD_LINK_MAX = 30000; // v20: any number of recipes; 30 recipes with methods is about 12,000 characters
 
 export function newBatchId() {
   try {

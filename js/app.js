@@ -10,6 +10,7 @@ import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
 import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLINE_MESSAGE } from "./ocr.js";
 import { layoutText } from "./layout.js";
 import * as swipe from "./swipe.js";
+import * as similar from "./similar.js";
 import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 
@@ -52,7 +53,7 @@ function routeFromHash() {
   const [pathPart, query] = raw.split("?");
   const parts = pathPart.split("/").filter(Boolean);
   const view = parts[0] || "list";
-  return { view, id: parts[1] || null, extra: parts[2] || null, params: new URLSearchParams(query || location.search) };
+  return { view, id: parts[1] || null, extra: parts[2] || null, parts, params: new URLSearchParams(query || location.search) };
 }
 
 function go(hash) {
@@ -78,6 +79,103 @@ function navKey(view) {
   return "more";
 }
 
+async function loadSuggestionBatches() {
+  const batches = [];
+  try {
+    const data = await storage.loadSuggestionsData();
+    const recipes = Array.isArray(data?.recipes) ? data.recipes : [];
+    if (recipes.length) batches.push({ batchId: String(data.batchId || SUGGESTION_BUILT_IN), label: String(data.label || "Suggestions"), recipes });
+  } catch (err) {
+    console.warn("Suggestions were not loaded.", err);
+  }
+  try {
+    for (const b of await storage.getSuggestionBatches()) if (b && Array.isArray(b.recipes)) batches.push(b);
+  } catch { /* ignore */ }
+  state.suggestionBatches = batches;
+  try { state.suggestionDecisions = await storage.getSuggestionDecisions(); } catch { state.suggestionDecisions = {}; }
+}
+
+/** Save a suggestion (or imported draft) into the bank, reusing a same-title recipe. Returns its id. */
+async function addSuggestionToBank(r) {
+  const key = (t) => String(t || "").trim().toLowerCase();
+  const existing = (await storage.listRecipes()).find((x) => key(x.title) === key(r.title));
+  if (existing) return existing.id;
+  const saved = await storage.saveRecipe(suggestionAsBankRecipe(r));
+  return saved.id;
+}
+
+async function decideSuggestion(batchId, key, decision, recipeId = "") {
+  await storage.setSuggestionDecision(batchId, key, decision, recipeId);
+  state.suggestionDecisions = await storage.getSuggestionDecisions();
+}
+
+async function handleSuggestionAction(action, btn) {
+  const batchId = btn.dataset.batch;
+  const key = btn.dataset.key;
+  const s = findSuggestion(batchId, key);
+  if (!s) return;
+  const onDetail = currentRoute().id === "suggestion";
+  if (action === "suggestion-skip") {
+    await decideSuggestion(batchId, key, "skipped");
+    state.flash = `Skipped ${s.recipe.title}.`;
+  } else {
+    const id = await addSuggestionToBank(s.recipe);
+    await refresh();
+    if (action === "suggestion-to-choose") {
+      await storage.addToChooseShortlist([id]);
+      state.chooseList = await storage.getChooseShortlist();
+    }
+    await decideSuggestion(batchId, key, action === "suggestion-to-choose" ? "added-choose" : "added", id);
+    state.flash = action === "suggestion-to-choose" ? `${s.recipe.title} added to your recipes and the Choose list.` : `${s.recipe.title} added to your recipes.`;
+  }
+  if (onDetail) go("/choose");
+  else render();
+}
+
+async function handleCompareAction(action, btn) {
+  const kind = btn.dataset.kind;
+  let recipe;
+  let back = "/choose";
+  let sug = null;
+  if (kind === "import") {
+    const i = Number(btn.dataset.i);
+    recipe = (state.batchDrafts || [])[i];
+    back = "/import/batch";
+    if (!recipe) return;
+    if (action === "compare-skip") {
+      state.batchDrafts[i] = { ...recipe, decision: "skip", include: false };
+    } else if (action === "compare-keep-both") {
+      state.batchDrafts[i] = { ...recipe, decision: "keep", include: true, keepBoth: true };
+    } else if (action === "compare-replace") {
+      const dup = similar.findSimilar(recipe, state.recipes);
+      state.batchDrafts[i] = { ...recipe, decision: "keep", include: true, replaceId: dup.match ? dup.match.id : "" };
+    }
+    go(back);
+    return;
+  }
+  sug = findSuggestion(btn.dataset.batch, btn.dataset.key);
+  if (!sug) return;
+  recipe = sug.recipe;
+  if (action === "compare-skip") {
+    await decideSuggestion(sug.batch.batchId, sug.key, "skipped");
+    state.flash = `Skipped ${recipe.title}.`;
+  } else if (action === "compare-keep-both") {
+    const saved = await storage.saveRecipe(suggestionAsBankRecipe(recipe));
+    await decideSuggestion(sug.batch.batchId, sug.key, "kept-both", saved.id);
+    await refresh();
+    state.flash = `${recipe.title} added. Both recipes are kept.`;
+  } else if (action === "compare-replace") {
+    const dup = similar.findSimilar(recipe, state.recipes);
+    if (dup.match) {
+      await storage.replaceRecipeKeepingId(dup.match.id, suggestionAsBankRecipe(recipe));
+      await decideSuggestion(sug.batch.batchId, sug.key, "replaced", dup.match.id);
+      await refresh();
+      state.flash = `${dup.match.title} replaced with ${recipe.title}.`;
+    }
+  }
+  go(back);
+}
+
 async function boot() {
   await storage.openDb();
   await storage.migrateRecipeKinds();
@@ -100,6 +198,7 @@ async function boot() {
   } catch (err) {
     console.warn("The Choose list was not seeded.", err);
   }
+  await loadSuggestionBatches();
   state.settings = await storage.getSettings();
   try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = { seeded: false, ids: [] }; }
   await rememberRecipesSegment();
@@ -363,7 +462,7 @@ function viewHtml(route) {
     case "plan": return planView(route.params);
     case "picks": return picksHistoryView();
     case "favourites": return favouritesView();
-    case "choose": return route.id === "add" ? chooseAddView() : chooseView();
+    case "choose": return route.id === "add" ? chooseAddView() : route.id === "compare" ? compareView() : route.id === "suggestion" ? suggestionView(route.extra) : chooseView();
     case "pantry": return pantryView();
     case "shop-names": return shopNamesView();
     case "more":
@@ -602,7 +701,7 @@ function chooseView() {
     <div class="choose-page">
     <header class="topbar recipes-topbar">
       <div class="recipes-title">
-        <h1>Choose</h1>
+        <h1>Choose and share</h1>
         <span class="sub recipes-count">${n} recipe${n === 1 ? "" : "s"}</span>
       </div>
       <div class="recipes-actions">
@@ -612,7 +711,8 @@ function chooseView() {
     ${flashHtml()}
     <p class="muted choose-intro-note">Pick the recipes to offer, then send them to your partner. They swipe yes or no and send their picks back.</p>
     <div class="choose-send-bar">
-      <button type="button" class="btn btn-primary choose-send" data-action="choose-send" ${n ? "" : "disabled"}>Send ${n} to choose</button>
+      <button type="button" class="btn btn-primary choose-send" data-action="choose-send" ${n ? "" : "disabled"}>Send</button>
+      ${n ? "" : `<p class="hint">Add some recipes to send.</p>`}
       ${state.chooseFallback ? `<div class="choose-fallback">
         <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.chooseFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
         <button type="button" class="btn" data-action="choose-copy">Copy link</button>
@@ -627,6 +727,7 @@ function chooseView() {
       ${n ? `<ul class="choose-list">${rows}</ul>` : `<p class="empty">Nothing here yet. Tap <strong>Add from Recipes</strong> to pick some.</p>`}
       ${n ? `<div class="toolbar choose-list-actions"><a class="btn btn-small" href="#/choose/add">Add from Recipes</a><button type="button" class="btn btn-small" data-action="choose-clear">Clear list</button></div>` : ""}
     </section>
+    ${suggestionsHtml()}
     ${choosePicksHtml()}
     <section class="card choose-send-card">
       <details class="choose-message"${state.chooseMessageOpen ? " open" : ""}>
@@ -677,6 +778,196 @@ function chooseAddView() {
     <div class="choose-add-bar">
       <button type="button" class="btn btn-primary btn-big" data-action="choose-pick-add" ${k ? "" : "disabled"}>Add ${k || ""} to Choose</button>
     </div>
+  `;
+}
+
+
+/* ---- v20: Suggested for you, duplicate check and Compare ------------------- */
+
+const SUGGESTION_BUILT_IN = "suggestions-1";
+
+function suggestionKey(r, i) {
+  return String(r.id || r.suggestionId || `${i}-${similar.normaliseTitle(r.title)}`);
+}
+
+function suggestionBatches() {
+  return state.suggestionBatches || [];
+}
+
+function findSuggestion(batchId, key) {
+  const batch = suggestionBatches().find((b) => b.batchId === batchId);
+  if (!batch) return null;
+  const i = batch.recipes.findIndex((r, idx) => suggestionKey(r, idx) === key);
+  return i < 0 ? null : { batch, recipe: batch.recipes[i], key };
+}
+
+function suggestionDecision(batchId, key) {
+  return ((state.suggestionDecisions || {})[batchId] || {})[key]?.decision || "";
+}
+
+function suggestionAsBankRecipe(r) {
+  return {
+    ...r,
+    method: Array.isArray(r.method) ? r.method.join("\n") : (r.method || ""),
+    kitNeeded: r.kitNeeded || r.kit || "",
+    cookTime: r.cookTime || r.totalTime || "",
+    description: r.description || r.healthyNote || "",
+    kind: r.kind || "meal",
+    source: "suggestion",
+  };
+}
+
+function dupStatusHtml(dup) {
+  if (dup.kind === "exact") return `<p class="dup-status is-exact">Already in your recipes</p>`;
+  if (dup.kind === "similar") return `<p class="dup-status is-similar">Similar to ${escapeHtml(dup.match.title)}</p>`;
+  return "";
+}
+
+function suggestionsHtml() {
+  const batches = suggestionBatches();
+  if (!batches.length) return "";
+  const sections = batches.map((batch) => {
+    const total = batch.recipes.length;
+    const reviewed = batch.recipes.filter((r, i) => suggestionDecision(batch.batchId, suggestionKey(r, i))).length;
+    const cards = batch.recipes.map((r, i) => {
+      const key = suggestionKey(r, i);
+      const decision = suggestionDecision(batch.batchId, key);
+      if (decision) return "";
+      const dup = similar.findSimilar(r, state.recipes);
+      const meta = [r.kit || r.kitNeeded || "", r.totalTime ? `${r.totalTime}` : r.cookTime || "", `Serves ${r.servings || 4}`].filter(Boolean).join(" · ");
+      const href = `#/choose/compare/${encodeURIComponent(batch.batchId)}/${encodeURIComponent(key)}`;
+      return `<li class="card suggestion-card" data-key="${escapeHtml(key)}">
+          <h3 class="suggestion-title">${escapeHtml(r.title)}</h3>
+          <p class="muted suggestion-meta">${escapeHtml(meta)}</p>
+          ${dupStatusHtml(dup)}
+          <div class="toolbar suggestion-actions">
+            <a class="btn btn-small" href="#/choose/suggestion/${encodeURIComponent(batch.batchId)}/${encodeURIComponent(key)}">View</a>
+            ${dup.kind === "none"
+              ? `<button type="button" class="btn btn-small btn-primary" data-action="suggestion-add" data-batch="${escapeHtml(batch.batchId)}" data-key="${escapeHtml(key)}">Add to my recipes</button>`
+              : `<a class="btn btn-small btn-primary" href="${href}">Compare</a>`}
+            <button type="button" class="btn btn-small" data-action="suggestion-skip" data-batch="${escapeHtml(batch.batchId)}" data-key="${escapeHtml(key)}">Skip</button>
+            <button type="button" class="btn btn-small" data-action="suggestion-to-choose" data-batch="${escapeHtml(batch.batchId)}" data-key="${escapeHtml(key)}">Add to Choose list</button>
+          </div>
+        </li>`;
+    }).join("");
+    return `<div class="suggestion-batch">
+        <p class="muted suggestion-progress">${escapeHtml(batch.label || "Suggestions")} · ${reviewed} of ${total} reviewed</p>
+        ${reviewed < total ? `<ul class="suggestion-list">${cards}</ul>` : `<p class="muted">All suggestions in this batch reviewed.</p>`}
+      </div>`;
+  }).join("");
+  const open = state.suggestionsOpen !== false;
+  const left = batches.reduce((sum, b) => sum + b.recipes.filter((r, i) => !suggestionDecision(b.batchId, suggestionKey(r, i))).length, 0);
+  return `<details class="card suggestions-section"${open ? " open" : ""}>
+      <summary><span class="suggestions-title">Suggested for you</span> <span class="muted">${left} to review</span></summary>
+      <p class="muted suggestion-note">New recipe ideas for your recipe list. Add the ones you like, or skip them. Similar recipes can be compared side by side.</p>
+      ${sections}
+    </details>`;
+}
+
+function methodListHtml(lines) {
+  return `<ol class="compare-method">${lines.map((l) => `<li class="${l.shared ? "is-shared" : "is-diff"}">${escapeHtml(l.text)}</li>`).join("")}</ol>`;
+}
+
+function ingredientListHtml(rows) {
+  return `<ul class="compare-ings">${rows.map(({ ing, shared }) => {
+    const name = typeof ing === "string" ? ing : ing.name || "";
+    const qty = typeof ing === "string" ? "" : [formatQuantity(ing.quantity, ing.unit)].filter(Boolean).join(" ");
+    return `<li class="${shared ? "is-shared" : "is-diff"}">${escapeHtml([qty, name].filter(Boolean).join(" "))}</li>`;
+  }).join("")}</ul>`;
+}
+
+function compareColumnsHtml(mine, other, otherLabel) {
+  const c = similar.compareRecipes(mine, other);
+  const col = (r, label, ings, method, time, otherTime, differs) => `<div class="compare-col">
+      <p class="compare-label">${escapeHtml(label)}</p>
+      <h3>${escapeHtml(r.title || "")}</h3>
+      <p class="compare-time${differs ? " is-diff" : ""}">${escapeHtml([r.kitNeeded || r.kit || "", time ? `Time: ${time}` : ""].filter(Boolean).join(" · ") || "Time not given")}</p>
+      <h4>Ingredients</h4>
+      ${ingredientListHtml(ings)}
+      <h4>Method</h4>
+      ${method.length ? methodListHtml(method) : `<p class="muted">No method.</p>`}
+    </div>`;
+  return `<div class="compare-grid">
+      ${col(mine, "Mine", c.ingredientsMine, c.methodMine, c.timeMine, c.timeOther, c.timeDiffers)}
+      ${col(other, otherLabel, c.ingredientsOther, c.methodOther, c.timeOther, c.timeMine, c.timeDiffers)}
+    </div>
+    <p class="muted compare-legend"><span class="is-diff legend-swatch"></span> Different &nbsp; <span class="is-shared legend-swatch"></span> Same in both</p>`;
+}
+
+/** Compare target: a suggestion (batch/key) or an imported draft (import/<index>). */
+function compareTarget(route) {
+  const a = decodeURIComponent(route.extra || "");
+  const b = decodeURIComponent((route.parts && route.parts[3]) || "");
+  if (a === "import") {
+    const d = (state.batchDrafts || [])[Number(b)];
+    return d ? { kind: "import", index: Number(b), recipe: d } : null;
+  }
+  const s = findSuggestion(a, b);
+  return s ? { kind: "suggestion", ...s } : null;
+}
+
+function compareView() {
+  const route = currentRoute();
+  const t = compareTarget(route);
+  const back = t?.kind === "import" ? "#/import/batch" : "#/choose";
+  if (!t) return `<header class="topbar"><h1>Compare</h1></header><p class="empty">That recipe is no longer available.</p><p><a class="btn" href="${back}">Back</a></p>`;
+  const dup = similar.findSimilar(t.recipe, state.recipes);
+  const mine = dup.match;
+  const attrs = t.kind === "import" ? `data-kind="import" data-i="${t.index}"` : `data-kind="suggestion" data-batch="${escapeHtml(t.batch.batchId)}" data-key="${escapeHtml(t.key)}"`;
+  if (!mine) {
+    return `<header class="topbar"><h1>Compare</h1></header><p class="empty">No similar recipe found now.</p><p><a class="btn" href="${back}">Back</a></p>`;
+  }
+  return `
+    <header class="topbar recipes-topbar">
+      <div class="recipes-title"><h1>Compare</h1></div>
+      <div class="recipes-actions"><a class="btn btn-small" href="${back}">Back</a></div>
+    </header>
+    ${flashHtml()}
+    <p class="dup-status ${dup.kind === "exact" ? "is-exact" : "is-similar"}">${dup.kind === "exact" ? "Already in your recipes" : `Similar to ${escapeHtml(mine.title)}`}</p>
+    ${compareColumnsHtml(mine, t.recipe, t.kind === "import" ? "Imported" : "Suggested")}
+    <div class="compare-actions">
+      <button type="button" class="btn btn-primary" data-action="compare-keep-both" ${attrs}>Keep both</button>
+      <button type="button" class="btn" data-action="compare-replace" ${attrs}>Replace mine with this</button>
+      <button type="button" class="btn" data-action="compare-skip" ${attrs}>Skip</button>
+    </div>
+    <p class="hint">Replace mine keeps your recipe in the plan, picks and favourites, with the new ingredients and method.</p>
+  `;
+}
+
+function suggestionView(batchEnc) {
+  const route = currentRoute();
+  const batchId = decodeURIComponent(batchEnc || "");
+  const key = decodeURIComponent((route.parts && route.parts[3]) || "");
+  const s = findSuggestion(batchId, key);
+  if (!s) return `<header class="topbar"><h1>Suggestion</h1></header><p class="empty">That suggestion is no longer available.</p><p><a class="btn" href="#/choose">Back to Choose and share</a></p>`;
+  const r = s.recipe;
+  const dup = similar.findSimilar(r, state.recipes);
+  const ings = (r.ingredients || []).map((ing) => `<li>${escapeHtml([formatQuantity(ing.quantity, ing.unit), ing.name].filter(Boolean).join(" "))}${ing.note ? ` <span class="muted">(${escapeHtml(ing.note)})</span>` : ""}</li>`).join("");
+  const steps = (Array.isArray(r.method) ? r.method : String(r.method || "").split(/\n+/)).filter(Boolean).map((m) => `<li>${escapeHtml(m)}</li>`).join("");
+  const decision = suggestionDecision(batchId, key);
+  return `
+    <header class="topbar recipes-topbar">
+      <div class="recipes-title"><h1>Suggestion</h1></div>
+      <div class="recipes-actions"><a class="btn btn-small" href="#/choose">Back</a></div>
+    </header>
+    ${flashHtml()}
+    <section class="card suggestion-detail">
+      <h2>${escapeHtml(r.title)}</h2>
+      <p class="muted">${escapeHtml([r.kit || "", r.totalTime ? `Time: ${r.totalTime}` : "", r.activeTime ? `Active: ${r.activeTime}` : "", `Serves ${r.servings || 4}`].filter(Boolean).join(" · "))}</p>
+      ${r.healthyNote ? `<p class="suggestion-healthy">${escapeHtml(r.healthyNote)}</p>` : ""}
+      ${dupStatusHtml(dup)}
+      <h3>Ingredients</h3>
+      <ul>${ings}</ul>
+      <h3>Method</h3>
+      <ol>${steps}</ol>
+    </section>
+    ${decision ? `<p class="muted">Already reviewed: ${escapeHtml(decision)}.</p>` : `<div class="compare-actions">
+      ${dup.kind === "none"
+        ? `<button type="button" class="btn btn-primary" data-action="suggestion-add" data-batch="${escapeHtml(batchId)}" data-key="${escapeHtml(key)}">Add to my recipes</button>`
+        : `<a class="btn btn-primary" href="#/choose/compare/${encodeURIComponent(batchId)}/${encodeURIComponent(key)}">Compare</a>`}
+      <button type="button" class="btn" data-action="suggestion-skip" data-batch="${escapeHtml(batchId)}" data-key="${escapeHtml(key)}">Skip</button>
+      <button type="button" class="btn" data-action="suggestion-to-choose" data-batch="${escapeHtml(batchId)}" data-key="${escapeHtml(key)}">Add to Choose list</button>
+    </div>`}
   `;
 }
 
@@ -1050,7 +1341,7 @@ function batchReviewView() {
         ${fromBundle ? "" : ""}
         ${choice}
         <div class="muted">${escapeHtml(meta)}</div>
-        ${already ? `<p class="muted batch-already">Already saved.${state.batchPicks ? " It won't be added twice." : fromBundle ? "" : " Untick it to skip a duplicate."}</p>` : ""}
+        ${fromBundle && !state.batchPicks ? batchDupHtml(d, i) : already ? `<p class="muted batch-already">Already saved.${state.batchPicks ? " It won't be added twice." : fromBundle ? "" : " Untick it to skip a duplicate."}</p>` : ""}
         <details>
           <summary>${(d.ingredients || []).length} ingredients${d.method ? " and method" : ""}</summary>
           <ul class="batch-ings">${ings || "<li>None found</li>"}</ul>
@@ -1914,6 +2205,14 @@ async function handleAction(action, btn, e) {
     go("/choose");
     return;
   }
+  if (action === "suggestion-add" || action === "suggestion-skip" || action === "suggestion-to-choose") {
+    await handleSuggestionAction(action, btn);
+    return;
+  }
+  if (action === "compare-keep-both" || action === "compare-replace" || action === "compare-skip") {
+    await handleCompareAction(action, btn);
+    return;
+  }
   if (action === "choose-send") {
     await sendChooseLink();
     return;
@@ -2508,10 +2807,21 @@ async function handleAction(action, btn, e) {
     const pickedIds = [];
     let reused = 0;
     let added = 0;
+    let replacedCount = 0;
     for (const draft of drafts) {
-      const existing = picksInfo ? existingByTitle.get(key(draft.title)) : null;
+      let existing = picksInfo ? existingByTitle.get(key(draft.title)) : null;
       let id;
-      if (existing) {
+      if (!picksInfo && draft.replaceId && state.recipes.some((r) => r.id === draft.replaceId)) {
+        // v20: Compare -> Replace mine with this, keeping the id.
+        const replaced = await storage.replaceRecipeKeepingId(draft.replaceId, draft);
+        id = replaced.id;
+        replacedCount += 1;
+      } else if (!picksInfo && state.batchFromBundle && !draft.keepBoth && existingByTitle.get(key(draft.title))) {
+        // v20: an exact title match that was kept is linked, not duplicated.
+        existing = existingByTitle.get(key(draft.title));
+        id = existing.id;
+        reused += 1;
+      } else if (existing) {
         // v17: a recipe that is already saved is linked, not duplicated.
         id = existing.id;
         reused += 1;
@@ -2572,7 +2882,7 @@ async function handleAction(action, btn, e) {
       go("/plan");
       return;
     }
-    state.flash = `Saved ${n} recipe${n === 1 ? "" : "s"}${asOnTheGo ? " as On the Go" : ""}.`;
+    state.flash = `Saved ${added} new recipe${added === 1 ? "" : "s"}${asOnTheGo ? " as On the Go" : ""}.${replacedCount ? ` ${replacedCount} replaced.` : ""}${reused ? ` ${reused} already saved, not duplicated.` : ""}`;
     go(asOnTheGo ? "/recipes?kind=onthego" : "/recipes?kind=meal");
     return;
   }
@@ -2895,6 +3205,17 @@ async function openBundleFromUrl() {
       const picks = !Array.isArray(parsed) && parsed.picks === true
         ? { label: String(parsed.picksLabel || ""), weekStart: String(parsed.weekStart || ""), from: String(parsed.from || ""), batchId: String(parsed.batchId || ""), pickedBy: String(parsed.pickedBy || "").trim().slice(0, 40) }
         : null;
+      // v20: a suggestions batch ({suggestions:true, batchId, label, recipes}) goes to Suggested for you.
+      if (!picks && !Array.isArray(parsed) && parsed.suggestions === true) {
+        const batchId = String(parsed.batchId || `link-${await swipe.encodeBundleZ(list.map((r) => r.title))}`).slice(0, 80);
+        await storage.addSuggestionBatch({ batchId, label: String(parsed.label || "Suggestions from a link"), recipes: list });
+        await loadSuggestionBatches();
+        await storage.clearPendingShare();
+        state.flash = `${list.length} suggestion${list.length === 1 ? "" : "s"} added to Suggested for you.`;
+        state.suggestionsOpen = true;
+        go("/choose");
+        return true;
+      }
       await openBundleBatch(list, { keepAll, picks });
       return true;
     }
@@ -2930,6 +3251,21 @@ async function openBundleBatch(list, opts = {}) {
   state.flash = "";
   await storage.clearPendingShare();
   go("/import/batch");
+}
+
+/** v20: duplicate / similar status for an imported bundle recipe, with Compare. */
+function batchDupHtml(d, i) {
+  const dup = similar.findSimilar(d, state.recipes);
+  const choice = d.replaceId ? " · will replace yours" : d.keepBoth ? " · keeping both" : d.decision === "skip" ? " · skipped" : "";
+  if (dup.kind === "exact") {
+    return `<p class="dup-status is-exact">Already in your recipes${escapeHtml(choice)}</p>
+      <a class="btn btn-small" href="#/choose/compare/import/${i}">Compare</a>`;
+  }
+  if (dup.kind === "similar") {
+    return `<p class="dup-status is-similar">Similar to ${escapeHtml(dup.match.title)}${escapeHtml(choice)}</p>
+      <a class="btn btn-small" href="#/choose/compare/import/${i}">Compare</a>`;
+  }
+  return "";
 }
 
 function draftFromParsed(parsed, source) {
@@ -3254,7 +3590,7 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
 /* v14: keep the app up to date. The worker is fetched fresh, checked on load and
    whenever the app comes back to the foreground, and the page reloads once when a
    new worker takes over. None of this touches saved recipes or lists. */
-export const APP_VERSION = Number(window.APP_VERSION) || 19;
+export const APP_VERSION = Number(window.APP_VERSION) || 20;
 let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
@@ -3545,4 +3881,5 @@ document.addEventListener("toggle", (e) => {
   if (!el || !el.classList) return;
   if (el.classList.contains("van-week-compact")) state.vanWeekOpen = el.open;
   if (el.classList.contains("choose-message")) state.chooseMessageOpen = el.open;
+  if (el.classList.contains("suggestions-section")) state.suggestionsOpen = el.open;
 }, true);

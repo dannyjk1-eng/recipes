@@ -1,0 +1,319 @@
+{
+  "batchId": "suggestions-1",
+  "label": "Suggestions · 15 Dec 2026",
+  "suggestions": true,
+  "recipes": [
+    {
+      "id": "s1-pork-apple-traybake",
+      "title": "Pork, apple and sweet potato traybake",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "50 min",
+      "kit": "Oven",
+      "healthyNote": "Pork loin is a lean cut, and sweet potato, apple and red onion add fibre and veg.",
+      "method": [
+        "Heat the oven to 200°C / 180°C fan / Gas 6.",
+        "Toss the sweet potato, red onion and apple wedges with the oil, smoked paprika and dried thyme in a large roasting tin.",
+        "Roast for 20 minutes.",
+        "Nestle the pork steaks among the vegetables, brush with a little mustard and season with pepper.",
+        "Roast for 18–20 minutes more, until the pork is cooked through with no pink in the middle and the sweet potato is tender.",
+        "Rest for 3 minutes and serve with the greens."
+      ],
+      "ingredients": [
+        { "name": "Pork loin steaks", "quantity": 4, "unit": "", "aisle": "meat" },
+        { "name": "Sweet potatoes", "quantity": 700, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Apples", "quantity": 2, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Red onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Smoked paprika", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Dried thyme", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "English mustard", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-prawn-pea-orzo",
+      "title": "One-pan prawn, pea and lemon orzo",
+      "servings": 4,
+      "activeTime": "25 min",
+      "totalTime": "25 min",
+      "kit": "Hob (large frying pan)",
+      "healthyNote": "Prawns are low in fat and high in protein, and the peas and spinach add veg in one pan.",
+      "method": [
+        "Melt the butter with the oil in a large frying pan over a medium heat. Add the onion and cook for 5 minutes until soft.",
+        "Add the garlic and cook for 1 minute.",
+        "Stir in the orzo, then pour in the stock. Simmer gently for 10–12 minutes, stirring often, until the orzo is tender and most of the stock is absorbed.",
+        "Stir in the prawns and peas and cook for 3–4 minutes, until the prawns are pink and cooked through.",
+        "Take off the heat and stir in the spinach, lemon zest, lemon juice and parsley. Season with black pepper and serve."
+      ],
+      "ingredients": [
+        { "name": "Orzo", "quantity": 300, "unit": "g", "aisle": "cupboard" },
+        { "name": "Raw king prawns", "quantity": 300, "unit": "g", "aisle": "frozen" },
+        { "name": "Peas", "quantity": 150, "unit": "g", "aisle": "frozen" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Garlic", "quantity": 2, "unit": "clove", "aisle": "fruit and veg" },
+        { "name": "Vegetable stock", "quantity": 750, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Spinach", "quantity": 100, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Lemon", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Butter", "quantity": 15, "unit": "g", "aisle": "dairy" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Parsley", "quantity": "", "unit": "", "aisle": "fruit and veg", "note": "small bunch, optional" }
+      ],
+      "tags": ["one pot"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-cod-chorizo-butter-bean-stew",
+      "title": "Cod, chorizo and butter bean stew",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "35 min",
+      "kit": "Hob (large pan)",
+      "healthyNote": "Cod is a lean white fish, and butter beans bring fibre and plant protein.",
+      "method": [
+        "Heat the oil in a large pan over a medium heat. Add the chorizo and cook for 3 minutes until it releases its oil.",
+        "Add the onion and pepper and cook for 6 minutes until softened. Add the garlic and smoked paprika and cook for 1 minute.",
+        "Add the tomatoes, butter beans and stock. Bring to a simmer and cook for 10 minutes.",
+        "Season the cod, cut into large chunks, and nestle it into the sauce. Cover and simmer gently for 6–8 minutes, until the fish flakes easily.",
+        "Sprinkle with parsley and serve with crusty bread."
+      ],
+      "ingredients": [
+        { "name": "Cod fillets", "quantity": 500, "unit": "g", "aisle": "fish" },
+        { "name": "Chorizo", "quantity": 80, "unit": "g", "aisle": "meat" },
+        { "name": "Butter beans", "quantity": 2, "unit": "tin", "aisle": "cupboard", "note": "drained" },
+        { "name": "Chopped tomatoes", "quantity": 1, "unit": "tin", "aisle": "cupboard" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Red pepper", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Garlic", "quantity": 2, "unit": "clove", "aisle": "fruit and veg" },
+        { "name": "Smoked paprika", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Vegetable stock", "quantity": 200, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Parsley", "quantity": "", "unit": "", "aisle": "fruit and veg", "note": "optional" },
+        { "name": "Crusty bread", "quantity": 1, "unit": "", "aisle": "bakery", "note": "to serve, optional" }
+      ],
+      "tags": ["one pot"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-turkey-courgette-meatballs",
+      "title": "Turkey and courgette meatballs in tomato sauce",
+      "servings": 4,
+      "activeTime": "25 min",
+      "totalTime": "40 min",
+      "kit": "Oven and hob",
+      "healthyNote": "Turkey mince is lean, and grated courgette keeps the meatballs moist while adding veg.",
+      "method": [
+        "Heat the oven to 200°C / 180°C fan / Gas 6.",
+        "Squeeze the grated courgette in a clean tea towel to remove excess water.",
+        "Mix the turkey mince, courgette, breadcrumbs, egg, garlic and dried oregano in a bowl. Season with pepper and shape into about 20 meatballs.",
+        "Place on a lined baking tray and bake for 18–20 minutes, until cooked through.",
+        "Meanwhile, heat the oil in a pan, add the onion and cook for 5 minutes. Add the passata, a pinch of sugar and the basil, and simmer for 10 minutes.",
+        "Add the meatballs to the sauce and simmer for 5 minutes. Serve with pasta."
+      ],
+      "ingredients": [
+        { "name": "Turkey mince", "quantity": 500, "unit": "g", "aisle": "meat" },
+        { "name": "Courgette", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Breadcrumbs", "quantity": 40, "unit": "g", "aisle": "cupboard" },
+        { "name": "Egg", "quantity": 1, "unit": "", "aisle": "dairy" },
+        { "name": "Garlic", "quantity": 2, "unit": "clove", "aisle": "fruit and veg" },
+        { "name": "Dried oregano", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Passata", "quantity": 500, "unit": "g", "aisle": "cupboard" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Dried basil", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Pasta", "quantity": 350, "unit": "g", "aisle": "cupboard", "note": "to serve" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-beef-mushroom-pepper-stroganoff",
+      "title": "Beef, mushroom and pepper stroganoff",
+      "servings": 4,
+      "activeTime": "30 min",
+      "totalTime": "30 min",
+      "kit": "Hob (large frying pan)",
+      "healthyNote": "Lean beef strips with mushrooms and peppers, finished with lighter crème fraîche.",
+      "method": [
+        "Cook the rice or pasta according to the pack instructions.",
+        "Toss the beef strips in the cornflour and season with pepper.",
+        "Heat the oil in a large frying pan over a high heat. Brown the beef in two batches for 2 minutes each, then set aside.",
+        "Lower the heat to medium, add the onion and mushrooms and cook for 5 minutes. Add the pepper and cook for 3 minutes more.",
+        "Stir in the paprika, then add the stock. Simmer for 5 minutes.",
+        "Return the beef to the pan, stir in the crème fraîche and warm through without boiling. Serve with the rice or pasta."
+      ],
+      "ingredients": [
+        { "name": "Beef strips", "quantity": 500, "unit": "g", "aisle": "meat", "note": "lean" },
+        { "name": "Mushrooms", "quantity": 250, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Red pepper", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Cornflour", "quantity": 1, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Paprika", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Beef stock", "quantity": 250, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Half-fat crème fraîche", "quantity": 150, "unit": "ml", "aisle": "dairy" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Rice", "quantity": 300, "unit": "g", "aisle": "cupboard", "note": "or pasta, to serve" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": [],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-instant-pot-sausage-bean-hotpot",
+      "title": "Instant Pot sausage, butter bean and root vegetable hotpot",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "40 min",
+      "kit": "Instant Pot (5.7 L or larger)",
+      "healthyNote": "Pork sausages with butter beans, carrots and swede make a filling one-pot meal with plenty of veg.",
+      "method": [
+        "Press Sauté and heat the oil. Brown the sausages for 5 minutes, turning, then lift them out.",
+        "Add the onion and cook for 3 minutes. Add the garlic and dried thyme and cook for 1 minute. Press Cancel.",
+        "Add the carrots, swede, butter beans, tomatoes and stock, and scrape the base. Slice the sausages and put them back on top.",
+        "Lock the lid, set the valve to Sealing and cook on High Pressure for 8 minutes.",
+        "Let the pressure release naturally for 5 minutes, then turn the valve to Venting to release the rest.",
+        "Stir gently, season with pepper and serve."
+      ],
+      "ingredients": [
+        { "name": "Pork sausages", "quantity": 8, "unit": "", "aisle": "meat" },
+        { "name": "Butter beans", "quantity": 1, "unit": "tin", "aisle": "cupboard", "note": "drained" },
+        { "name": "Carrots", "quantity": 3, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Swede", "quantity": 300, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Garlic", "quantity": 2, "unit": "clove", "aisle": "fruit and veg" },
+        { "name": "Chopped tomatoes", "quantity": 1, "unit": "tin", "aisle": "cupboard" },
+        { "name": "Vegetable stock", "quantity": 300, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Dried thyme", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": ["Instant Pot / pressure cooker", "one pot"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-instant-pot-thai-salmon-curry",
+      "title": "Instant Pot Thai-style salmon and green bean curry",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "30 min",
+      "kit": "Instant Pot (5.7 L or larger)",
+      "healthyNote": "Salmon is an oily fish, rich in omega-3 fats, served with green beans and peppers in a light coconut sauce.",
+      "method": [
+        "Cook the rice according to the pack instructions.",
+        "Press Sauté and add the Thai curry paste. Cook for 1 minute, stirring.",
+        "Pour in the coconut milk and stock, add the peppers and scrape the base. Press Cancel.",
+        "Lock the lid, set the valve to Sealing and cook on High Pressure for 2 minutes. Turn the valve to Venting to release the pressure.",
+        "Press Sauté, add the green beans and simmer for 3 minutes.",
+        "Cut the salmon into large chunks, add it with the lime juice and simmer gently for 4–5 minutes, until the salmon is cooked through. Serve with the rice and coriander."
+      ],
+      "ingredients": [
+        { "name": "Salmon fillets", "quantity": 4, "unit": "", "aisle": "fish" },
+        { "name": "Thai green curry paste", "quantity": 3, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Light coconut milk", "quantity": 1, "unit": "tin", "aisle": "cupboard" },
+        { "name": "Vegetable stock", "quantity": 150, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Green beans", "quantity": 200, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Red pepper", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Lime", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Rice", "quantity": 300, "unit": "g", "aisle": "cupboard", "note": "to serve" },
+        { "name": "Coriander", "quantity": "", "unit": "", "aisle": "fruit and veg", "note": "optional" }
+      ],
+      "tags": ["Instant Pot / pressure cooker"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-slow-cooker-pulled-pork",
+      "title": "Slow cooker pulled pork with peppers",
+      "servings": 4,
+      "activeTime": "15 min",
+      "totalTime": "8 hr 15 min",
+      "kit": "Slow cooker",
+      "healthyNote": "Lean pork shoulder cooked slowly, served with peppers and onions rather than lots of sauce.",
+      "method": [
+        "Mix the smoked paprika, ground cumin, garlic granules and dried oregano in a small bowl and rub all over the pork.",
+        "Put the onion and peppers in the slow cooker, pour in the passata and stock, and sit the pork on top.",
+        "Cover and cook on Low for 8 hours (or High for 4–5 hours), until the pork pulls apart easily.",
+        "Lift out the pork, shred it with two forks and stir it back into the peppers and sauce. Season with pepper.",
+        "Serve in wholemeal rolls with a spoonful of the peppers."
+      ],
+      "ingredients": [
+        { "name": "Pork shoulder joint", "quantity": 900, "unit": "g", "aisle": "meat", "note": "boneless" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Peppers", "quantity": 2, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Passata", "quantity": 350, "unit": "g", "aisle": "cupboard" },
+        { "name": "Vegetable stock", "quantity": 100, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Smoked paprika", "quantity": 2, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Ground cumin", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Garlic granules", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Dried oregano", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Wholemeal rolls", "quantity": 4, "unit": "", "aisle": "bakery", "note": "to serve" }
+      ],
+      "tags": ["slow cooker"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-slow-cooker-lamb-apricot-stew",
+      "title": "Slow cooker lamb and apricot stew with couscous",
+      "servings": 4,
+      "activeTime": "20 min",
+      "totalTime": "8 hr 20 min",
+      "kit": "Slow cooker",
+      "healthyNote": "Lean lamb with carrots, chickpeas and a few dried apricots for gentle sweetness and fibre.",
+      "method": [
+        "Toss the lamb in the flour, ground cinnamon and ground cumin, and season with pepper.",
+        "Put the lamb, onion, carrots and chickpeas in the slow cooker. Add the apricots, tomatoes and stock and stir.",
+        "Cover and cook on Low for 8 hours (or High for 4 hours), until the lamb is tender.",
+        "About 10 minutes before serving, put the couscous in a bowl, pour over the boiling water, cover and leave for 5 minutes, then fluff with a fork.",
+        "Stir the spinach into the stew until wilted, then serve with the couscous."
+      ],
+      "ingredients": [
+        { "name": "Diced lamb", "quantity": 650, "unit": "g", "aisle": "meat", "note": "lean" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Carrots", "quantity": 3, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Chickpeas", "quantity": 1, "unit": "tin", "aisle": "cupboard", "note": "drained" },
+        { "name": "Dried apricots", "quantity": 60, "unit": "g", "aisle": "cupboard" },
+        { "name": "Chopped tomatoes", "quantity": 1, "unit": "tin", "aisle": "cupboard" },
+        { "name": "Lamb stock", "quantity": 400, "unit": "ml", "aisle": "cupboard" },
+        { "name": "Plain flour", "quantity": 1, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Ground cinnamon", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Ground cumin", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Spinach", "quantity": 80, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Couscous", "quantity": 250, "unit": "g", "aisle": "cupboard" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": ["slow cooker"],
+      "kind": "meal"
+    },
+    {
+      "id": "s1-gammon-egg-potato-hash",
+      "title": "Gammon, egg and potato hash",
+      "servings": 4,
+      "activeTime": "30 min",
+      "totalTime": "35 min",
+      "kit": "Hob (large frying pan)",
+      "healthyNote": "A quick pan meal using potatoes, peppers and spinach, topped with eggs for protein.",
+      "method": [
+        "Put the potatoes in a pan of water, bring to the boil and simmer for 10 minutes until just tender. Drain.",
+        "Heat the oil in a large frying pan over a medium heat. Add the onion and peppers and cook for 5 minutes.",
+        "Add the potatoes and cook for 8 minutes, turning now and then, until golden.",
+        "Stir in the gammon and smoked paprika and cook for 3 minutes. Stir in the spinach until wilted.",
+        "Make 4 spaces in the hash, crack an egg into each, cover and cook for 5–6 minutes, until the whites are set. Season with pepper and serve."
+      ],
+      "ingredients": [
+        { "name": "White potatoes", "quantity": 800, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Gammon steaks", "quantity": 2, "unit": "", "aisle": "meat" },
+        { "name": "Eggs", "quantity": 4, "unit": "", "aisle": "dairy" },
+        { "name": "Onion", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Red pepper", "quantity": 1, "unit": "", "aisle": "fruit and veg" },
+        { "name": "Spinach", "quantity": 80, "unit": "g", "aisle": "fruit and veg" },
+        { "name": "Smoked paprika", "quantity": 1, "unit": "tsp", "aisle": "cupboard" },
+        { "name": "Olive oil", "quantity": 1, "unit": "tbsp", "aisle": "cupboard" },
+        { "name": "Black pepper", "quantity": "", "unit": "", "aisle": "cupboard" }
+      ],
+      "tags": [],
+      "kind": "meal"
+    }
+  ]
+}

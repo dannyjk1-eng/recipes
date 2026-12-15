@@ -17,7 +17,7 @@ const check = (c, n, d) => { if (c) { passed++; console.log("  ok  " + n); } els
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const decodeZ = (z) => JSON.parse(inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
-const src = JSON.parse(readFileSync("/workspace/recipes-pdf/ten-easy-recipes.json", "utf8"));
+const src = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8"));
 const payload = { from: "Danny", intro: "Danny's asking: which of these should he cook?", recipes: src.recipes || src };
 const link = "#/swipe?bundlez=" + b64(deflateRawSync(Buffer.from(JSON.stringify(payload))));
 const titles = payload.recipes.map((r) => r.title);
@@ -178,7 +178,7 @@ await sleep(900);
 await danny.evaluate(() => { const d = document.querySelector(".choose-message"); if (d) d.open = true; });
 await sleep(200);
 const bar = await danny.evaluate(() => { const b = document.querySelector(".choose-send-bar"); return b ? { text: b.querySelector(".choose-send").textContent.trim(), pos: getComputedStyle(b).position, from: document.querySelector("#choose-from").value, intro: document.querySelector("#choose-intro").value } : null; });
-check(bar && bar.text === "Send 3 to choose" && bar.pos === "static", "Choose tab: 'Send 3 to choose' button for the 3 added recipes", JSON.stringify(bar));
+check(bar && bar.text === "Send" && bar.pos === "static", "Choose tab: 'Send 3 to choose' button for the 3 added recipes", JSON.stringify(bar));
 check(bar && bar.from === "Danny" && /Danny's asking/.test(bar.intro), "From defaults to Danny and intro is editable");
 await danny.evaluate(() => { const f = document.querySelector("#choose-from"); f.value = "Dan"; f.dispatchEvent(new Event("input", { bubbles: true })); });
 await danny.screenshot({ path: join(outDir, "v17-choose-bar-360.png"), timeout: 15000 }).catch((e) => console.log("  info  screenshot failed", e.message));

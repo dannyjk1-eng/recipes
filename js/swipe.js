@@ -17,7 +17,7 @@ export function normaliseSwipePayload(parsed) {
   }));
   return {
     from: String(obj.from || "Danny").trim() || "Danny",
-    intro: String(obj.intro || "").trim(),
+    intro: String(obj.intro || "").trim() || SWIPE_TITLE,
     recipes,
   };
 }
@@ -60,7 +60,7 @@ export function picksMessage(sw) {
   const { from } = sw.payload;
   const yes = sw.payload.recipes.filter((_, i) => sw.choices[i] === "yes").map((r) => r.title);
   const no = sw.payload.recipes.filter((_, i) => sw.choices[i] === "no").map((r) => r.title);
-  const lines = [`My picks for ${from}`, "", `Yes, please cook (${yes.length}):`];
+  const lines = [`Choose your recipes: my picks for ${from}`, "", `Yes, please cook (${yes.length}):`];
   if (yes.length) yes.forEach((t) => lines.push("✓ " + t)); else lines.push("(none)");
   lines.push("", `No, not for me (${no.length}):`);
   if (no.length) no.forEach((t) => lines.push("✗ " + t)); else lines.push("(none)");
@@ -68,9 +68,42 @@ export function picksMessage(sw) {
 }
 
 export const APP_BASE_URL = "https://dannyjk1-eng.github.io/recipes/";
-export const ADD_LINK_LABEL = "Add these to your recipes:";
+export const ADD_LINK_LABEL = "Add these to your recipes and this week's picks:";
+export const SWIPE_TITLE = "Choose your recipes";
 /** Keep the add-back link comfortably short for messaging apps. */
-export const ADD_LINK_MAX = 6000;
+export const ADD_LINK_MAX = 8000;
+
+export function newBatchId() {
+  try {
+    if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
+  } catch { /* fall through */ }
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+/** v17: build a Choose your recipes link from saved recipes. Drops methods first if the link is too long. */
+export async function buildChooseLink(recipes, { from = "Danny", intro = "", base = APP_BASE_URL } = {}) {
+  const clean = recipes.map((r) => {
+    const out = cleanRecipe({
+      title: r.title,
+      servings: r.servings,
+      totalTime: r.totalTime || r.cookTime || "",
+      kit: r.kitNeeded || "",
+      healthyNote: r.description || "",
+      ingredients: (r.ingredients || []).map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, aisle: i.aisle, note: i.note })),
+      method: Array.isArray(r.method) ? r.method : String(r.method || ""),
+      kind: r.kind || "meal",
+    });
+    return out;
+  });
+  const make = async (list) => base + "#/swipe?bundlez=" + await encodeBundleZ({ from: from || "Danny", intro: intro || SWIPE_TITLE, recipes: list });
+  let url = await make(clean);
+  let trimmed = false;
+  if (url.length > ADD_LINK_MAX) {
+    trimmed = true;
+    url = await make(clean.map(({ method, ...rest }) => rest));
+  }
+  return { url, trimmed };
+}
 
 export function bytesToBase64Url(bytes) {
   let bin = "";
@@ -94,34 +127,75 @@ function cleanIngredient(ing) {
   return out;
 }
 
-/** Full recipe data for the add-back link. level 1 drops healthyNote/kit text; level 2 also drops times. */
-export function yesRecipesForLink(sw, level = 0) {
-  return sw.payload.recipes.filter((_, i) => sw.choices[i] === "yes").map((r) => {
-    const out = { ...r };
-    delete out.healthy_note; delete out.kit_needed;
-    out.ingredients = (r.ingredients || []).map(cleanIngredient);
-    if (level >= 1) { delete out.healthyNote; delete out.kit; }
-    if (level >= 2) { delete out.totalTime; delete out.activeTime; }
-    for (const k of Object.keys(out)) if (out[k] === "" || out[k] == null || (Array.isArray(out[k]) && !out[k].length)) delete out[k];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Monday of the week containing `date`, as YYYY-MM-DD in local time. */
+export function mondayIsoLocal(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** "Week of 14 Dec 2026" */
+export function weekLabel(weekStartIso) {
+  const [y, m, d] = String(weekStartIso).split("-").map(Number);
+  if (!y || !m || !d) return "This week";
+  return `Week of ${d} ${MONTHS[m - 1]} ${y}`;
+}
+
+function cleanRecipe(r) {
+  const out = { ...r };
+  delete out.healthy_note; delete out.kit_needed; delete out.picked;
+  out.ingredients = (r.ingredients || []).map(cleanIngredient);
+  for (const k of Object.keys(out)) if (out[k] === "" || out[k] == null || (Array.isArray(out[k]) && !out[k].length)) delete out[k];
+  return out;
+}
+
+/**
+ * v17: every recipe in the batch, flagged picked true/false.
+ * level 1 drops the method from recipes that were not picked.
+ */
+export function allRecipesForLink(sw, level = 0) {
+  return sw.payload.recipes.map((r, i) => {
+    const picked = sw.choices[i] === "yes";
+    const out = cleanRecipe(r);
+    if (level >= 1 && !picked) delete out.method;
+    out.picked = picked;
     return out;
   });
 }
 
-/** Link that opens the Yes recipes in the batch import, all marked Keep. */
-export async function addYesLink(sw, base = APP_BASE_URL) {
-  if (!sw.choices.some((c) => c === "yes")) return "";
+/** Link that opens all recipes in the batch import, all marked Keep, with the picks flagged. */
+export async function addPicksLink(sw, base = APP_BASE_URL, now = new Date()) {
+  if (!sw.payload.recipes.length) return { url: "", trimmed: false };
+  const weekStart = mondayIsoLocal(now);
+  if (!sw.batchId) sw.batchId = newBatchId();
   let url = "";
-  for (const level of [0, 1, 2]) {
-    url = base + "#/add?bundlez=" + await encodeBundleZ({ keep: true, recipes: yesRecipesForLink(sw, level) });
+  let trimmed = false;
+  for (const level of [0, 1]) {
+    const payload = {
+      keep: true,
+      picks: true,
+      picksLabel: weekLabel(weekStart),
+      weekStart,
+      from: sw.payload.from,
+      batchId: sw.batchId,
+      recipes: allRecipesForLink(sw, level),
+    };
+    url = base + "#/add?bundlez=" + await encodeBundleZ(payload);
+    trimmed = level >= 1;
     if (url.length <= ADD_LINK_MAX) break;
   }
-  return url;
+  return { url, trimmed };
 }
 
-export async function buildPicksMessage(sw, base = APP_BASE_URL) {
+export async function buildPicksMessage(sw, base = APP_BASE_URL, now = new Date()) {
   let msg = picksMessage(sw);
-  const link = await addYesLink(sw, base);
-  if (link) msg += "\n\n" + ADD_LINK_LABEL + "\n" + link;
+  const { url, trimmed } = await addPicksLink(sw, base, now);
+  if (url) {
+    msg += "\n\n" + ADD_LINK_LABEL + "\n" + url;
+    if (trimmed) msg += "\n(To keep the link short, the method is left out of the recipes marked No. The ingredients are still there.)";
+  }
   return msg;
 }
 
@@ -181,7 +255,7 @@ export function cardHtml(r, i, total) {
 export function swipeViewHtml(sw, opts = {}) {
   if (!sw || sw.error || !sw.payload || !sw.payload.recipes.length) {
     return `<div class="swipe-page">
-      <header class="topbar"><h1>Recipe picks</h1></header>
+      <header class="topbar"><h1>Choose your recipes</h1></header>
       <p class="empty">${esc((sw && sw.error) || "This link could not be read. Ask for a new link.")}</p>
     </div>`;
   }

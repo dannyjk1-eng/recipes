@@ -6,7 +6,7 @@
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
 
 const DB_NAME = "djk-recipes";
-const DB_VERSION = 1;
+const DB_VERSION = 3; // v17 adds weekly_picks and swipe_results; existing stores are only created when missing.
 
 const STORES = [
   "profiles",
@@ -25,6 +25,8 @@ const STORES = [
   "scan_log",
   "pending_shares",
   "meta",
+  "weekly_picks",
+  "swipe_results",
 ];
 
 let dbPromise = null;
@@ -832,4 +834,92 @@ export async function getMeta(key, fallback = null) {
 
 export async function setMeta(key, value) {
   return put("meta", { id: key, value });
+}
+
+/* ---- v17: weekly picks from "Choose your recipes" swipe links ---------- */
+
+export async function listWeeklyPicks() {
+  const all = await getAll("weekly_picks");
+  return all.sort((a, b) => String(b.weekStart || "").localeCompare(String(a.weekStart || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+
+export async function getWeeklyPick(id) {
+  return (await getAll("weekly_picks")).find((p) => p.id === id) || null;
+}
+
+/** Save a week's picks. Re-importing the same week replaces that week's record instead of adding another. */
+export async function saveWeeklyPick(record) {
+  const all = await getAll("weekly_picks");
+  const existing = record.id
+    ? all.find((p) => p.id === record.id)
+    : all.find((p) => p.weekStart === record.weekStart && String(p.from || "") === String(record.from || ""));
+  const timestamp = nowIso();
+  const saved = {
+    ...(existing || {}),
+    ...record,
+    id: existing ? existing.id : (record.id || newId()),
+    recipeIds: Array.from(new Set(record.recipeIds || [])),
+    dismissed: Boolean(record.dismissed),
+    created_at: existing ? existing.created_at : timestamp,
+    updated_at: timestamp,
+  };
+  await put("weekly_picks", saved);
+  return saved;
+}
+
+export async function setWeeklyPickDismissed(id, dismissed) {
+  const rec = await getWeeklyPick(id);
+  if (!rec) return null;
+  const saved = { ...rec, dismissed: Boolean(dismissed), updated_at: nowIso() };
+  await put("weekly_picks", saved);
+  return saved;
+}
+
+export async function deleteWeeklyPick(id) {
+  await remove("weekly_picks", id);
+}
+
+/**
+ * Record per-recipe swipe results for one imported batch.
+ * Returns false (and records nothing) if this batch id was already imported.
+ */
+export async function recordSwipeResults(batchId, results) {
+  const all = await getAll("swipe_results");
+  if (batchId && all.some((r) => r.batchId === batchId)) return false;
+  const timestamp = nowIso();
+  for (const r of results) {
+    await put("swipe_results", {
+      id: newId(),
+      batchId: batchId || "",
+      recipeId: r.recipeId,
+      title: r.title || "",
+      picked: Boolean(r.picked),
+      weekStart: r.weekStart || "",
+      label: r.label || "",
+      from: r.from || "",
+      created_at: timestamp,
+      updated_at: timestamp,
+    });
+  }
+  return true;
+}
+
+export async function listSwipeResults() {
+  return getAll("swipe_results");
+}
+
+/** Per-recipe totals: yes, no, offered, yes %. Keyed by recipe id, falling back to title. */
+export function summariseSwipeResults(results, recipes = []) {
+  const byId = new Map(recipes.map((r) => [r.id, r]));
+  const byTitle = new Map(recipes.map((r) => [String(r.title || "").trim().toLowerCase(), r]));
+  const map = new Map();
+  for (const r of results) {
+    const live = byId.get(r.recipeId) || byTitle.get(String(r.title || "").trim().toLowerCase());
+    const key = live ? live.id : "title:" + String(r.title || "").trim().toLowerCase();
+    if (!map.has(key)) map.set(key, { key, recipeId: live ? live.id : "", title: live ? live.title : r.title, yes: 0, no: 0, offered: 0 });
+    const row = map.get(key);
+    row.offered += 1;
+    if (r.picked) row.yes += 1; else row.no += 1;
+  }
+  return Array.from(map.values()).map((row) => ({ ...row, pct: row.offered ? Math.round((row.yes / row.offered) * 100) : 0 }));
 }

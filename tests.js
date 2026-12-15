@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(16, swSource), "service worker cache is djk-recipes-v16");
+assert(swIsVersion(17, swSource), "service worker cache is djk-recipes-v17");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(16, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(17, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(16, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(17, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(16, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(17, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(16, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(17, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(16, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v16 and precaches weaning data");
+  assert(swIsVersion(17, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v17 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(16, swText), "service worker cache is djk-recipes-v16");
+  assert(swIsVersion(17, swText), "service worker cache is djk-recipes-v17");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 16, "app version is 16");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 17, "app version is 17");
 }
 
 section("v16 swipe yes/no links");
@@ -1595,13 +1595,14 @@ section("v16 swipe yes/no links");
   assert(sw.choices[1] === "yes", "tapping a pick in the summary flips it");
   S.flipChoice(sw, 1);
   const msg = await S.buildPicksMessage(sw);
-  assert(msg.startsWith("My picks for Danny") && msg.includes("✓ Tomato and basil soup") && msg.includes("✗ Traybake"), "message lists Yes and No recipes");
-  const link = (msg.match(/Add these to your recipes:\n(\S+)/) || [])[1] || "";
+  assert(msg.startsWith("Choose your recipes: my picks for Danny") && msg.includes("✓ Tomato and basil soup") && msg.includes("✗ Traybake"), "message lists Yes and No recipes");
+  const link = (msg.match(/Add these to your recipes and this week's picks:\n(\S+)/) || [])[1] || "";
   assert(link.startsWith("https://dannyjk1-eng.github.io/recipes/#/add?bundlez="), "message ends with the labelled add-back link");
   const { inflateRawSync } = await import("node:zlib");
   const z = link.split("bundlez=")[1] || "";
   const back = JSON.parse(inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
-  assert(back.keep === true && back.recipes.length === 2 && back.recipes[0].title === "Tomato and basil soup" && back.recipes[1].title === "Dhal", "add-back link carries only the Yes recipes, marked keep");
+  assert(back.keep === true && back.picks === true && back.recipes.length === 3 && back.recipes.map((r) => r.picked).join() === "true,false,true", "add-back link carries all recipes flagged picked true/false");
+  assert(/^Week of \d{1,2} \w{3} \d{4}$/.test(back.picksLabel) && back.from === "Danny" && /^\d{4}-\d{2}-\d{2}$/.test(back.weekStart), "add-back link carries the week label, week start and sender");
   assert(back.recipes[0].ingredients.length === 1 && back.recipes[0].method.length > 0, "add-back recipes keep ingredients and method");
   const sum = S.swipeViewHtml(sw, { canShare: false });
   assert(sum.includes("Send my picks to Danny") && sum.includes("swipe-send-bar"), "summary has the prominent send button in a sticky bar");
@@ -1615,6 +1616,76 @@ section("v16 swipe yes/no links");
   assert(/keepAll/.test(appSrc) && /decision: "keep"/.test(appSrc), "returned picks open the batch review marked Keep");
   assert(/parsed\.kit \|\| ""/.test(appSrc), "kit from a swipe payload is saved as kitNeeded");
   assert(readFileSync("sw.js", "utf8").includes("./js/swipe.js"), "swipe module is precached for offline");
+}
+
+section("v17 weekly picks storage");
+{
+  // Upgrade from a v1 database keeps existing data and adds weekly_picks.
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.open("djk-recipes-upgrade-test", 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore("recipes", { keyPath: "id" }); };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction("recipes", "readwrite");
+      tx.objectStore("recipes").put({ id: "r1", title: "Kept recipe" });
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const upgraded = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("djk-recipes-upgrade-test", 2);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("weekly_picks")) req.result.createObjectStore("weekly_picks", { keyPath: "id" }); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const kept = await new Promise((resolve) => { const r = upgraded.transaction("recipes").objectStore("recipes").get("r1"); r.onsuccess = () => resolve(r.result); });
+  assert(kept && kept.title === "Kept recipe" && upgraded.objectStoreNames.contains("weekly_picks"), "v2 upgrade keeps existing recipes and adds weekly_picks");
+  upgraded.close();
+  const db = await storage.openDb();
+  assert(db.version === 3 && db.objectStoreNames.contains("weekly_picks") && db.objectStoreNames.contains("swipe_results"), "app database is version 3 with weekly_picks and swipe_results");
+  const a = await storage.saveWeeklyPick({ label: "Week of 14 Dec 2026", weekStart: "2026-12-14", from: "swipe", recipeIds: ["x", "y", "x"] });
+  const b = await storage.saveWeeklyPick({ label: "Week of 14 Dec 2026", weekStart: "2026-12-14", from: "swipe", recipeIds: ["y"] });
+  assert(a.id === b.id && b.recipeIds.join() === "y", "re-saving the same week replaces that week's record");
+  await storage.setWeeklyPickDismissed(a.id, true);
+  assert((await storage.getWeeklyPick(a.id)).dismissed === true, "a week can be dismissed");
+  await storage.deleteWeeklyPick(a.id);
+  assert((await storage.getWeeklyPick(a.id)) === null, "a week can be cleared");
+  const S = await import("./js/swipe.js");
+  assert(S.weekLabel("2026-12-14") === "Week of 14 Dec 2026", "week label uses UK date format");
+  assert(S.mondayIsoLocal(new Date(2026, 11, 15)) === "2026-12-14" && S.mondayIsoLocal(new Date(2026, 11, 20)) === "2026-12-14", "Monday of the current week is found");
+  assert(!/indexedDB\.open\("djk-recipes", 1\)/.test(readFileSync("sw.js", "utf8")), "share target opens the database without forcing version 1");
+}
+
+section("v17 choose link and swipe metrics");
+{
+  const S = await import("./js/swipe.js");
+  const saved = [
+    { id: "a", title: "Soup", servings: 4, kitNeeded: "Gas hob", method: "Cook the soup. ".repeat(20), ingredients: [{ name: "Onion", quantity: 1, unit: "", aisle: "fruit and veg" }], kind: "meal" },
+    { id: "b", title: "Curry", servings: 4, method: "Cook the curry.", ingredients: [], kind: "meal" },
+  ];
+  const link = await S.buildChooseLink(saved, { from: "Danny", intro: "Pick some" });
+  assert(link.url.startsWith("https://dannyjk1-eng.github.io/recipes/#/swipe?bundlez=") && !link.trimmed, "choose link is a swipe bundlez link");
+  const { inflateRawSync } = await import("node:zlib");
+  const dec = (u) => JSON.parse(inflateRawSync(Buffer.from(u.split("bundlez=")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
+  const d = dec(link.url);
+  assert(d.from === "Danny" && d.intro === "Pick some" && d.recipes.length === 2 && d.recipes[0].kit === "Gas hob" && d.recipes[0].ingredients[0].name === "Onion", "choose link carries from, intro, kit and ingredients");
+  const big = Array.from({ length: 400 }, (_, i) => ({ id: "x" + i, title: "Recipe " + i + " " + Math.random().toString(36), servings: 4, method: Array.from({ length: 60 }, () => Math.random().toString(36)).join(" "), ingredients: [] }));
+  const long = await S.buildChooseLink(big, { from: "Danny" });
+  assert(long.trimmed && dec(long.url).recipes.every((r) => !r.method), "a too-long choose link drops the methods first", String(long.url.length));
+
+  assert(await storage.recordSwipeResults("batch-1", [{ recipeId: "r1", title: "Soup", picked: true }, { recipeId: "r2", title: "Curry", picked: false }]), "first import records results");
+  assert((await storage.recordSwipeResults("batch-1", [{ recipeId: "r1", title: "Soup", picked: true }])) === false, "importing the same batch id again records nothing");
+  await storage.recordSwipeResults("batch-2", [{ recipeId: "r1", title: "Soup", picked: false }, { recipeId: "r2", title: "Curry", picked: false }]);
+  const rows = storage.summariseSwipeResults(await storage.listSwipeResults(), [{ id: "r1", title: "Soup" }, { id: "r2", title: "Curry" }]);
+  const soup = rows.find((r) => r.recipeId === "r1");
+  const curry = rows.find((r) => r.recipeId === "r2");
+  assert(soup.yes === 1 && soup.no === 1 && soup.offered === 2 && soup.pct === 50, "yes, no, offered and yes % are counted", JSON.stringify(soup));
+  assert(curry.yes === 0 && curry.offered === 2, "never picked recipe counted");
+  assert((await storage.listSwipeResults()).length === 4, "duplicate import did not add rows");
+  const src = readFileSync("js/app.js", "utf8");
+  assert(src.includes('data-action="choose-start"') && src.includes("Send ${chooseN} to choose"), "Recipes has Choose your recipes and a Send N to choose bar");
+  assert(src.includes('case "favourites"') && src.includes('href="#/favourites"'), "Favourites screen exists and is linked");
+  assert(src.includes("Picked ${row.yes} of ${row.offered} time"), "recipe detail shows picked line");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

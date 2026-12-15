@@ -750,3 +750,30 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .swipe-fallback .btn { flex: 1 1 0; }
 .swipe-fallback.is-highlight { outline: 3px solid #e6c56b; border-radius: 10px; }
 .swipe-leave-note { background: #fdecea; border: 1px solid #d98b80; border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.2rem 0 0.8rem; }
+
+/* v17: weekly picks */
+.week-pick-badge { display: inline-block; margin: 0.1rem 0 0.3rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #fff1c9; color: #6b4e00; font-weight: 700; font-size: 0.85rem; }
+.batch-picks-note { background: #eef3ef; border-radius: 10px; padding: 0.5rem 0.7rem; margin: 0.3rem 0 0.6rem; }
+.picks-card { border: 2px solid #e0b84a; margin-bottom: 0.8rem; }
+.picks-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.3rem; }
+.picks-head h2 { margin: 0; font-size: 1.1rem; }
+.picks-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+.picks-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); }
+.picks-title { flex: 1 1 auto; color: inherit; text-decoration: none; font-weight: 600; }
+.btn-small { padding: 0.3rem 0.65rem; font-size: 0.9rem; min-height: 36px; }
+.picks-actions { margin-top: 0.4rem; }
+.picks-week.is-dismissed { opacity: 0.7; }
+.picks-chip.active { background: #fff1c9; }
+.choose-bar { position: sticky; bottom: 4.2rem; z-index: 15; background: #faf7f0; border: 1px solid rgba(0,0,0,0.1); border-radius: 14px; padding: 0.6rem; margin-top: 0.8rem; box-shadow: 0 -4px 14px rgba(0,0,0,0.08); }
+.choose-fields { display: flex; flex-direction: column; gap: 0.35rem; }
+.choose-fields label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.choose-fields input { flex: 1 1 auto; min-width: 0; }
+.choose-actions { margin-top: 0.5rem; }
+.choose-send { width: 100%; min-height: 52px; font-size: 1.15rem; font-weight: 700; }
+.choose-fallback { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.choose-fallback .btn { flex: 1 1 0; }
+.fav-list { list-style: none; padding: 0; margin: 0.4rem 0 0; }
+.fav-top ol.fav-list { padding-left: 1.2rem; list-style: decimal; }
+.fav-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); }
+.fav-nums { font-size: 0.9rem; }
+.picked-line { margin: 0.2rem 0 0; font-size: 0.9rem; }

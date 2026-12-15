@@ -189,7 +189,8 @@ async function handleShare(request) {
 
 function putPending(payload) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("djk-recipes", 1);
+    // Open at whatever version exists (v17 raised it to 2). Opening an older version would fail.
+    const open = indexedDB.open("djk-recipes");
     open.onupgradeneeded = () => {
       const db = open.result;
       if (!db.objectStoreNames.contains("pending_shares")) {

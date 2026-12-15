@@ -9,6 +9,7 @@ import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./exp
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
 import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLINE_MESSAGE } from "./ocr.js";
 import { layoutText } from "./layout.js";
+import * as swipe from "./swipe.js";
 import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 
@@ -117,7 +118,19 @@ async function refresh() {
   state.pantry = await storage.listPantry();
 }
 
+let swipeLeaveAllowed = false;
+let lastHash = location.hash;
 window.addEventListener("hashchange", async () => {
+  // v16: leaving the swipe summary before sending asks once, gently.
+  if (!swipeLeaveAllowed && swipeUnsent() && routeFromHash().view !== "swipe" && !state.swipe.leaveWarned) {
+    state.swipe.leaveWarned = true;
+    state.swipe.leaveNote = true;
+    history.replaceState(null, "", lastHash || "#/swipe");
+    render();
+    return;
+  }
+  swipeLeaveAllowed = false;
+  lastHash = location.hash;
   state.servings = null;
   state.flash = "";
   state.editingCommentId = null;
@@ -321,6 +334,7 @@ function render() {
   const html = viewHtml(route);
   root.innerHTML = html + toastHtml();
   bind(root, route);
+  document.body.classList.toggle("swipe-mode", route.view === "swipe");
   focusFoodSearch();
 }
 
@@ -331,6 +345,7 @@ function viewHtml(route) {
     case "edit": return editView(route.id);
     case "add": return addView();
     case "import": return importView();
+    case "swipe": return swipe.swipeViewHtml(state.swipe, { canShare: canShareText() });
     case "hellofresh": return hellofreshScanView();
     case "plan": return planView(route.params);
     case "pantry": return pantryView();
@@ -1486,6 +1501,7 @@ function bind(root, route) {
   if (route.view === "plan") void loadPlan();
   if (route.view === "list" || route.view === "more" || route.view === "weaning" || route.view === "edit" || route.view === "add") void loadAisles();
   if (route.view === "weaning") void ensureWeaning();
+  if (route.view === "swipe") bindSwipeGestures();
 }
 
 async function loadAisles() {
@@ -1562,14 +1578,46 @@ async function onClick(e) {
   if (!btn) return;
   const action = btn.getAttribute("data-action");
   try {
-    await handleAction(action, btn);
+    if (btn.tagName === "A" && /^swipe-/.test(action)) e.preventDefault();
+    await handleAction(action, btn, e);
   } catch (err) {
     state.flash = String(err.message || err);
     render();
   }
 }
 
-async function handleAction(action, btn) {
+async function handleAction(action, btn, e) {
+  if (action === "swipe-yes") { chooseSwipe("yes"); return; }
+  if (action === "swipe-no") { chooseSwipe("no"); return; }
+  if (action === "swipe-undo") {
+    if (state.swipe) swipe.undoChoice(state.swipe);
+    render();
+    return;
+  }
+  if (action === "swipe-flip") {
+    if (state.swipe) swipe.flipChoice(state.swipe, Number(btn.getAttribute("data-i")));
+    render();
+    return;
+  }
+  if (action === "swipe-send") { await sendSwipePicks(); return; }
+  if (action === "swipe-whatsapp") {
+    // Build the full message (with the add-back link) before opening WhatsApp.
+    const href = swipe.whatsappHref(await swipe.buildPicksMessage(state.swipe));
+    markSwipeSent();
+    window.open(href, "_blank", "noopener");
+    return;
+  }
+  if (action === "swipe-copy") {
+    const text = state.swipe ? await swipe.buildPicksMessage(state.swipe) : "";
+    try { await navigator.clipboard.writeText(text); state.flash = ""; } catch { /* ignore */ }
+    markSwipeSent();
+    return;
+  }
+  if (action === "swipe-save") {
+    await saveSwipeRecipes();
+    return;
+  }
+
   if (action === "check-updates") {
     btn.disabled = true;
     btn.textContent = "Checking…";
@@ -2398,13 +2446,19 @@ async function openBundleFromUrl() {
   const search = new URLSearchParams(location.search);
   const bundle = hashParams.get("bundle") || search.get("bundle");
   const bundlez = hashParams.get("bundlez") || search.get("bundlez");
+  if (routeFromHash().view === "swipe") {
+    // v16: swipe links are read by the swipe screen and never open the import editor.
+    await loadSwipeFromUrl(bundle, bundlez);
+    return false;
+  }
   if (!bundle && !bundlez) return false;
   try {
     const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
     const parsed = JSON.parse(json);
     const list = bundleRecipeList(parsed);
     if (list) {
-      await openBundleBatch(list);
+      const keepAll = !Array.isArray(parsed) && (parsed.keep === true || parsed.keepAll === true);
+      await openBundleBatch(list, { keepAll });
       return true;
     }
     await openDraftFromParsed(parsed, "share");
@@ -2416,7 +2470,8 @@ async function openBundleFromUrl() {
 }
 
 /** v13: a bundle with several recipes opens the batch review, all unticked (undecided). */
-async function openBundleBatch(list) {
+async function openBundleBatch(list, opts = {}) {
+  const keepAll = Boolean(opts.keepAll);
   const recipes = list.filter((r) => r && typeof r === "object");
   if (!recipes.length) {
     state.flash = "That share link had no recipes.";
@@ -2426,7 +2481,10 @@ async function openBundleBatch(list) {
   state.batchDrafts = recipes.map((parsed) => {
     const draft = draftFromParsed(parsed, "share");
     const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (draft.title || "").trim().toLowerCase());
-    return { ...draft, include: false, decision: "", already, fromBundle: true };
+    // v16: picks sent back from a swipe link arrive already marked Keep.
+    return keepAll
+      ? { ...draft, include: true, decision: "keep", already, fromBundle: true }
+      : { ...draft, include: false, decision: "", already, fromBundle: true };
   });
   state.batchFromBundle = true;
   state.batchAsOnTheGo = state.batchDrafts.every((d) => d.kind === "onthego");
@@ -2453,7 +2511,7 @@ function draftFromParsed(parsed, source) {
     sourceUrl: parsed.sourceUrl || parsed.source_url || "",
     description: parsed.description || "",
     ...storage.normaliseRecipeKind(parsed),
-    kitNeeded: parsed.kitNeeded || parsed.kit_needed || "",
+    kitNeeded: parsed.kitNeeded || parsed.kit_needed || parsed.kit || "",
     pressureRelease: parsed.pressureRelease || parsed.pressure_release || extractPressureRelease(parsed.method || ""),
   };
 }
@@ -2723,7 +2781,7 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
 /* v14: keep the app up to date. The worker is fetched fresh, checked on load and
    whenever the app comes back to the foreground, and the page reloads once when a
    new worker takes over. None of this touches saved recipes or lists. */
-export const APP_VERSION = Number(window.APP_VERSION) || 15;
+export const APP_VERSION = Number(window.APP_VERSION) || 16;
 let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
@@ -2771,6 +2829,143 @@ async function checkForUpdates() {
   } catch { /* offline */ }
   window.location.reload();
 }
+
+
+/* ---- v16: swipe yes/no links ------------------------------------------ */
+
+function canShareText() {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+async function loadSwipeFromUrl(bundle, bundlez) {
+  const key = (bundlez ? "z:" + bundlez : "b:" + (bundle || ""));
+  if (state.swipe && state.swipe.key === key) return;
+  if (!bundle && !bundlez) {
+    if (!state.swipe) state.swipe = { error: "This link has no recipes.", key };
+    return;
+  }
+  try {
+    const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
+    const payload = swipe.normaliseSwipePayload(JSON.parse(json));
+    state.swipe = swipe.newSwipeState(payload);
+    state.swipe.key = key;
+    if (!payload.recipes.length) state.swipe.error = "This link has no recipes.";
+  } catch {
+    state.swipe = { error: "This link could not be read. Ask for a new link.", key };
+  }
+  document.body.classList.add("swipe-mode");
+}
+
+function swipeUnsent() {
+  const sw = state.swipe;
+  return Boolean(sw && sw.payload && sw.payload.recipes.length && sw.index >= sw.payload.recipes.length && !sw.sent);
+}
+
+function markSwipeSent() {
+  if (state.swipe) state.swipe.sent = true;
+  render();
+}
+
+async function sendSwipePicks() {
+  const sw = state.swipe;
+  if (!sw || !sw.payload) return;
+  const text = await swipe.buildPicksMessage(sw);
+  if (canShareText()) {
+    try {
+      await navigator.share({ text });
+      markSwipeSent();
+    } catch (err) {
+      if (err && err.name === "AbortError") return; // closed the share sheet without sending
+      markSwipeSent();
+    }
+    return;
+  }
+  // No share sheet: WhatsApp and Copy are shown under the button.
+  const bar = document.querySelector(".swipe-fallback");
+  if (bar) { bar.classList.add("is-highlight"); bar.scrollIntoView({ block: "nearest" }); }
+}
+
+async function saveSwipeRecipes() {
+  const sw = state.swipe;
+  if (!sw || !sw.payload || sw.saved) return;
+  for (const r of sw.payload.recipes) {
+    await storage.saveRecipe({
+      title: r.title,
+      servings: r.servings || 4,
+      method: r.method || "",
+      ingredients: (r.ingredients || []).map((ing) => (typeof ing === "string" ? parseIngredientLine(ing) : { ...ing })),
+      tags: [],
+      source: "swipe",
+      kind: r.kind || "meal",
+      kitNeeded: r.kit || "",
+      description: r.healthyNote || "",
+    });
+  }
+  sw.saved = true;
+  await refresh();
+  render();
+}
+
+function bindSwipeGestures() {
+  const card = document.querySelector("[data-swipe-card]");
+  if (!card) return;
+  let startX = 0, startY = 0, dx = 0, dragging = false, decided = false, pointerId = null;
+  const reset = () => {
+    card.style.transition = "transform 0.2s ease";
+    card.style.transform = "";
+    card.classList.remove("is-yes", "is-no");
+  };
+  card.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("details, summary, a, button")) return;
+    dragging = true; decided = false; dx = 0; pointerId = e.pointerId;
+    startX = e.clientX; startY = e.clientY;
+    card.style.transition = "none";
+  });
+  card.addEventListener("pointermove", (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { dragging = false; reset(); return; } // vertical scroll
+      decided = true;
+      try { card.setPointerCapture(pointerId); } catch { /* ignore */ }
+    }
+    card.style.transform = `translateX(${dx}px) rotate(${dx / 14}deg)`;
+    card.classList.toggle("is-yes", dx > 30);
+    card.classList.toggle("is-no", dx < -30);
+    e.preventDefault();
+  });
+  const end = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    const threshold = Math.min(90, card.offsetWidth * 0.28);
+    if (decided && Math.abs(dx) >= threshold) {
+      const yes = dx > 0;
+      card.style.transition = "transform 0.22s ease, opacity 0.22s ease";
+      card.style.transform = `translateX(${yes ? "" : "-"}${Math.round(card.offsetWidth * 1.3)}px) rotate(${yes ? 18 : -18}deg)`;
+      card.style.opacity = "0";
+      setTimeout(() => chooseSwipe(yes ? "yes" : "no"), 180);
+    } else {
+      reset();
+    }
+  };
+  card.addEventListener("pointerup", end);
+  card.addEventListener("pointercancel", () => { dragging = false; reset(); });
+}
+
+function chooseSwipe(choice) {
+  const sw = state.swipe;
+  if (!sw || !sw.payload) return;
+  swipe.recordChoice(sw, choice);
+  render();
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (!swipeUnsent()) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 
 setupServiceWorker();
 

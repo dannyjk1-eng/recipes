@@ -1,5 +1,5 @@
 importScripts("./js/version.js");
-const CACHE = "djk-recipes-v" + (self.APP_VERSION || 14);
+const CACHE = "djk-recipes-v" + (self.APP_VERSION || 16);
 // Kept across app versions so the scanner (about 15 MB) is only downloaded once.
 const OCR_CACHE = "djk-recipes-ocr";
 const ASSETS = [
@@ -23,6 +23,7 @@ const ASSETS = [
   "./js/layout.js",
   "./js/image-prep.js",
   "./js/shop-name.js",
+  "./js/swipe.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",

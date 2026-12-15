@@ -899,3 +899,10 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .swipe-error-actions .btn { white-space: normal; }
 .swipe-paste { margin: 8px 12px 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .swipe-paste textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #c9c2b6; border-radius: 8px; resize: vertical; }
+
+/* v22: links that were cut off on the way */
+.link-cutoff { border-left: 4px solid #b4541d; }
+.link-cutoff p { margin: 0 0 8px; }
+.link-cutoff form, .link-cutoff-banner form { display: grid; gap: 8px; margin-top: 8px; }
+.link-cutoff textarea, .link-cutoff-banner textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.link-cutoff-banner form .btn { justify-self: start; }

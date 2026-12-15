@@ -11,6 +11,7 @@ import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLIN
 import { layoutText } from "./layout.js";
 import * as swipe from "./swipe.js";
 import * as similar from "./similar.js";
+import { inflatePartial, parsePartialBundle, parsePicksText, titleKey } from "./link-recover.js";
 import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 
@@ -207,6 +208,16 @@ async function boot() {
   const r = routeFromHash();
   if (pending && (r.params.get("shared") === "1" || !r.view || r.view === "list")) {
     go("/import?shared=1");
+  }
+  // v22: a picks message (or any app link) shared into the app opens that link.
+  if (pending && !pending.hasImage && (r.params.get("shared") === "1" || !r.view || r.view === "list")) {
+    const sharedText = `${pending.text || ""}\n${pending.url || ""}`;
+    const sharedLink = appLinkInText(sharedText);
+    if (sharedLink) {
+      state.sharedLinkText = sharedText;
+      await storage.clearPendingShare();
+      history.replaceState(null, "", location.pathname + sharedLink);
+    }
   }
   state.ready = true;
   const openedBundle = await openBundleFromUrl();
@@ -1279,9 +1290,42 @@ function importFormHtml() {
   `;
 }
 
+/** v22: a link that could not be read, explained, with a box to paste the whole message. */
+function linkCutOffHtml() {
+  if (!state.linkCutOff) return "";
+  const note = state.linkCutOff.note ? `<p class="hint" role="status">${escapeHtml(state.linkCutOff.note)}</p>` : "";
+  return `<section class="card link-cutoff" role="alert">
+      <p><strong>This link was cut off on the way, so it could not be read in full.</strong></p>
+      <p>If it came with a picks message, copy the <em>whole</em> message (the Yes and No lists and the link) and paste it below. The lists say which recipes were picked, so the picks can still be read.</p>
+      <p>Or ask for the picks to be sent again.</p>
+      <form data-cutoff-paste>
+        <label for="cutoff-paste-input"><strong>Paste the whole message</strong></label>
+        <textarea id="cutoff-paste-input" rows="4" placeholder="Paste the whole picks message here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button type="submit" class="btn btn-primary">Read picks</button>
+        ${note}
+      </form>
+    </section>`;
+}
+
+/** v22: banner on the review screen when the link was cut off. */
+function batchCutOffHtml() {
+  const c = state.batchCutOff;
+  if (!c) return "";
+  if (c.complete) {
+    const miss = (c.missing || []).length ? ` These recipes were not saved on this phone, so only their names are shown: ${escapeHtml(c.missing.join(", "))}.` : "";
+    return `<div class="banner link-cutoff-banner" role="status"><p>The link was cut off on the way, but the Yes and No lists in the message were read, so all the picks are shown below.${miss}</p></div>`;
+  }
+  return `<div class="banner link-cutoff-banner" role="status"><p><strong>This link was cut off on the way.</strong> Only the recipes that arrived complete are shown below, so some recipes or picks may be missing. To get them all, paste the whole picks message here:</p>
+      <form data-cutoff-paste>
+        <textarea id="cutoff-paste-input" rows="3" placeholder="Paste the whole picks message here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Paste the whole picks message"></textarea>
+        <button type="submit" class="btn btn-primary">Read picks</button>
+      </form></div>`;
+}
+
 function addView() {
   return `
     <header class="topbar"><h1>Add a recipe</h1></header>
+    ${linkCutOffHtml()}
     <p class="hint">Most recipes come from a website. Paste the address, share a page from your phone, or scan a screenshot.</p>
     ${importFormHtml()}
   `;
@@ -1358,6 +1402,7 @@ function batchReviewView() {
       </div>
     </header>
     ${flashHtml()}
+    ${batchCutOffHtml()}
     ${state.batchPicks ? `<p class="batch-picks-note">Choose your recipes${state.batchPicks.label ? ` · ${escapeHtml(state.batchPicks.label)}` : ""} · picks from ${escapeHtml(pickerName(state.batchPicks))}. All ${drafts.length} recipes are kept, and the ones marked ★ are this week's picks.</p>` : ""}
     <label class="export-notes-opt batch-otg-opt">
       <input type="checkbox" id="batch-onthego" data-action="toggle-batch-onthego" ${state.batchAsOnTheGo ? "checked" : ""}>
@@ -2281,13 +2326,13 @@ async function handleAction(action, btn, e) {
   if (action === "swipe-send") { await sendSwipePicks(); return; }
   if (action === "swipe-whatsapp") {
     // Build the full message (with the add-back link) before opening WhatsApp.
-    const href = swipe.whatsappHref(await swipe.buildPicksMessage(state.swipe));
+    const href = swipe.whatsappHref(await picksMessageToSend(state.swipe));
     markSwipeSent();
     window.open(href, "_blank", "noopener");
     return;
   }
   if (action === "swipe-copy") {
-    const text = state.swipe ? await swipe.buildPicksMessage(state.swipe) : "";
+    const text = state.swipe ? await picksMessageToSend(state.swipe) : "";
     try { await navigator.clipboard.writeText(text); state.flash = ""; } catch { /* ignore */ }
     markSwipeSent();
     return;
@@ -3254,6 +3299,122 @@ function recoverChooseLink() {
   return false;
 }
 
+/** v22: find an app link (bundle, bundlez or short link) inside shared or pasted text. */
+function appLinkInText(text) {
+  const t = String(text || "");
+  // v22: a short link in the message is preferred, because it can't arrive cut off.
+  const m = t.match(/#\/s\/[A-Za-z0-9_-]{6,8}/)
+    || t.match(/#\/[^\s]*\b(?:bundlez|bundle)=[^\s]+/i)
+    || t.match(/\?[^\s#]*\b(?:bundlez|bundle)=[^\s]+/i);
+  if (!m) return "";
+  const link = m[0].replace(/[)\].,;:!?'"\u2019\u201d>]+$/, "");
+  return link.startsWith("#") ? link : "#" + link;
+}
+
+/** v22: the picks/return details of a decoded payload, or null if it isn't a picks link. */
+function picksInfoFrom(parsed) {
+  if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") return null;
+  const flagged = Array.isArray(parsed.recipes) && parsed.recipes.some((r) => r && typeof r === "object" && "picked" in r);
+  // v16 sent picks back as {keep:true, recipes:[...]} with only the recipes marked Yes.
+  const v16 = parsed.keep === true && parsed.picks !== true && parsed.suggestions !== true;
+  if (parsed.picks !== true && !flagged && !v16) return null;
+  return {
+    label: String(parsed.picksLabel || ""),
+    weekStart: String(parsed.weekStart || ""),
+    from: String(parsed.from || ""),
+    batchId: String(parsed.batchId || ""),
+    pickedBy: String(parsed.pickedBy || "").trim().slice(0, 40),
+    v16OnlyYes: v16,
+  };
+}
+
+/**
+ * v22: open a decoded bundle payload (picks, suggestions, keep-all or plain bundle).
+ * Returns true when it navigated.
+ */
+async function openBundlePayload(parsed, extra = {}) {
+  const list = bundleRecipeList(parsed);
+  if (list) {
+    const keepAll = !Array.isArray(parsed) && (parsed.keep === true || parsed.keepAll === true);
+    const picks = picksInfoFrom(parsed);
+    if (picks && picks.v16OnlyYes) for (const r of list) if (r && typeof r === "object" && !("picked" in r)) r.picked = true;
+    // v20: a suggestions batch ({suggestions:true, batchId, label, recipes}) goes to Suggested for you.
+    if (!picks && !Array.isArray(parsed) && parsed.suggestions === true) {
+      const batchId = String(parsed.batchId || `link-${await swipe.encodeBundleZ(list.map((r) => r.title))}`).slice(0, 80);
+      await storage.addSuggestionBatch({ batchId, label: String(parsed.label || "Suggestions from a link"), recipes: list });
+      await loadSuggestionBatches();
+      await storage.clearPendingShare();
+      state.flash = `${list.length} suggestion${list.length === 1 ? "" : "s"} added to Suggested for you.`;
+      state.suggestionsOpen = true;
+      go("/choose");
+      return true;
+    }
+    await openBundleBatch(list, { keepAll, picks, ...extra });
+    return true;
+  }
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.title) {
+    await openDraftFromParsed(parsed, "share");
+    return true;
+  }
+  return false;
+}
+
+/** v22: recipes known on this phone (saved recipes, suggestions, Choose list) by title. */
+async function knownRecipesByTitle() {
+  const map = new Map();
+  const add = (r) => { if (r && r.title && !map.has(titleKey(r.title))) map.set(titleKey(r.title), r); };
+  try { (await storage.listRecipes()).forEach(add); } catch { /* ignore */ }
+  try { for (const b of await storage.getSuggestionBatches()) (b.recipes || []).forEach(add); } catch { /* ignore */ }
+  return map;
+}
+
+/**
+ * v22: a link that was cut off. Use the recipes that arrived complete, and if the
+ * plain-text picks list is known (shared or pasted message), fill in the rest by title.
+ */
+async function recoverCutOffLink(bundlez, bundle, messageText) {
+  let partial = { parsed: null, recipesCut: 0 };
+  if (bundlez) {
+    const inf = await inflatePartial(bundlez);
+    if (inf.text) partial = parsePartialBundle(inf.text);
+  } else if (bundle) {
+    try {
+      const b64 = swipe.tidyBundleParam(bundle).replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+      partial = parsePartialBundle(decodeURIComponent(escape(bin)));
+    } catch { /* nothing readable */ }
+  }
+  const parsed = partial.parsed;
+  const textPicks = parsePicksText(messageText || "");
+  const list = parsed ? bundleRecipeList(parsed) : null;
+  const picks = parsed ? picksInfoFrom(parsed) : null;
+  if (textPicks && (picks || !parsed)) {
+    const recipes = (list || []).filter((r) => r && typeof r === "object").map((r) => ({ ...r }));
+    const have = new Set(recipes.map((r) => titleKey(r.title)));
+    const known = await knownRecipesByTitle();
+    const missing = [];
+    for (const [titles, picked] of [[textPicks.yes, true], [textPicks.no, false]]) {
+      for (const t of titles) {
+        const k = titleKey(t);
+        const inList = recipes.find((r) => titleKey(r.title) === k);
+        if (inList) { inList.picked = picked; continue; }
+        if (have.has(k)) continue;
+        const src = known.get(k);
+        if (src) recipes.push({ ...src, id: undefined, picked });
+        else { recipes.push({ title: t, picked, ingredients: [], method: "" }); missing.push(t); }
+        have.add(k);
+      }
+    }
+    // Recipes in the link but not named in the text keep their flag.
+    const base = picks || { label: "", weekStart: "", from: textPicks.from || "", batchId: "", pickedBy: "" };
+    const info = { ...base, pickedBy: base.pickedBy || textPicks.pickedBy || "", fromText: true };
+    delete info.v16OnlyYes;
+    return { ok: recipes.length > 0, list: recipes, picks: info, complete: true, missing };
+  }
+  if (!parsed || !list || !list.length) return { ok: false };
+  return { ok: true, parsed, list, picks, complete: false, recipesCut: partial.recipesCut };
+}
+
 async function openBundleFromUrl() {
   recoverChooseLink();
   rememberSwipeLink();
@@ -3270,34 +3431,31 @@ async function openBundleFromUrl() {
     return false;
   }
   if (!bundle && !bundlez) return false;
+  const messageText = state.sharedLinkText || "";
+  state.sharedLinkText = "";
   try {
     const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
     const parsed = JSON.parse(json);
-    const list = bundleRecipeList(parsed);
-    if (list) {
-      const keepAll = !Array.isArray(parsed) && (parsed.keep === true || parsed.keepAll === true);
-      const picks = !Array.isArray(parsed) && parsed.picks === true
-        ? { label: String(parsed.picksLabel || ""), weekStart: String(parsed.weekStart || ""), from: String(parsed.from || ""), batchId: String(parsed.batchId || ""), pickedBy: String(parsed.pickedBy || "").trim().slice(0, 40) }
-        : null;
-      // v20: a suggestions batch ({suggestions:true, batchId, label, recipes}) goes to Suggested for you.
-      if (!picks && !Array.isArray(parsed) && parsed.suggestions === true) {
-        const batchId = String(parsed.batchId || `link-${await swipe.encodeBundleZ(list.map((r) => r.title))}`).slice(0, 80);
-        await storage.addSuggestionBatch({ batchId, label: String(parsed.label || "Suggestions from a link"), recipes: list });
-        await loadSuggestionBatches();
-        await storage.clearPendingShare();
-        state.flash = `${list.length} suggestion${list.length === 1 ? "" : "s"} added to Suggested for you.`;
-        state.suggestionsOpen = true;
-        go("/choose");
+    if (await openBundlePayload(parsed)) return true;
+    state.flash = "That share link had no recipes.";
+    return false;
+  } catch {
+    // v22: maybe the link was cut off. Recover what arrived, plus the picks list if known.
+    try {
+      const rec = await recoverCutOffLink(bundlez, bundle, messageText);
+      if (rec.ok && rec.complete) {
+        await openBundleBatch(rec.list, { keepAll: true, picks: rec.picks, cutOff: { complete: true, missing: rec.missing } });
         return true;
       }
-      await openBundleBatch(list, { keepAll, picks });
-      return true;
-    }
-    await openDraftFromParsed(parsed, "share");
+      if (rec.ok) {
+        if (await openBundlePayload(rec.parsed, { cutOff: { complete: false, recipesCut: rec.recipesCut } })) return true;
+      }
+    } catch { /* fall through to the message below */ }
+    state.linkCutOff = { picks: true };
+    state.flash = "";
+    if (routeFromHash().view !== "add" && routeFromHash().view !== "import") go("/add");
+    else render();
     return true;
-  } catch {
-    state.flash = "That share link could not be read.";
-    return false;
   }
 }
 
@@ -3305,6 +3463,8 @@ async function openBundleFromUrl() {
 async function openBundleBatch(list, opts = {}) {
   const keepAll = Boolean(opts.keepAll);
   state.batchPicks = opts.picks || null;
+  state.batchCutOff = opts.cutOff || null;
+  state.linkCutOff = null;
   const recipes = list.filter((r) => r && typeof r === "object");
   if (!recipes.length) {
     state.flash = "That share link had no recipes.";
@@ -3324,7 +3484,9 @@ async function openBundleBatch(list, opts = {}) {
   state.batchAsOnTheGo = state.batchDrafts.every((d) => d.kind === "onthego");
   state.flash = "";
   await storage.clearPendingShare();
-  go("/import/batch");
+  // v22: already on the review screen (e.g. after pasting the whole message): redraw it.
+  if (location.hash === "#/import/batch") render();
+  else go("/import/batch");
 }
 
 /** v20: duplicate / similar status for an imported bundle recipe, with Compare. */
@@ -3520,6 +3682,7 @@ function onSubmit(e) {
   const form = e.target.closest("form");
   if (!form) return;
   if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
+  if (form.hasAttribute("data-cutoff-paste")) { void openPastedCutOffMessage(); return; } // v22
   const kind = form.getAttribute("data-form");
   if (kind === "quick-add") {
     const value = form.extra.value.trim();
@@ -3819,6 +3982,19 @@ async function loadShortSwipe(id) {
     const data = await res.json();
     const z = swipe.tidyBundleParam(data && (data.z || data.payload));
     if (!z) { state.swipe = swipeErrorState("server", key, { shortId: id }); return; }
+    // v22: a short link can also carry picks sent back, suggestions or another bundle.
+    try {
+      const parsedShort = JSON.parse(await decodeBundleZ(z));
+      const isSwipe = parsedShort && !Array.isArray(parsedShort) && typeof parsedShort === "object"
+        && parsedShort.keep !== true && parsedShort.picks !== true && parsedShort.suggestions !== true && parsedShort.keepAll !== true
+        && !(Array.isArray(parsedShort.recipes) && parsedShort.recipes.some((r) => r && typeof r === "object" && "picked" in r));
+      if (!isSwipe && (bundleRecipeList(parsedShort) || (parsedShort && parsedShort.title))) {
+        state.swipe = null;
+        document.body.classList.remove("swipe-mode");
+        history.replaceState(null, "", location.pathname + "#/add?bundlez=" + encodeURIComponent(z));
+        if (await openBundlePayload(parsedShort)) return;
+      }
+    } catch { /* not readable here: let the swipe screen explain */ }
     const out = await decodeSwipePayload("", z);
     if (out.payload) {
       state.swipe = swipe.newSwipeState(out.payload);
@@ -3832,6 +4008,71 @@ async function loadShortSwipe(id) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** v22: fetch the code stored behind a short link, or "" if it can't be read. */
+async function fetchShortLinkCode(id) {
+  const helper = String(importHelperUrl() || "").replace(/\/+$/, "");
+  if (!helper || !id) return "";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(`${helper}/s/${encodeURIComponent(id)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (!res.ok) return "";
+    const data = await res.json();
+    return swipe.tidyBundleParam(data && (data.z || data.payload));
+  } catch { return ""; } finally { clearTimeout(timer); }
+}
+
+/** v22: read a pasted picks message: its link if complete, otherwise the Yes/No lists plus any readable part of the link. */
+async function openPastedCutOffMessage() {
+  const input = document.getElementById("cutoff-paste-input");
+  const text = input ? input.value : "";
+  if (!String(text).trim()) {
+    if (state.linkCutOff) state.linkCutOff.note = "Paste the whole message first.";
+    render();
+    return;
+  }
+  const link = appLinkInText(text);
+  let target = null;
+  try { target = link ? new URL(link, location.href) : null; } catch { target = null; }
+  const bz = target ? swipe.tidyBundleParam(swipe.rawLinkParam("bundlez", target.hash, target.search)) : "";
+  const bb = target ? swipe.tidyBundleParam(swipe.rawLinkParam("bundle", target.hash, target.search)) : "";
+  if (bz || bb) {
+    try {
+      const parsed = JSON.parse(bz ? await decodeBundleZ(bz) : decodeBundle(bb));
+      state.batchCutOff = null;
+      state.linkCutOff = null;
+      if (await openBundlePayload(parsed)) return;
+    } catch { /* cut off: use the lists */ }
+  }
+  const sid = target ? swipe.shortIdFromLocation(target.hash, target.search) : "";
+  if (sid) {
+    const z = await fetchShortLinkCode(sid);
+    if (z) {
+      try {
+        const parsed = JSON.parse(await decodeBundleZ(z));
+        state.batchCutOff = null;
+        state.linkCutOff = null;
+        if (await openBundlePayload(parsed)) return;
+      } catch { /* fall through */ }
+    }
+  }
+  const rec = await recoverCutOffLink(bz, bb, text);
+  if (rec.ok && rec.complete) {
+    state.linkCutOff = null;
+    await openBundleBatch(rec.list, { keepAll: true, picks: rec.picks, cutOff: { complete: true, missing: rec.missing } });
+    return;
+  }
+  if (!bz && !bb && !sid && rec.ok) {
+    state.linkCutOff = null;
+    await openBundleBatch(rec.list, { keepAll: true, picks: rec.picks });
+    return;
+  }
+  const note = "No picks list was found in that text. Copy the whole message, including the \"Yes, please cook\" and \"No, not for me\" lists.";
+  if (state.batchCutOff) state.flash = note;
+  else state.linkCutOff = { picks: true, note };
+  render();
 }
 
 async function openPastedSwipeLink() {
@@ -3880,10 +4121,25 @@ function markSwipeSent() {
   render();
 }
 
+/** v22: make a short link for the picks being sent back, or "" to use the long link. */
+async function shortPicksLink(sw) {
+  try {
+    const { z } = await swipe.addPicksLink(sw);
+    if (!z) return "";
+    const id = await createShortLink(z);
+    return id ? swipe.shortLinkFor(swipe.APP_BASE_URL, id) : "";
+  } catch { return ""; }
+}
+
+async function picksMessageToSend(sw) {
+  const shortUrl = await shortPicksLink(sw);
+  return swipe.buildPicksMessageWith(sw, shortUrl);
+}
+
 async function sendSwipePicks() {
   const sw = state.swipe;
   if (!sw || !sw.payload) return;
-  const text = await swipe.buildPicksMessage(sw);
+  const text = await picksMessageToSend(sw);
   if (canShareText()) {
     try {
       await navigator.share({ text });

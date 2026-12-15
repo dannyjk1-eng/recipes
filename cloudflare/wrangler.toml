@@ -1,4 +1,4 @@
-# Recipe import helper + v21 short links. NOT deployed yet.
+# Recipe import helper + v21 short links. Deployed 15 Dec 2026 via the Cloudflare connector.
 # Deploy (after the KV namespace exists): npx wrangler deploy
 name = "recipe-import"
 main = "worker.js"
@@ -9,4 +9,4 @@ workers_dev = true
 # Then paste the returned id below.
 [[kv_namespaces]]
 binding = "SHORT_LINKS"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
+id = "29b064d8d3364e50ae46617f03a5ad97"

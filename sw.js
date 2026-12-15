@@ -24,6 +24,7 @@ const ASSETS = [
   "./js/image-prep.js",
   "./js/shop-name.js",
   "./js/swipe.js",
+  "./js/link-recover.js",
   "./js/similar.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",

@@ -211,7 +211,24 @@ export async function addPicksLink(sw, base = APP_BASE_URL, now = new Date()) {
     trimmed = level >= 1;
     if (url.length <= ADD_LINK_MAX) break;
   }
-  return { url, trimmed };
+  return { url, trimmed, z: url ? url.split("bundlez=")[1] || "" : "" };
+}
+
+/**
+ * v22: the picks message, using a short link when one was made (a short link is much
+ * less likely to be cut off than a long one). Falls back to the long link.
+ */
+export async function buildPicksMessageWith(sw, shortUrl = "", base = APP_BASE_URL, now = new Date()) {
+  let msg = picksMessage(sw);
+  const { url: longUrl, trimmed } = await addPicksLink(sw, base, now);
+  if (longUrl) {
+    msg += "\n\n" + ADD_LINK_LABEL + "\n" + longUrl;
+    if (trimmed) msg += "\n(To keep the link short, the method is left out of the recipes marked No. The ingredients are still there.)";
+  }
+  // v22: also give a short link. Older apps (v21 and earlier) can't open picks from a short link,
+  // so the long link stays in the message for them.
+  if (shortUrl && longUrl) msg += "\n\n" + SHORT_PICKS_LABEL + "\n" + shortUrl;
+  return msg;
 }
 
 export async function buildPicksMessage(sw, base = APP_BASE_URL, now = new Date()) {
@@ -223,6 +240,8 @@ export async function buildPicksMessage(sw, base = APP_BASE_URL, now = new Date(
   }
   return msg;
 }
+
+export const SHORT_PICKS_LABEL = "Short link (if the long link above was cut off or won't open):";
 
 export function whatsappHref(message) {
   return "https://wa.me/?text=" + encodeURIComponent(message);

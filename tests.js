@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(20, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(21, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(20, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(21, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(20, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(21, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(20, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(21, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(20, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(21, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(20, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(21, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(20, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(21, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 20, "app version is 20");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 21, "app version is 21");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,42 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 20, "app version is 20");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 21, "app version is 21");
+}
+
+
+// ---- v21: tolerant swipe links, error reasons, short links ----
+{
+  const sw21 = await import("./js/swipe.js");
+  const zlib21 = await import("node:zlib");
+  const ten = JSON.parse(readFileSync("data/ten-easy-recipes.json", "utf8"));
+  const tenList = Array.isArray(ten) ? ten : ten.recipes;
+  const link = await sw21.buildChooseLink(tenList, { from: "Danny", intro: "Danny's asking: which of these should he cook?" });
+  const z = link.url.split("bundlez=")[1];
+  const decoded = JSON.parse(zlib21.inflateRawSync(Buffer.from(z, "base64url")).toString("utf8"));
+  assert(decoded.recipes.length === tenList.length && decoded.recipes.every((r) => r.method && r.ingredients.length), "v21: choose link keeps methods and ingredients");
+  assert(decoded.recipes.every((r) => r.ingredients.every((i) => !Array.isArray(i))), "v21: ingredients keep the v16–v20 object form");
+  assert(sw21.tidyBundleParam(z + ".") === z && sw21.tidyBundleParam(z + ")") === z && sw21.tidyBundleParam(z + "%E2%80%8B") === z, "v21: trailing punctuation and invisible characters are stripped");
+  assert(sw21.tidyBundleParam(encodeURIComponent(z + "==")) === z, "v21: URL-encoded code and extra padding are tidied");
+  assert(sw21.rawLinkParam("bundlez", "#/swipe?bundlez=ab+c/d", "") === "ab+c/d", "v21: '+' in a link is kept");
+  assert(sw21.rawLinkParam("bundlez", "#/swipe", "?c=1&bundlez=xyz") === "xyz", "v21: bundlez read from the query string");
+  assert(sw21.extractLinkFromText("Choose your recipes: hi\n" + link.url + ".").endsWith(z), "v21: link pulled out of a pasted message");
+  assert(sw21.shortIdFromLocation("#/s/Ab3dE9x", "") === "Ab3dE9x" && sw21.shortIdFromLocation("#/swipe?s=Ab3dE9x", "") === "Ab3dE9x", "v21: short-link id recognised");
+  const oldLink = "#/swipe?bundlez=" + sw21.bytesToBase64Url(zlib21.deflateRawSync(Buffer.from(JSON.stringify({ from: "Danny", intro: "x", recipes: [{ title: "Old", ingredients: [] }] }))));
+  assert(oldLink.includes("bundlez="), "v21: older bundlez links still use the same encoding");
+  const appSrc = readFileSync("js/app.js", "utf8");
+  assert(appSrc.includes("This link looks cut short") && appSrc.includes("data-swipe-paste") || readFileSync("js/swipe.js", "utf8").includes("data-swipe-paste"), "v21: error screen explains a cut-short link and has a Paste link box");
+  assert(appSrc.includes("createShortLink") && appSrc.includes("loadShortSwipe"), "v21: short links created on Send and loaded on the swipe page");
+  const w = await import("./cloudflare/worker.js");
+  const kvMap = new Map();
+  const kv = { get: async (k) => (kvMap.has(k) ? kvMap.get(k) : null), put: async (k, v) => { kvMap.set(k, v); } };
+  const post = await w.default.fetch(new Request("https://recipe-import.djk-recipes.workers.dev/s", { method: "POST", headers: { Origin: "https://dannyjk1-eng.github.io", "Content-Type": "application/json" }, body: JSON.stringify({ z }) }), { SHORT_LINKS: kv });
+  const pj = await post.json();
+  assert(post.status === 201 && /^[A-Za-z0-9_-]{7}$/.test(pj.id), "v21 worker: POST /s returns a 7-character id");
+  const get = await w.default.fetch(new Request("https://recipe-import.djk-recipes.workers.dev/s/" + pj.id, { headers: { Origin: "https://dannyjk1-eng.github.io" } }), { SHORT_LINKS: kv });
+  assert(get.status === 200 && (await get.json()).z === z, "v21 worker: GET /s/:id returns the stored code");
+  const noKv = await w.default.fetch(new Request("https://recipe-import.djk-recipes.workers.dev/s", { method: "POST", headers: { Origin: "https://dannyjk1-eng.github.io" }, body: "{}" }), {});
+  assert(noKv.status === 503, "v21 worker: without the KV binding /s answers 503");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

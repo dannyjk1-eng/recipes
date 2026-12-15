@@ -81,9 +81,13 @@ export function newBatchId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
-/** v17: build a Choose your recipes link from saved recipes. Drops methods first if the link is too long. */
-export async function buildChooseLink(recipes, { from = "Danny", intro = "", base = APP_BASE_URL } = {}) {
-  const clean = recipes.map((r) => {
+/**
+ * v21: slightly more compact, still readable by v16–v20 apps. Same JSON shape: "meal" (the
+ * default kind) and the default intro are left out. Ingredients, methods and every other detail
+ * stay exactly as before, so picks sent back and "Save to my recipes" still carry full recipes.
+ */
+export function compactChoosePayload(recipes, { from = "Danny", intro = "" } = {}) {
+  const list = recipes.map((r) => {
     const out = cleanRecipe({
       title: r.title,
       servings: r.servings,
@@ -94,16 +98,35 @@ export async function buildChooseLink(recipes, { from = "Danny", intro = "", bas
       method: Array.isArray(r.method) ? r.method : String(r.method || ""),
       kind: r.kind || "meal",
     });
+    if (out.kind === "meal") delete out.kind;
     return out;
   });
-  const make = async (list) => base + "#/swipe?bundlez=" + await encodeBundleZ({ from: from || "Danny", intro: intro || SWIPE_TITLE, recipes: list });
-  let url = await make(clean);
+  const payload = { from: from || "Danny", recipes: list };
+  if (intro && intro !== SWIPE_TITLE) payload.intro = intro;
+  return payload;
+}
+
+/**
+ * v21: same form as v16–v20 (#/swipe?bundlez=…). A query-string copy (?c=1&bundlez=…) was tried so
+ * the payload survived v13–v15 rewriting the # part, but v13 then re-reads the query bundle on every
+ * hash change and never draws the page (blank screen), so the hash form stays.
+ */
+export function chooseLinkFor(base, z) {
+  return `${base}#/swipe?bundlez=${z}`;
+}
+
+/** Build a Choose your recipes link. Drops methods only if the link is over ADD_LINK_MAX. */
+export async function buildChooseLink(recipes, { from = "Danny", intro = "", base = APP_BASE_URL } = {}) {
+  const payload = compactChoosePayload(recipes, { from, intro });
+  let z = await encodeBundleZ(payload);
+  let url = chooseLinkFor(base, z);
   let trimmed = false;
   if (url.length > ADD_LINK_MAX) {
     trimmed = true;
-    url = await make(clean.map(({ method, ...rest }) => rest));
+    z = await encodeBundleZ({ ...payload, recipes: payload.recipes.map(({ method, ...rest }) => rest) });
+    url = chooseLinkFor(base, z);
   }
-  return { url, trimmed };
+  return { url, trimmed, z, payload };
 }
 
 export function bytesToBase64Url(bytes) {
@@ -211,6 +234,7 @@ function esc(s) {
 
 function qtyText(ing) {
   if (typeof ing === "string") return ing;
+
   const q = ing.quantity;
   let qs = "";
   if (q != null && q !== "") {
@@ -254,12 +278,38 @@ export function cardHtml(r, i, total) {
     </article>`;
 }
 
+/** v21: clearer error screen with Try again, update, and a Paste link box. */
+export function swipeErrorHtml(sw) {
+  const msg = (sw && sw.error) || "This link could not be read. Ask for a new link.";
+  const reason = (sw && sw.reason) || "";
+  const retry = sw && sw.shortId ? `<button type="button" class="btn" data-action="swipe-retry">Try again</button>` : "";
+  const note = sw && sw.pasteNote ? `<p class="hint" role="status">${esc(sw.pasteNote)}</p>` : "";
+  return `<div class="swipe-page swipe-error">
+      <header class="topbar"><h1>Choose your recipes</h1></header>
+      <p class="swipe-error-msg" data-reason="${esc(reason)}">${esc(msg)}</p>
+      <div class="swipe-error-actions">
+        ${retry}
+        <button type="button" class="btn" data-action="swipe-update">Your app needs updating? Tap to update</button>
+      </div>
+      <form class="swipe-paste card" data-swipe-paste>
+        <label for="swipe-paste-input"><strong>Paste link</strong></label>
+        <p class="hint">Copy the whole message you were sent and paste it here.</p>
+        <textarea id="swipe-paste-input" rows="3" placeholder="Paste the link or message here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button type="submit" class="btn btn-primary">Open pasted link</button>
+        ${note}
+      </form>
+    </div>`;
+}
+
 export function swipeViewHtml(sw, opts = {}) {
-  if (!sw || sw.error || !sw.payload || !sw.payload.recipes.length) {
+  if (sw && sw.loading) {
     return `<div class="swipe-page">
       <header class="topbar"><h1>Choose your recipes</h1></header>
-      <p class="empty">${esc((sw && sw.error) || "This link could not be read. Ask for a new link.")}</p>
+      <p class="empty" role="status">Opening the link…</p>
     </div>`;
+  }
+  if (!sw || sw.error || !sw.payload || !sw.payload.recipes.length) {
+    return swipeErrorHtml(sw);
   }
   const total = sw.payload.recipes.length;
   if (sw.index >= total) return summaryHtml(sw, opts);
@@ -333,4 +383,75 @@ function summaryHtml(sw, opts) {
       ${fallback}
     </div>
   </div>`;
+}
+
+
+/* ---------- v21: tolerant link reading ---------- */
+
+const B64_JUNK_END = /[\s.,;:!?)\]}>'"\u201d\u2019\u00bb\u2026\u200b-\u200d\u2060\ufeff\u00a0]+$/u;
+const B64_JUNK_START = /^[\s(<\[{"'\u201c\u2018\u00ab\u200b-\u200d\u2060\ufeff\u00a0]+/u;
+
+/**
+ * v21: read a query parameter from the raw text, so "+" is kept (URLSearchParams turns it into a space).
+ * Looks in the # part first, then the ? part.
+ */
+export function rawLinkParam(name, hash = "", search = "") {
+  const h = String(hash || "");
+  const hq = h.includes("?") ? h.slice(h.indexOf("?") + 1) : "";
+  for (const q of [hq, String(search || "").replace(/^\?/, "")]) {
+    for (const part of q.split("&")) {
+      const i = part.indexOf("=");
+      const k = i < 0 ? part : part.slice(0, i);
+      if (k === name || safeDecode(k) === name) return i < 0 ? "" : part.slice(i + 1);
+    }
+  }
+  return "";
+}
+
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+/** v21: tidy a bundlez/bundle value: undo URL-encoding, drop stray punctuation, spaces and invisible characters. */
+export function tidyBundleParam(raw) {
+  let s = String(raw || "");
+  for (let n = 0; n < 2 && /%[0-9A-Fa-f]{2}/.test(s); n += 1) {
+    const d = safeDecode(s);
+    if (d === s) break;
+    s = d;
+  }
+  s = s.replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
+  let prev;
+  do { prev = s; s = s.replace(B64_JUNK_START, "").replace(B64_JUNK_END, ""); } while (s !== prev);
+  s = s.replace(/\s+/g, "");
+  s = s.replace(/=+$/, ""); // padding is added back before decoding
+  return s;
+}
+
+/** v21: pull a recipe link (or its code) out of pasted text, e.g. a whole WhatsApp message. */
+export function extractLinkFromText(text) {
+  const t = String(text || "").trim();
+  if (!t) return "";
+  const m = t.match(/(?:https?:\/\/[^\s]*?)?(?:#\/(?:swipe|s)\/?\S*|[?#][^\s]*\b(?:bundlez|bundle|s)=[^\s]*|\/s\/[A-Za-z0-9_-]{6,8})/i);
+  if (m) return m[0].replace(B64_JUNK_END, "");
+  if (/^[A-Za-z0-9_-]{6,8}$/.test(t)) return "#/s/" + t;
+  if (/^[A-Za-z0-9_\-+/=%]{40,}$/.test(t)) return "#/swipe?bundlez=" + t;
+  return t;
+}
+
+/** v21: short-link id from "#/s/<id>", "#/swipe?s=<id>" or "?s=<id>#/swipe". */
+export function shortIdFromLocation(hash = "", search = "") {
+  const h = String(hash || "");
+  const m = h.match(/^#\/s\/([A-Za-z0-9_-]{4,16})\/?$/);
+  if (m) return m[1];
+  const path = h.replace(/^#/, "").split("?")[0];
+  if (path === "/swipe" || path === "swipe" || /^\/s\//.test(path)) {
+    const s = rawLinkParam("s", h, search);
+    if (/^[A-Za-z0-9_-]{4,16}$/.test(s)) return s;
+  }
+  return "";
+}
+
+export function shortLinkFor(base, id) {
+  return `${base}#/s/${id}`;
 }

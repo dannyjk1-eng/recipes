@@ -1,0 +1,42 @@
+import worker from "./worker.js";
+let passed = 0, failed = 0;
+const check = (c, n, d) => { if (c) { passed++; console.log("  ok  " + n); } else { failed++; console.log("  FAIL  " + n + (d ? " — " + d : "")); } };
+function memKV() {
+  const m = new Map(); const puts = [];
+  return { m, puts, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v, o) { m.set(k, v); puts.push([k, o]); } };
+}
+const kv = memKV();
+const env = { SHORT_LINKS: kv };
+const O = { Origin: "https://dannyjk1-eng.github.io" };
+const base = "https://recipe-import.djk-recipes.workers.dev";
+const z = "1VvNkts2En6VLl4yU0UrMx6Pk5oc_-abc";
+let r = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ z }) }), env);
+let j = await r.json();
+check(r.status === 201 && /^[A-Za-z0-9_-]{7}$/.test(j.id), "POST /s stores and returns a 7-char id", JSON.stringify(j));
+check(r.headers.get("Access-Control-Allow-Origin") === O.Origin, "POST /s CORS allows github.io");
+check(kv.puts[0][1].expirationTtl === 60 * 86400, "stored with 60-day TTL");
+r = await worker.fetch(new Request(base + "/s/" + j.id, { headers: O }), env);
+check(r.status === 200 && (await r.json()).z === z, "GET /s/:id returns the code");
+r = await worker.fetch(new Request(base + "/s/zzzzzzz", { headers: O }), env);
+check(r.status === 404, "unknown id is 404");
+r = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { Origin: "https://evil.example", "Content-Type": "application/json" }, body: JSON.stringify({ z }) }), env);
+check(r.status === 403 && !r.headers.get("Access-Control-Allow-Origin"), "other origins refused");
+r = await worker.fetch(new Request(base + "/s", { method: "OPTIONS", headers: { Origin: "http://localhost:4173", "Access-Control-Request-Method": "POST" } }), env);
+check(r.status === 403, "localhost preflight refused for /s");
+r = await worker.fetch(new Request(base + "/s", { method: "OPTIONS", headers: { ...O, "Access-Control-Request-Method": "POST" } }), env);
+check(r.status === 204 && r.headers.get("Access-Control-Allow-Origin") === O.Origin, "github.io preflight ok");
+r = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ z: "x".repeat(100 * 1024 + 1) }) }), env);
+check(r.status === 413, "over 100 KB refused");
+r = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ z: "bad code!" }) }), env);
+check(r.status === 400, "invalid code refused");
+r = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { ...O, "Content-Type": "application/json" }, body: JSON.stringify({ z }) }), {});
+check(r.status === 503, "no KV binding: 503 (app falls back to long link)");
+let last;
+for (let i = 0; i < 32; i++) { last = await worker.fetch(new Request(base + "/s", { method: "POST", headers: { ...O, "CF-Connecting-IP": "9.9.9.9", "Content-Type": "application/json" }, body: JSON.stringify({ z }) }), env); }
+check(last.status === 429, "rate limit after 30 posts from one IP");
+r = await worker.fetch(new Request(base + "/", { headers: O }), env);
+check(r.status === 400, "existing import route unchanged");
+r = await worker.fetch(new Request(base + "/", { method: "OPTIONS", headers: { Origin: "http://localhost:4173" } }), env);
+check(r.status === 204, "existing import preflight unchanged");
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

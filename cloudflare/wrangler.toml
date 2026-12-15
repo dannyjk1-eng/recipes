@@ -1,0 +1,12 @@
+# Recipe import helper + v21 short links. NOT deployed yet.
+# Deploy (after the KV namespace exists): npx wrangler deploy
+name = "recipe-import"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+# Create first:  npx wrangler kv namespace create RECIPE_SHORT_LINKS
+# Then paste the returned id below.
+[[kv_namespaces]]
+binding = "SHORT_LINKS"
+id = "PASTE_KV_NAMESPACE_ID_HERE"

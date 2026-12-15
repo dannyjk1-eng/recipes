@@ -405,6 +405,102 @@ export function handleFutureScan(_request, env) {
   };
 }
 
+
+/* ---------- v21: short links for "Choose and share" (Workers KV, free plan) ----------
+ * POST /s        body JSON { "z": "<bundlez code>" }  -> { ok: true, id, expiresInDays }
+ * GET  /s/:id    -> { ok: true, z }
+ * Needs a KV namespace bound as SHORT_LINKS. Entries expire after 60 days.
+ */
+export const SHORT_TTL_SECONDS = 60 * 24 * 60 * 60;
+export const SHORT_MAX_BYTES = 100 * 1024;
+export const SHORT_ID_LENGTH = 7;
+const SHORT_ALPHABET = "23456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+const SHORT_POST_LIMIT = 30; // per IP per 10 minutes
+const SHORT_GET_LIMIT = 240; // per IP per 10 minutes
+const shortHits = new Map();
+
+export function shortCorsHeaders(origin) {
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+  if (origin === "https://dannyjk1-eng.github.io") headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
+}
+
+function shortRateLimited(kind, ip, limit, now = Date.now()) {
+  const windowMs = 10 * 60 * 1000;
+  const key = kind + ":" + ip;
+  const rec = shortHits.get(key);
+  if (!rec || now - rec.start > windowMs) {
+    shortHits.set(key, { start: now, count: 1 });
+    if (shortHits.size > 5000) shortHits.clear();
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > limit;
+}
+
+function newShortId(len = SHORT_ID_LENGTH) {
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
+  let id = "";
+  for (const b of bytes) id += SHORT_ALPHABET[b % SHORT_ALPHABET.length];
+  return id;
+}
+
+export function isValidShortCode(z) {
+  return typeof z === "string" && z.length >= 8 && /^[A-Za-z0-9_-]+$/.test(z);
+}
+
+export async function handleShortLink(request, env, path) {
+  const origin = request.headers.get("Origin") || "";
+  const cors = shortCorsHeaders(origin);
+  const reply = (body, status) => jsonResponse(body, status, cors);
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: origin === "https://dannyjk1-eng.github.io" ? 204 : 403, headers: cors });
+  }
+  if (origin && origin !== "https://dannyjk1-eng.github.io") {
+    return reply({ ok: false, error: "Short links can only be used from the Recipes app." }, 403);
+  }
+  const kv = env && env.SHORT_LINKS;
+  if (!kv) return reply({ ok: false, error: "Short links are not set up." }, 503);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+
+  if (path === "/s") {
+    if (request.method !== "POST") return reply({ ok: false, error: "Use POST." }, 405);
+    if (shortRateLimited("post", ip, SHORT_POST_LIMIT)) return reply({ ok: false, error: "Too many short links. Try again later." }, 429);
+    const declared = Number(request.headers.get("Content-Length") || 0);
+    if (declared > SHORT_MAX_BYTES + 1024) return reply({ ok: false, error: "That link is too big to shorten." }, 413);
+    const text = await request.text();
+    if (text.length > SHORT_MAX_BYTES + 1024) return reply({ ok: false, error: "That link is too big to shorten." }, 413);
+    let body = null;
+    try { body = JSON.parse(text); } catch { body = null; }
+    const z = body && typeof body.z === "string" ? body.z.trim() : "";
+    if (!isValidShortCode(z)) return reply({ ok: false, error: "Send JSON with a z field holding the link code." }, 400);
+    if (z.length > SHORT_MAX_BYTES) return reply({ ok: false, error: "That link is too big to shorten." }, 413);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const id = newShortId();
+      const existing = await kv.get("s:" + id);
+      if (existing !== null) continue;
+      await kv.put("s:" + id, z, { expirationTtl: SHORT_TTL_SECONDS });
+      return reply({ ok: true, id, expiresInDays: 60 }, 201);
+    }
+    return reply({ ok: false, error: "Could not make a short link. Try again." }, 503);
+  }
+
+  const m = path.match(/^\/s\/([A-Za-z0-9_-]{6,8})$/);
+  if (!m) return reply({ ok: false, error: "Not found." }, 404);
+  if (request.method !== "GET") return reply({ ok: false, error: "Use GET." }, 405);
+  if (shortRateLimited("get", ip, SHORT_GET_LIMIT)) return reply({ ok: false, error: "Too many requests. Try again later." }, 429);
+  const z = await kv.get("s:" + m[1]);
+  if (z === null) return reply({ ok: false, error: "This short link has expired or doesn't exist." }, 404);
+  return reply({ ok: true, z }, 200);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -412,6 +508,12 @@ export default {
 
     if (!ALLOWED_METHODS.has(request.method)) {
       return jsonResponse({ ok: false, error: "Use GET or POST." }, 405, cors);
+    }
+
+    {
+      // v21: short-link preflight answers only the live app's origin.
+      const p = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+      if (request.method === "OPTIONS" && (p === "/s" || p.startsWith("/s/"))) return handleShortLink(request, env, p);
     }
 
     if (request.method === "OPTIONS") {
@@ -428,6 +530,10 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (path === "/s" || path.startsWith("/s/")) {
+      return handleShortLink(request, env, path);
+    }
 
     if (path === "/scan" || path.startsWith("/scan/")) {
       const body = handleFutureScan(request, env);

@@ -6,7 +6,7 @@ import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromReci
 import { aliasKey, prepareListIngredients, sentenceCase } from "./shop-name.js";
 import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
-import { fetchRecipeFromUrl, isSyncConfigured, syncNow } from "./sync.js";
+import { fetchRecipeFromUrl, isSyncConfigured, syncNow, importHelperUrl } from "./sync.js";
 import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLINE_MESSAGE } from "./ocr.js";
 import { layoutText } from "./layout.js";
 import * as swipe from "./swipe.js";
@@ -445,8 +445,8 @@ function render() {
   const html = viewHtml(route);
   root.innerHTML = html + toastHtml();
   bind(root, route);
-  document.body.classList.toggle("swipe-mode", route.view === "swipe");
-  document.title = route.view === "swipe" ? swipe.SWIPE_TITLE : "Recipes";
+  document.body.classList.toggle("swipe-mode", route.view === "swipe" || route.view === "s");
+  document.title = route.view === "swipe" || route.view === "s" ? swipe.SWIPE_TITLE : "Recipes";
   focusFoodSearch();
 }
 
@@ -457,7 +457,8 @@ function viewHtml(route) {
     case "edit": return editView(route.id);
     case "add": return addView();
     case "import": return importView();
-    case "swipe": return swipe.swipeViewHtml(state.swipe, { canShare: canShareText() });
+    case "swipe":
+    case "s": return swipe.swipeViewHtml(state.swipe, { canShare: canShareText() });
     case "hellofresh": return hellofreshScanView();
     case "plan": return planView(route.params);
     case "picks": return picksHistoryView();
@@ -2072,7 +2073,7 @@ function bind(root, route) {
   if (route.view === "plan") void loadPlan();
   if (route.view === "list" || route.view === "more" || route.view === "weaning" || route.view === "edit" || route.view === "add") void loadAisles();
   if (route.view === "weaning") void ensureWeaning();
-  if (route.view === "swipe") bindSwipeGestures();
+  if (route.view === "swipe" || route.view === "s") bindSwipeGestures();
 }
 
 async function loadAisles() {
@@ -2291,6 +2292,24 @@ async function handleAction(action, btn, e) {
     markSwipeSent();
     return;
   }
+  if (action === "swipe-retry") {
+    if (state.swipe) state.swipe.retry = true;
+    await openBundleFromUrl();
+    render();
+    return;
+  }
+
+  if (action === "swipe-update") {
+    // Keep the link for this tab, then fetch the newest app and reload; the link is retried after the reload.
+    rememberSwipeLink();
+    try {
+      const kept = keptSwipeLink();
+      if (!kept) sessionStorage.setItem(SWIPE_KEEP_KEY, JSON.stringify({ href: location.href, at: Date.now() }));
+    } catch { /* ignore */ }
+    await checkForUpdates();
+    return;
+  }
+
   if (action === "swipe-save") {
     await saveSwipeRecipes();
     return;
@@ -3158,8 +3177,9 @@ async function scanAndReview(image) {
 }
 
 export function decodeBundle(bundle) {
-  const b64 = String(bundle).replace(/-/g, "+").replace(/_/g, "/");
-  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const b64 = swipe.tidyBundleParam(bundle).replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "+");
+  const bare = b64.replace(/=+$/, "");
+  const padded = bare + "=".repeat((4 - (bare.length % 4)) % 4);
   const binary = atob(padded);
   try {
     return decodeURIComponent(escape(binary));
@@ -3171,7 +3191,7 @@ export function decodeBundle(bundle) {
 
 /** Decode a bundlez= value: base64url of raw-deflate compressed JSON. */
 export async function decodeBundleZ(bundlez) {
-  const b64 = String(bundlez).replace(/-/g, "+").replace(/_/g, "/");
+  const b64 = swipe.tidyBundleParam(bundlez).replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "+");
   const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
   const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -3185,11 +3205,65 @@ export function bundleRecipeList(parsed) {
   return null;
 }
 
+/** v21: bundle parameters read from the raw address, keeping "+", and tidied. */
+function linkBundleParams() {
+  const bundle = swipe.tidyBundleParam(swipe.rawLinkParam("bundle", location.hash, location.search));
+  const bundlez = swipe.tidyBundleParam(swipe.rawLinkParam("bundlez", location.hash, location.search));
+  return { bundle, bundlez };
+}
+
+function isChooseLink() {
+  return swipe.rawLinkParam("c", location.hash, location.search) === "1";
+}
+
+const SWIPE_KEEP_KEY = "djk-swipe-link";
+
+/** v21: remember the choose link for this tab, so an update reload or a rewritten # part can retry it. */
+function rememberSwipeLink() {
+  try {
+    const { bundle, bundlez } = linkBundleParams();
+    const sid = swipe.shortIdFromLocation(location.hash, location.search);
+    if (bundle || bundlez || sid) sessionStorage.setItem(SWIPE_KEEP_KEY, JSON.stringify({ href: location.href, at: Date.now() }));
+  } catch { /* storage blocked */ }
+}
+
+function keptSwipeLink() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(SWIPE_KEEP_KEY) || "null");
+    if (v && v.href && Date.now() - v.at < 6 * 3600 * 1000) return v;
+  } catch { /* ignore */ }
+  return null;
+}
+
+/**
+ * v21: older apps (v15 and earlier) don't know the swipe page. They read the bundlez as an import
+ * and move to #/import/batch, losing the # part. v21 choose links also carry ?c=1&bundlez=… in the
+ * query string, which those apps leave alone, so after the update v21 can open the swipe page.
+ */
+function recoverChooseLink() {
+  const view = routeFromHash().view;
+  if (view === "swipe" || view === "s") return false;
+  if (isChooseLink()) {
+    const { bundle, bundlez } = linkBundleParams();
+    if (bundle || bundlez) {
+      const q = bundlez ? "bundlez=" + encodeURIComponent(bundlez) : "bundle=" + encodeURIComponent(bundle);
+      history.replaceState(null, "", location.pathname + location.search + "#/swipe?" + q);
+      return true;
+    }
+  }
+  return false;
+}
+
 async function openBundleFromUrl() {
-  const hashParams = new URLSearchParams((location.hash.split("?")[1] || ""));
-  const search = new URLSearchParams(location.search);
-  const bundle = hashParams.get("bundle") || search.get("bundle");
-  const bundlez = hashParams.get("bundlez") || search.get("bundlez");
+  recoverChooseLink();
+  rememberSwipeLink();
+  const { bundle, bundlez } = linkBundleParams();
+  const shortId = swipe.shortIdFromLocation(location.hash, location.search);
+  if (routeFromHash().view === "s" || (shortId && routeFromHash().view === "swipe")) {
+    if (routeFromHash().view === "s") document.body.classList.add("swipe-mode");
+    await loadShortSwipe(shortId);
+    return false;
+  }
   if (routeFromHash().view === "swipe") {
     // v16: swipe links are read by the swipe screen and never open the import editor.
     await loadSwipeFromUrl(bundle, bundlez);
@@ -3445,6 +3519,7 @@ function onSubmit(e) {
   e.preventDefault();
   const form = e.target.closest("form");
   if (!form) return;
+  if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
   const kind = form.getAttribute("data-form");
   if (kind === "quick-add") {
     const value = form.extra.value.trim();
@@ -3646,24 +3721,153 @@ function canShareText() {
   return typeof navigator !== "undefined" && typeof navigator.share === "function";
 }
 
+const SWIPE_ERRORS = {
+  none: "This link has no recipes.",
+  short: "This link looks cut short, so the recipes couldn't be read. Please ask for it to be sent again. Copying the whole message and pasting it below can also work.",
+  damaged: "This link could not be read. It may have been changed on the way, for example by an app adding characters. Please ask for it to be sent again, or paste the link below.",
+  empty: "This link opened, but it has no recipes in it. Please ask for a new link.",
+  notfound: "This short link has expired or doesn't exist. Short links last about 60 days. Please ask for a new link.",
+  offline: "This short link needs an internet connection to open. Connect and tap Try again, or ask for the long link instead.",
+  server: "This short link couldn't be opened just now. Tap Try again in a moment, or ask for the long link instead.",
+};
+
+function b64ToBytes(b64) {
+  const std = String(b64).replace(/-/g, "+").replace(/_/g, "/");
+  const bare = std.replace(/=+$/, "");
+  const padded = bare + "=".repeat((4 - (bare.length % 4)) % 4);
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+}
+
+/** v21: decode, and if it fails, work out why so the error screen can say. */
+async function decodeSwipePayload(bundle, bundlez) {
+  let json;
+  if (bundlez) {
+    let bytes;
+    try { bytes = b64ToBytes(bundlez); } catch { return { reason: "damaged" }; }
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      json = await new Response(stream).text();
+    } catch {
+      // Valid start but broken end: typical of a link that was cut off.
+      try {
+        const ds = new DecompressionStream("deflate-raw");
+        const reader = new Blob([bytes]).stream().pipeThrough(ds).getReader();
+        let got = 0;
+        try { for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; } } catch { /* stop */ }
+        return { reason: got > 0 || bytes.length > 0 ? "short" : "damaged" };
+      } catch { return { reason: "damaged" }; }
+    }
+  } else {
+    try { json = decodeBundle(bundle); } catch { return { reason: "damaged" }; }
+  }
+  let parsed;
+  try { parsed = JSON.parse(json); } catch { return { reason: bundlez ? "short" : "damaged" }; }
+  const payload = swipe.normaliseSwipePayload(parsed);
+  if (!payload.recipes.length) return { reason: "empty" };
+  return { payload };
+}
+
+function swipeErrorState(reason, key, extra = {}) {
+  return { error: SWIPE_ERRORS[reason] || SWIPE_ERRORS.damaged, reason, key, ...extra };
+}
+
 async function loadSwipeFromUrl(bundle, bundlez) {
   const key = (bundlez ? "z:" + bundlez : "b:" + (bundle || ""));
-  if (state.swipe && state.swipe.key === key) return;
+  if (state.swipe && state.swipe.key === key && !state.swipe.retry) return;
   if (!bundle && !bundlez) {
-    if (!state.swipe) state.swipe = { error: "This link has no recipes.", key };
+    if (!state.swipe || state.swipe.key !== key) state.swipe = swipeErrorState("none", key);
+    // v21: the # part may have been lost in an update; retry the link kept for this tab.
+    const kept = keptSwipeLink();
+    if (kept && kept.href !== location.href) {
+      const u = new URL(kept.href);
+      const kb = swipe.tidyBundleParam(swipe.rawLinkParam("bundlez", u.hash, u.search));
+      const kbb = swipe.tidyBundleParam(swipe.rawLinkParam("bundle", u.hash, u.search));
+      const ks = swipe.shortIdFromLocation(u.hash, u.search);
+      if (kb || kbb) { await loadSwipeFromUrl(kb, kbb); state.swipe.key = key; return; }
+      if (ks) { await loadShortSwipe(ks); return; }
+    }
     return;
   }
-  try {
-    const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
-    const payload = swipe.normaliseSwipePayload(JSON.parse(json));
-    state.swipe = swipe.newSwipeState(payload);
+  const res = await decodeSwipePayload(bundle, bundlez);
+  if (res.payload) {
+    state.swipe = swipe.newSwipeState(res.payload);
     try { state.swipe.pickedBy = localStorage.getItem("djk-swiper-name") || ""; } catch { state.swipe.pickedBy = ""; }
     state.swipe.key = key;
-    if (!payload.recipes.length) state.swipe.error = "This link has no recipes.";
-  } catch {
-    state.swipe = { error: "This link could not be read. Ask for a new link.", key };
+  } else {
+    state.swipe = swipeErrorState(res.reason, key);
   }
   document.body.classList.add("swipe-mode");
+}
+
+/** v21: open a short link by fetching the stored code from the free helper. */
+async function loadShortSwipe(id) {
+  const key = "s:" + id;
+  if (state.swipe && state.swipe.key === key && !state.swipe.retry && !state.swipe.loading) return;
+  document.body.classList.add("swipe-mode");
+  if (!id) { state.swipe = swipeErrorState("notfound", key); return; }
+  const helper = String(importHelperUrl() || "").replace(/\/+$/, "");
+  state.swipe = { loading: true, key };
+  render();
+  if (!helper) { state.swipe = swipeErrorState("server", key, { shortId: id }); return; }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) { state.swipe = swipeErrorState("offline", key, { shortId: id }); return; }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(`${helper}/s/${encodeURIComponent(id)}`, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (res.status === 404) { state.swipe = swipeErrorState("notfound", key); return; }
+    if (!res.ok) { state.swipe = swipeErrorState("server", key, { shortId: id }); return; }
+    const data = await res.json();
+    const z = swipe.tidyBundleParam(data && (data.z || data.payload));
+    if (!z) { state.swipe = swipeErrorState("server", key, { shortId: id }); return; }
+    const out = await decodeSwipePayload("", z);
+    if (out.payload) {
+      state.swipe = swipe.newSwipeState(out.payload);
+      try { state.swipe.pickedBy = localStorage.getItem("djk-swiper-name") || ""; } catch { state.swipe.pickedBy = ""; }
+      state.swipe.key = key;
+    } else {
+      state.swipe = swipeErrorState(out.reason, key);
+    }
+  } catch {
+    state.swipe = swipeErrorState(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "server", key, { shortId: id });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openPastedSwipeLink() {
+  const input = document.getElementById("swipe-paste-input");
+  const text = input ? input.value : "";
+  const link = swipe.extractLinkFromText(text);
+  if (!link) {
+    if (state.swipe) state.swipe.pasteNote = "Paste the link first.";
+    render();
+    return;
+  }
+  let target;
+  try { target = new URL(link, location.href); } catch { target = null; }
+  if (!target) {
+    if (state.swipe) state.swipe.pasteNote = "That doesn't look like a recipe link.";
+    render();
+    return;
+  }
+  const sid = swipe.shortIdFromLocation(target.hash, target.search);
+  const bz = swipe.tidyBundleParam(swipe.rawLinkParam("bundlez", target.hash, target.search));
+  const bb = swipe.tidyBundleParam(swipe.rawLinkParam("bundle", target.hash, target.search));
+  state.swipe = null;
+  if (sid) {
+    history.replaceState(null, "", location.pathname + "#/s/" + sid);
+  } else if (bz || bb) {
+    history.replaceState(null, "", location.pathname + "#/swipe?" + (bz ? "bundlez=" + encodeURIComponent(bz) : "bundle=" + encodeURIComponent(bb)));
+  } else {
+    state.swipe = swipeErrorState("damaged", "paste");
+    state.swipe.pasteNote = "No recipe link was found in that text.";
+    render();
+    return;
+  }
+  lastHash = location.hash;
+  await openBundleFromUrl();
+  if (state.swipe && state.swipe.error && !state.swipe.pasteNote) state.swipe.pasteNote = "That pasted link couldn't be read either.";
+  render();
 }
 
 function swipeUnsent() {
@@ -3783,6 +3987,31 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 
+/** v21: ask the free helper for a short link. Returns "" if it isn't available (not deployed yet, offline, slow). */
+async function createShortLink(z) {
+  const helper = String(importHelperUrl() || "").replace(/\/+$/, "");
+  if (!helper || !z) return "";
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(helper + "/s", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ z }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return "";
+    const data = await res.json().catch(() => null);
+    const id = data && typeof data.id === "string" ? data.id : "";
+    return /^[A-Za-z0-9_-]{6,8}$/.test(id) ? id : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sendChooseLink() {
   const recipes = chooseShortlistRecipes();
   if (!recipes.length) return;
@@ -3796,10 +4025,16 @@ async function sendChooseLink() {
     await storage.saveSettings({ choose_from: from });
     state.settings = await storage.getSettings();
   }
-  const { url, trimmed } = await swipe.buildChooseLink(recipes, { from, intro });
+  const { url: longUrl, trimmed, z } = await swipe.buildChooseLink(recipes, { from, intro });
+  // v21: prefer a short link; fall back to the long link if the helper can't make one.
+  state.chooseNote = "Making the link…";
+  const shortId = await createShortLink(z);
+  const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
   const text = `${swipe.SWIPE_TITLE}: ${intro || swipe.SWIPE_TITLE}\n${url}`;
   state.chooseFallback = "";
-  state.chooseNote = `${url.length.toLocaleString("en-GB")} characters${trimmed ? ". To keep the link short, the methods were left out; they stay saved here." : ""}.`;
+  state.chooseNote = shortId
+    ? `Short link, ${url.length.toLocaleString("en-GB")} characters.`
+    : `${url.length.toLocaleString("en-GB")} characters${trimmed ? ". To keep the link short, the methods were left out; they stay saved here." : ""}.`;
   if (canShareText()) {
     try {
       await navigator.share({ title: swipe.SWIPE_TITLE, text });

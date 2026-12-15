@@ -777,3 +777,9 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .fav-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); }
 .fav-nums { font-size: 0.9rem; }
 .picked-line { margin: 0.2rem 0 0; font-size: 0.9rem; }
+
+/* v18: swiper's name on the summary */
+.swipe-name { margin: 1rem 0 0.4rem; }
+.swipe-name label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+.swipe-name input { width: 100%; box-sizing: border-box; min-height: 44px; }
+.swipe-name .hint { margin: 0.25rem 0 0; }

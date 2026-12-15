@@ -860,6 +860,8 @@ export async function saveWeeklyPick(record) {
     id: existing ? existing.id : (record.id || newId()),
     recipeIds: Array.from(new Set(record.recipeIds || [])),
     dismissed: Boolean(record.dismissed),
+    // v18: keep a known swiper name if a later import of the same week has none.
+    pickedBy: String(record.pickedBy || "").trim() || String(existing?.pickedBy || ""),
     created_at: existing ? existing.created_at : timestamp,
     updated_at: timestamp,
   };

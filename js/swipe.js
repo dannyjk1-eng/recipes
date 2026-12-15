@@ -60,7 +60,8 @@ export function picksMessage(sw) {
   const { from } = sw.payload;
   const yes = sw.payload.recipes.filter((_, i) => sw.choices[i] === "yes").map((r) => r.title);
   const no = sw.payload.recipes.filter((_, i) => sw.choices[i] === "no").map((r) => r.title);
-  const lines = [`Choose your recipes: my picks for ${from}`, "", `Yes, please cook (${yes.length}):`];
+  const by = String(sw.pickedBy || "").trim();
+  const lines = [`Choose your recipes: my picks for ${from}${by ? ` (from ${by})` : ""}`, "", `Yes, please cook (${yes.length}):`];
   if (yes.length) yes.forEach((t) => lines.push("✓ " + t)); else lines.push("(none)");
   lines.push("", `No, not for me (${no.length}):`);
   if (no.length) no.forEach((t) => lines.push("✗ " + t)); else lines.push("(none)");
@@ -179,6 +180,7 @@ export async function addPicksLink(sw, base = APP_BASE_URL, now = new Date()) {
       picksLabel: weekLabel(weekStart),
       weekStart,
       from: sw.payload.from,
+      ...(String(sw.pickedBy || "").trim() ? { pickedBy: String(sw.pickedBy).trim().slice(0, 40) } : {}),
       batchId: sw.batchId,
       recipes: allRecipesForLink(sw, level),
     };
@@ -320,6 +322,11 @@ function summaryHtml(sw, opts) {
     <div class="swipe-after">
       <button type="button" class="btn" data-action="swipe-undo" ${sw.history.length ? "" : "disabled"}>↶ Undo last choice</button>
       <p class="swipe-save muted">${sw.saved ? "Saved to your recipes on this phone." : `<button type="button" class="linklike" data-action="swipe-save">Save to my recipes</button> (optional)`}</p>
+    </div>
+    <div class="swipe-name">
+      <label for="swipe-picked-by">Your name <span class="muted">(optional)</span></label>
+      <input type="text" id="swipe-picked-by" maxlength="40" autocomplete="given-name" placeholder="e.g. Sam" value="${esc(sw.pickedBy || "")}">
+      <p class="hint">So ${esc(from)} can see who the picks came from.</p>
     </div>
     <div class="swipe-send-bar">
       <button type="button" class="btn btn-primary swipe-send" data-action="swipe-send">${sw.sent ? "Send again" : `Send my picks to ${esc(from)}`}</button>

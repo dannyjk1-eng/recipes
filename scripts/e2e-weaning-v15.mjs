@@ -83,7 +83,7 @@ check((await hash()).startsWith("#/weaning/foods") && (await names()).length ===
 check(await noScroll(), "Foods fits 360px");
 await page.screenshot({ path: join(outDir, "v15-foods-tab-360.png") });
 await go("#/more");
-check((await page.evaluate(() => document.querySelector("#app-version")?.textContent.trim())) === "App version 17", "More shows App version 17");
+check((await page.evaluate(() => document.querySelector("#app-version")?.textContent.trim())) === "App version 18", "More shows App version 17");
 
 check(errors.length === 0, "no page errors", errors.join(" | "));
 await chrome.close();

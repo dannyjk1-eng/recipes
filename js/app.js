@@ -950,7 +950,7 @@ function batchReviewView() {
       </div>
     </header>
     ${flashHtml()}
-    ${state.batchPicks ? `<p class="batch-picks-note">Choose your recipes${state.batchPicks.label ? ` · ${escapeHtml(state.batchPicks.label)}` : ""}${state.batchPicks.from ? ` · from ${escapeHtml(state.batchPicks.from)}` : ""}. All ${drafts.length} recipes are kept, and the ones marked ★ are this week's picks.</p>` : ""}
+    ${state.batchPicks ? `<p class="batch-picks-note">Choose your recipes${state.batchPicks.label ? ` · ${escapeHtml(state.batchPicks.label)}` : ""} · picks from ${escapeHtml(pickerName(state.batchPicks))}. All ${drafts.length} recipes are kept, and the ones marked ★ are this week's picks.</p>` : ""}
     <label class="export-notes-opt batch-otg-opt">
       <input type="checkbox" id="batch-onthego" data-action="toggle-batch-onthego" ${state.batchAsOnTheGo ? "checked" : ""}>
       Save as On the Go
@@ -1413,6 +1413,12 @@ function pantryView() {
 
 /* ---- v17: weekly picks ------------------------------------------------ */
 
+/** v18: the swiper's name. Never fall back to the asker's name (the payload's `from`). */
+function pickerName(rec) {
+  const n = String(rec?.pickedBy || "").trim();
+  return n || "your partner";
+}
+
 function activeWeeklyPicks() {
   return (state.weeklyPicks || []).filter((p) => !p.dismissed);
 }
@@ -1489,7 +1495,7 @@ function picksCardHtml() {
   return `<section class="card picks-card" aria-label="This week's picks">
       <div class="picks-head">
         <h2>★ This week's picks</h2>
-        <span class="muted">${escapeHtml(pick.label || "")}${pick.from ? ` · from ${escapeHtml(pick.from)}` : ""}</span>
+        <span class="muted">${escapeHtml(pick.label || "")} · from ${escapeHtml(pickerName(pick))}</span>
       </div>
       ${recipes.length ? `<ul class="picks-list">${items}</ul>` : `<p class="muted">No recipes were picked this week.</p>`}
       <div class="toolbar picks-actions">
@@ -1507,7 +1513,7 @@ function picksHistoryView() {
     return `<section class="card picks-week${p.dismissed ? " is-dismissed" : ""}">
       <div class="picks-head">
         <h2>${escapeHtml(p.label || swipe.weekLabel(p.weekStart))}</h2>
-        <span class="muted">${p.from ? `from ${escapeHtml(p.from)} · ` : ""}${recipes.length} picked${p.dismissed ? " · dismissed" : ""}</span>
+        <span class="muted">from ${escapeHtml(pickerName(p))} · ${recipes.length} picked${p.dismissed ? " · dismissed" : ""}</span>
       </div>
       ${recipes.length ? `<ul class="picks-list">${recipes.map((r) => `<li class="picks-item"><a class="picks-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a></li>`).join("")}</ul>` : `<p class="muted">None of these recipes are saved now.</p>`}
       <div class="toolbar picks-actions">
@@ -2390,6 +2396,7 @@ async function handleAction(action, btn, e) {
           label: picksInfo.label || swipe.weekLabel(weekStart),
           weekStart,
           from: picksInfo.from || "",
+          pickedBy: picksInfo.pickedBy || "",
           recipeIds: pickedIds,
           batchIds: [batchId],
           dismissed: false,
@@ -2398,10 +2405,14 @@ async function handleAction(action, btn, e) {
       const results = [];
       for (const d of drafts) {
         const r = existingByTitle.get(key(d.title));
-        if (r) results.push({ recipeId: r.id, title: d.title, picked: Boolean(d.picked), weekStart, label: picksInfo.label || swipe.weekLabel(weekStart), from: picksInfo.from || "" });
+        if (r) results.push({ recipeId: r.id, title: d.title, picked: Boolean(d.picked), weekStart, label: picksInfo.label || swipe.weekLabel(weekStart), from: picksInfo.from || "", pickedBy: picksInfo.pickedBy || "" });
       }
       const recorded = await storage.recordSwipeResults(batchId, results);
       if (alreadyImported || !recorded) picksNote += " These picks were already imported, so they were not counted twice.";
+      if (alreadyImported && picksInfo.pickedBy) {
+        const same = ((await storage.listWeeklyPicks()) || []).find((p) => (p.batchIds || []).includes(batchId));
+        if (same && !same.pickedBy) await storage.saveWeeklyPick({ ...same, pickedBy: picksInfo.pickedBy });
+      }
       picksNote = ` ${pickedIds.length} marked as this week's picks${reused ? ` (${reused} already saved, not duplicated)` : ""}.`;
     }
     const n = drafts.length;
@@ -2736,7 +2747,7 @@ async function openBundleFromUrl() {
     if (list) {
       const keepAll = !Array.isArray(parsed) && (parsed.keep === true || parsed.keepAll === true);
       const picks = !Array.isArray(parsed) && parsed.picks === true
-        ? { label: String(parsed.picksLabel || ""), weekStart: String(parsed.weekStart || ""), from: String(parsed.from || ""), batchId: String(parsed.batchId || "") }
+        ? { label: String(parsed.picksLabel || ""), weekStart: String(parsed.weekStart || ""), from: String(parsed.from || ""), batchId: String(parsed.batchId || ""), pickedBy: String(parsed.pickedBy || "").trim().slice(0, 40) }
         : null;
       await openBundleBatch(list, { keepAll, picks });
       return true;
@@ -2967,6 +2978,11 @@ function onSubmit(e) {
 }
 
 function onInput(e) {
+  if (e.target && e.target.id === "swipe-picked-by") {
+    if (state.swipe) state.swipe.pickedBy = e.target.value;
+    try { localStorage.setItem("djk-swiper-name", e.target.value.trim()); } catch { /* storage blocked */ }
+    return;
+  }
   if (e.target && e.target.id === "choose-intro") { state.chooseIntro = e.target.value; return; }
   if (e.target && e.target.id === "choose-from") { state.chooseFromDraft = e.target.value; return; }
   if (e.target.id === "recipe-search") {
@@ -3073,7 +3089,7 @@ async function exportRecipesDocx(recipes, filename, title, extra = {}) {
 /* v14: keep the app up to date. The worker is fetched fresh, checked on load and
    whenever the app comes back to the foreground, and the page reloads once when a
    new worker takes over. None of this touches saved recipes or lists. */
-export const APP_VERSION = Number(window.APP_VERSION) || 17;
+export const APP_VERSION = Number(window.APP_VERSION) || 18;
 let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
@@ -3140,6 +3156,7 @@ async function loadSwipeFromUrl(bundle, bundlez) {
     const json = bundlez ? await decodeBundleZ(bundlez) : decodeBundle(bundle);
     const payload = swipe.normaliseSwipePayload(JSON.parse(json));
     state.swipe = swipe.newSwipeState(payload);
+    try { state.swipe.pickedBy = localStorage.getItem("djk-swiper-name") || ""; } catch { state.swipe.pickedBy = ""; }
     state.swipe.key = key;
     if (!payload.recipes.length) state.swipe.error = "This link has no recipes.";
   } catch {

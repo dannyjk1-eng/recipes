@@ -14,6 +14,7 @@ import * as similar from "./similar.js";
 import { inflatePartial, parsePartialBundle, parsePicksText, titleKey } from "./link-recover.js";
 import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
+import * as groups from "./recipe-groups.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -180,6 +181,11 @@ async function handleCompareAction(action, btn) {
 async function boot() {
   await storage.openDb();
   await storage.migrateRecipeKinds();
+  try {
+    await storage.migrateGroupTags(); // v24: additive, only adds group tags to recipes without them
+  } catch (err) {
+    console.warn("Recipe group tags were not updated.", err);
+  }
   await storage.ensureDefaultTags();
   try {
     const seedData = await storage.loadWeaningRecipesData();
@@ -478,7 +484,7 @@ function viewHtml(route) {
     case "swipe":
     case "s": return swipe.swipeViewHtml(state.swipe, { canShare: canShareText() });
     case "hellofresh": return hellofreshScanView();
-    case "plan": return planView(route.params);
+    case "plan": return route.id === "shared" ? sharedPlanView() : planView(route.params);
     case "picks": return picksHistoryView();
     case "favourites": return favouritesView();
     case "choose": return route.id === "add" ? chooseAddView() : route.id === "compare" ? compareView() : route.id === "suggestion" ? suggestionView(route.extra) : chooseView();
@@ -990,6 +996,21 @@ function suggestionView(batchEnc) {
   `;
 }
 
+/** v24: two scrolling chip rows, method then dish type. hrefFor(method, type) builds the link. */
+function groupFilterRowsHtml(pool, method, type, hrefFor, searching = false) {
+  const countFor = (m, t) => pool.filter((r) => groups.matchesGroups(r, m, t)).length;
+  const chip = (label, on, href, n, kind) => `<a class="chip group-chip group-${kind}${on ? " active" : ""}${!on && n === 0 ? " is-empty" : ""}" href="${escapeHtml(href)}" aria-pressed="${on}">${escapeHtml(label)}${n ? ` <span class="group-count">${n}</span>` : ""}</a>`;
+  const methods = groups.METHOD_TAGS.map((m) => chip(m, method === m, hrefFor(method === m ? "" : m, type), countFor(m, type), "method")).join("");
+  const types = groups.TYPE_TAGS.map((t) => chip(t, type === t, hrefFor(method, type === t ? "" : t), countFor(method, t), "type")).join("");
+  const active = method || type;
+  return `
+    <div class="group-filters">
+      <div class="chip-scroll group-row" role="group" aria-label="Cooking method"><span class="group-row-label">Method</span>${methods}</div>
+      <div class="chip-scroll group-row" role="group" aria-label="Dish type"><span class="group-row-label">Type</span>${types}</div>
+      ${active ? `<p class="group-active muted">Showing ${escapeHtml([method, type].filter(Boolean).join(" + "))}${searching ? " matching your search" : ""} · <a href="${escapeHtml(hrefFor("", ""))}">Clear groups</a></p>` : ""}
+    </div>`;
+}
+
 function recipesView() {
   const q = (state.params.get("q") || "").toLowerCase();
   const tag = state.params.get("tag") || "";
@@ -1006,7 +1027,7 @@ function recipesView() {
     return false;
   });
   if (section === "base" && subtype) list = list.filter((r) => r.subtype === subtype);
-  if (q) list = list.filter((r) => (r.title + " " + (r.tags || []).join(" ")).toLowerCase().includes(q));
+  if (q) list = list.filter((r) => groups.matchesSearch(r, q));
   if (tag) list = list.filter((r) => (r.tags || []).includes(tag));
   const weekPick = currentWeeklyPick();
   const weekPickIds = new Set(weekPick ? weekPick.recipeIds || [] : []);
@@ -1028,6 +1049,12 @@ function recipesView() {
     const active = tag === name ? " active" : "";
     return `<button class="chip${active}" data-action="filter-tag" data-tag="${escapeHtml(name)}" aria-pressed="${tag === name}">${escapeHtml(shortTagLabel(name))}</button>`;
   }).join("") + (tag ? `<button class="chip" data-action="filter-tag" data-tag="">All</button>` : "");
+  // v24: method and dish-type group chips (one of each can be combined).
+  const groupMethod = groups.METHOD_TAGS.includes(state.params.get("gm")) ? state.params.get("gm") : "";
+  const groupType = groups.TYPE_TAGS.includes(state.params.get("gt")) ? state.params.get("gt") : "";
+  const beforeGroups = list;
+  if (groupMethod || groupType) list = list.filter((r) => groups.matchesGroups(r, groupMethod, groupType));
+  const groupRows = groupFilterRowsHtml(beforeGroups, groupMethod, groupType, (m, t) => "#" + recipesHref({ gm: m, gt: t }), Boolean(q));
   const selectMode = Boolean(state.selectMode); // v19: choosing moved to the Choose tab
   const selected = state.selectedIds || new Set();
   const cards = list.length
@@ -1075,6 +1102,9 @@ function recipesView() {
         : section === "hellofresh"
         ? `<p class="empty">No Hello Fresh cards saved yet. Tap Scan a card, then photograph the front and back.</p>`
         : `<p class="empty">No recipes yet. Add one from a website, or type it in.</p>`);
+  const cardsOrNone = !list.length && (groupMethod || groupType || q) && beforeGroups.length
+    ? `<p class="empty group-empty">No recipes match${groupMethod || groupType ? " " + [groupMethod, groupType].filter(Boolean).map(escapeHtml).join(" + ") : ""}${q ? ` “${escapeHtml(state.params.get("q") || "")}”` : ""}. <a href="#${recipesHref({ gm: "", gt: "", q: "" })}">Clear filters</a></p>`
+    : cards;
   const headerActions = selectMode
     ? `<button type="button" class="btn btn-small" data-action="cancel-select">Cancel</button>
         <button type="button" class="btn btn-primary btn-small" data-action="export-selected-docx" ${selected.size ? "" : "disabled"}>Export ${selected.size || ""} to Word</button>`
@@ -1130,10 +1160,11 @@ function recipesView() {
     ${kindToggle}
     ${subtypeChips}
     <div class="chip-scroll recipes-filters" aria-label="Filters">${chips}</div>
+    ${groupRows}
     ${exportNotes}
     ${hfScanCard}
     ${vanLunchHelper}
-    ${cards}
+    ${cardsOrNone}
   `;
 }
 
@@ -1693,6 +1724,27 @@ function importView() {
   `;
 }
 
+/** v24: method and dish-type tag toggles in recipe edit. */
+function groupTagEditorHtml(recipe) {
+  let methods = Array.isArray(recipe.groupMethods) ? recipe.groupMethods : null;
+  let types = Array.isArray(recipe.groupTypes) ? recipe.groupTypes : null;
+  if (!methods || !types) {
+    const auto = groups.autoGroupTags(recipe);
+    methods = methods || auto.methods;
+    types = types || auto.types;
+  }
+  const chip = (t, on, kind) => `<button type="button" class="chip${on ? " active" : ""}" data-action="toggle-group-tag" data-group="${kind}" data-tag="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(t)}</button>`;
+  return `<fieldset class="group-tag-editor">
+      <legend>Groups</legend>
+      <p class="muted">${recipe.groupTagsManual ? "Chosen by hand. Automatic tagging won't change these." : "Tagged automatically from the title, method and equipment. Tap to change."}</p>
+      <p class="group-edit-label">Cooking method</p>
+      <div class="chips">${groups.METHOD_TAGS.map((t) => chip(t, methods.includes(t), "method")).join("")}</div>
+      <p class="group-edit-label">Dish type</p>
+      <div class="chips">${groups.TYPE_TAGS.map((t) => chip(t, types.includes(t), "type")).join("")}</div>
+      ${recipe.groupTagsManual ? `<button type="button" class="btn btn-small" data-action="reset-group-tags">Use automatic tags</button>` : ""}
+    </fieldset>`;
+}
+
 function editView(id) {
   const isNew = !id || id === "new";
   const recipe = isNew ? (state.draft || { title: "", servings: 4, method: "", ingredients: [blankIng()], tags: [] })
@@ -1719,6 +1771,7 @@ function editView(id) {
     </div>
     <label for="ed-method">Method</label>
     <textarea id="ed-method">${escapeHtml(recipe.method || "")}</textarea>
+    ${groupTagEditorHtml(recipe)}
     <label>Tags</label>
     <div class="chips">${tagChips}</div>
     <label for="ed-new-tag">Add a tag</label>
@@ -2016,6 +2069,241 @@ function picksHistoryView() {
     ${weeks || `<p class="empty">No weekly picks yet. When picks come back from a Choose your recipes link, they appear here.</p>`}`;
 }
 
+/* ---- v24: plan day picker filters ------------------------------------------ */
+function planFilter() {
+  if (!state.planFilter) state.planFilter = { q: "", gm: "", gt: "" };
+  return state.planFilter;
+}
+
+function planPickerRecipes(current) {
+  const f = planFilter();
+  let list = state.recipes.filter((r) => groups.matchesGroups(r, f.gm, f.gt) && groups.matchesSearch(r, f.q));
+  if (current && !list.some((r) => r.id === current.id)) list = [current, ...list];
+  return list;
+}
+
+function planFilterHtml() {
+  const f = planFilter();
+  const pool = state.recipes.filter((r) => groups.matchesSearch(r, f.q));
+  const matching = pool.filter((r) => groups.matchesGroups(r, f.gm, f.gt)).length;
+  const active = f.q || f.gm || f.gt;
+  return `<section class="plan-filters" aria-label="Find a recipe for the plan">
+      <input type="search" id="plan-pick-search" class="recipes-search" value="${escapeHtml(f.q)}" placeholder="Search recipes and ingredients" aria-label="Search recipes for the plan">
+      ${groupFilterButtonsHtml(pool, f.gm, f.gt)}
+      <p class="muted plan-filter-count">${matching} recipe${matching === 1 ? "" : "s"} to choose from${active ? ` · <button type="button" class="link-btn" data-action="plan-filter-clear">Clear</button>` : ""}</p>
+    </section>`;
+}
+
+/** v24: chip rows that filter in place (buttons), used by the Plan picker. */
+function groupFilterButtonsHtml(pool, method, type) {
+  const countFor = (m, t) => pool.filter((r) => groups.matchesGroups(r, m, t)).length;
+  const chip = (label, on, m, t, n, kind) => `<button type="button" class="chip group-chip group-${kind}${on ? " active" : ""}${!on && n === 0 ? " is-empty" : ""}" data-action="plan-group" data-gm="${escapeHtml(m)}" data-gt="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(label)}${n ? ` <span class="group-count">${n}</span>` : ""}</button>`;
+  const methods = groups.METHOD_TAGS.map((m) => chip(m, method === m, method === m ? "" : m, type, countFor(m, type), "method")).join("");
+  const types = groups.TYPE_TAGS.map((t) => chip(t, type === t, method, type === t ? "" : t, countFor(method, t), "type")).join("");
+  return `
+    <div class="group-filters">
+      <div class="chip-scroll group-row" role="group" aria-label="Cooking method"><span class="group-row-label">Method</span>${methods}</div>
+      <div class="chip-scroll group-row" role="group" aria-label="Dish type"><span class="group-row-label">Type</span>${types}</div>
+    </div>`;
+}
+
+/* ---- v24: share the weekly plan -------------------------------------------- */
+const PLAN_DAY_SHORT = { Monday: "Mon", Tuesday: "Tue", Wednesday: "Wed", Thursday: "Thu", Friday: "Fri", Saturday: "Sat", Sunday: "Sun" };
+
+function planRecipeForBundle(r) {
+  return {
+    title: r.title,
+    servings: r.servings,
+    method: r.method || "",
+    ingredients: (r.ingredients || []).map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit || "", aisle: i.aisle || "", optional: Boolean(i.optional), note: i.note || "" })),
+    tags: r.tags || [],
+    kind: storage.normaliseRecipeKind(r).kind,
+    kitNeeded: r.kitNeeded || "",
+    cookTime: r.cookTime || "",
+    potSize: r.potSize || "",
+    pressureRelease: r.pressureRelease || "",
+    description: r.description || "",
+    ...(Array.isArray(r.groupMethods) ? { groupMethods: r.groupMethods } : {}),
+    ...(Array.isArray(r.groupTypes) ? { groupTypes: r.groupTypes } : {}),
+    ...(r.groupTagsManual ? { groupTagsManual: true } : {}),
+  };
+}
+
+async function planShoppingLines(week) {
+  const meals = await storage.getWeekPlan(week);
+  const items = [];
+  for (const meal of meals) {
+    const recipe = state.recipes.find((r) => r.id === meal.recipe_id);
+    if (!recipe) continue;
+    const prepared = await forShoppingList((recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title })));
+    items.push(...prepared.items);
+  }
+  return mergeListItems(items, { system: METRIC, aliases: state._shopAliases || {} }).map((m) => [m.display, m.name].filter(Boolean).join(" "));
+}
+
+/** Build the plan payload, message text and links for a week. */
+async function buildPlanShare(week, includeShopping) {
+  const meals = await storage.getWeekPlan(week);
+  const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
+  const recipes = [];
+  const days = DAYS.map((day) => {
+    const meal = byDay[day];
+    const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
+    if (!recipe) return { day, title: "" };
+    let idx = recipes.findIndex((r) => r.id === recipe.id);
+    if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; }
+    return { day, title: recipe.title, r: idx };
+  });
+  const shopping = includeShopping ? await planShoppingLines(week) : [];
+  const from = String(state.settings?.choose_from || "Danny").trim() || "Danny";
+  const payload = {
+    keepAll: true,
+    planShare: true,
+    weekStart: week,
+    from,
+    days: days.map((d) => (d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" })),
+    recipes: recipes.map(planRecipeForBundle),
+    ...(shopping.length ? { shopping } : {}),
+  };
+  const z = await swipe.encodeBundleZ(payload);
+  const longUrl = `${swipe.APP_BASE_URL}#/add?bundlez=${z}`;
+  const shortId = await createShortLink(z);
+  const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
+  const lines = [`Weekly meal plan from ${from}`, `${swipe.weekLabel(week)}`, ""];
+  for (const d of days) lines.push(`${PLAN_DAY_SHORT[d.day]}: ${d.title || "–"}`);
+  if (shopping.length) {
+    lines.push("", "Shopping list:");
+    for (const s of shopping) lines.push(`- ${s}`);
+  }
+  lines.push("", "Open the plan with the full recipes:", url);
+  return { payload, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title).length };
+}
+
+async function shareWeeklyPlan(week) {
+  const box = document.getElementById("plan-share-shopping");
+  const includeShopping = box ? box.checked : Boolean(state.planShareShopping);
+  state.planShareShopping = includeShopping;
+  state.planShareFallback = "";
+  const built = await buildPlanShare(week, includeShopping);
+  if (!built.planned) {
+    state.flash = "Add some recipes to the week first.";
+    render();
+    return;
+  }
+  const linkNote = built.short ? "Short link included." : "The short link couldn't be made, so the long link is included.";
+  if (canShareText()) {
+    try {
+      await navigator.share({ title: `${swipe.weekLabel(week)}`, text: built.text });
+      state.flash = "Plan shared. " + linkNote;
+    } catch (err) {
+      if (err && err.name === "AbortError") state.flash = "";
+      else { state.planShareFallback = built.text; state.flash = linkNote; }
+    }
+  } else {
+    state.planShareFallback = built.text;
+    state.flash = linkNote;
+  }
+  render();
+}
+
+/** v24: a shared weekly plan opened from a link. */
+async function openSharedPlan(parsed) {
+  const recipes = (Array.isArray(parsed.recipes) ? parsed.recipes : []).filter((r) => r && typeof r === "object" && r.title);
+  const days = DAYS.map((day) => {
+    const d = (Array.isArray(parsed.days) ? parsed.days : []).find((x) => x && x.day === day) || {};
+    const idx = Number.isInteger(d.r) ? d.r : recipes.findIndex((r) => titleKey(r.title) === titleKey(d.title));
+    return { day, title: String(d.title || ""), recipe: idx >= 0 ? recipes[idx] || null : null };
+  });
+  state.sharedPlan = {
+    weekStart: /^\d{4}-\d{2}-\d{2}$/.test(parsed.weekStart) ? parsed.weekStart : mondayIso(),
+    from: String(parsed.from || "").trim().slice(0, 40),
+    days,
+    recipes,
+    shopping: (Array.isArray(parsed.shopping) ? parsed.shopping : []).map(String).filter(Boolean),
+    saved: null,
+  };
+  state.batchDrafts = null;
+  await storage.clearPendingShare();
+  if (location.hash === "#/plan/shared") render();
+  else go("/plan/shared");
+  return true;
+}
+
+function sharedPlanView() {
+  const sp = state.sharedPlan;
+  if (!sp) return `<header class="topbar"><h1>Shared plan</h1></header><p class="empty">Open a shared weekly plan link to see it here.</p><p><a class="btn" href="#/plan">Go to Plan</a></p>`;
+  const rows = sp.days.map((d, i) => `
+      <div class="plan-day shared-plan-day">
+        <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
+        <div>${d.title ? escapeHtml(d.title) : "<span class='muted'>–</span>"}</div>
+        ${d.recipe ? `<details class="shared-plan-recipe"><summary>See recipe</summary>
+          <p class="muted">Serves ${escapeHtml(String(d.recipe.servings || 4))}</p>
+          <h3>Ingredients</h3>
+          <ul>${(d.recipe.ingredients || []).map((ing) => `<li>${escapeHtml([ing.quantity ?? "", ing.unit || "", ing.name || ""].join(" ").replace(/\s+/g, " ").trim())}</li>`).join("")}</ul>
+          <h3>Method</h3>
+          <div class="shared-plan-method">${escapeHtml(Array.isArray(d.recipe.method) ? d.recipe.method.join("\n") : String(d.recipe.method || "")).replace(/\n/g, "<br>")}</div>
+        </details>` : ""}
+      </div>`).join("");
+  return `
+    <header class="topbar"><div>
+      <h1>Shared weekly plan</h1>
+      <div class="sub">${escapeHtml(swipe.weekLabel(sp.weekStart))}${sp.from ? " · from " + escapeHtml(sp.from) : ""}</div>
+    </div></header>
+    ${flashHtml()}
+    <div class="plan-grid">${rows}</div>
+    ${sp.shopping.length ? `<section class="card shared-plan-shopping"><h2>Shopping list</h2><ul>${sp.shopping.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul></section>` : ""}
+    <div class="toolbar">
+      <button type="button" class="btn btn-primary" data-action="shared-plan-save">Save recipes and plan</button>
+      <a class="btn" href="#/plan">Go to Plan</a>
+    </div>
+    <p class="muted">Saving adds any recipes you don't already have to Recipes, and puts this week's meals into your Plan. Nothing already saved is duplicated.</p>`;
+}
+
+/** Save a shared plan: recipes into Recipes (existing duplicate check), meals into Plan. */
+async function saveSharedPlan() {
+  const sp = state.sharedPlan;
+  if (!sp) return;
+  await refresh();
+  const idFor = new Map();
+  let added = 0;
+  for (const r of sp.recipes) {
+    const k = titleKey(r.title);
+    const same = state.recipes.find((x) => titleKey(x.title) === k);
+    let match = same || null;
+    if (!match && (r.ingredients || []).length) {
+      const dup = similar.findSimilar(r, state.recipes);
+      if (dup.kind !== "none" && dup.match) match = dup.match;
+    }
+    if (match) { idFor.set(r, match.id); continue; }
+    const draft = draftFromParsed(r, "share");
+    const saved = await storage.saveRecipe({
+      ...draft,
+      kind: r.kind || draft.kind || "meal",
+      ...(Array.isArray(r.groupMethods) && Array.isArray(r.groupTypes) ? { groupMethods: r.groupMethods, groupTypes: r.groupTypes, groupTagsManual: Boolean(r.groupTagsManual) } : {}),
+    });
+    const id = saved && typeof saved === "object" ? saved.id : saved;
+    idFor.set(r, id);
+    added += 1;
+    await refresh();
+  }
+  let planned = 0;
+  for (const d of sp.days) {
+    if (!d.recipe) continue;
+    const id = idFor.get(d.recipe);
+    if (!id) continue;
+    await storage.setMeal(sp.weekStart, d.day, id);
+    planned += 1;
+  }
+  state._meals = null;
+  await refresh();
+  const savedMsg = `Saved. ${added} new recipe${added === 1 ? "" : "s"} added to Recipes, and ${planned} meal${planned === 1 ? "" : "s"} put in your Plan for ${swipe.weekLabel(sp.weekStart).replace(/^Week of/, "the week of")}.`;
+  const target = "#/plan?week=" + encodeURIComponent(sp.weekStart);
+  if (location.hash === target) render();
+  else go(target.slice(1));
+  // hashchange clears the flash, so show the message after the navigation.
+  setTimeout(() => { state.flash = savedMsg; render(); }, 0);
+}
+
 function planView(params) {
   const week = params.get("week") || mondayIso();
   const meals = state._meals || [];
@@ -2031,7 +2319,7 @@ function planView(params) {
         <div class="toolbar">
           <select data-action="set-meal" data-day="${escapeHtml(day)}" aria-label="Recipe for ${escapeHtml(day)}">
             <option value="">Choose a recipe</option>
-            ${state.recipes.map((r) => `<option value="${r.id}" ${recipe && recipe.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
+            ${planPickerRecipes(recipe).map((r) => `<option value="${r.id}" ${recipe && recipe.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
           </select>
           ${meal ? `<button class="btn" data-action="clear-meal" data-day="${escapeHtml(day)}">Clear</button>` : ""}
         </div>
@@ -2050,10 +2338,17 @@ function planView(params) {
       <button class="btn" data-action="week" data-delta="-7">Previous</button>
       <button class="btn" data-action="week" data-delta="7">Next</button>
     </div>
+    ${planFilterHtml()}
     <div class="plan-grid">${days}</div>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="plan-to-list">Add this week to the list</button>
+      <button class="btn" data-action="plan-share" data-week="${escapeHtml(week)}">Share weekly plan</button>
     </div>
+    <label class="plan-share-opt"><input type="checkbox" id="plan-share-shopping" ${state.planShareShopping ? "checked" : ""}> Include this week's shopping list</label>
+    ${state.planShareFallback ? `<div class="choose-fallback plan-share-fallback">
+        <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.planShareFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button type="button" class="btn" data-action="plan-share-copy">Copy message</button>
+      </div>` : ""}
   `;
 }
 
@@ -2235,6 +2530,58 @@ async function onClick(e) {
 }
 
 async function handleAction(action, btn, e) {
+  if (action === "plan-group") {
+    const f = planFilter();
+    f.gm = btn.getAttribute("data-gm") || "";
+    f.gt = btn.getAttribute("data-gt") || "";
+    render();
+    return;
+  }
+  if (action === "plan-filter-clear") {
+    state.planFilter = { q: "", gm: "", gt: "" };
+    render();
+    return;
+  }
+  if (action === "plan-share") {
+    await shareWeeklyPlan(btn.getAttribute("data-week") || mondayIso());
+    return;
+  }
+  if (action === "plan-share-copy") {
+    try {
+      await navigator.clipboard.writeText(state.planShareFallback || "");
+      state.flash = "Message copied.";
+    } catch {
+      state.flash = "Could not copy. Press and hold the message to copy it.";
+    }
+    render();
+    return;
+  }
+  if (action === "shared-plan-save") {
+    await saveSharedPlan();
+    return;
+  }
+  if (action === "toggle-group-tag") {
+    collectDraft();
+    const kind = btn.getAttribute("data-group");
+    const tag = btn.getAttribute("data-tag");
+    const key = kind === "method" ? "groupMethods" : "groupTypes";
+    const cur = Array.isArray(state.draft[key]) ? state.draft[key] : [];
+    state.draft[key] = cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag];
+    state.draft.groupTagsManual = true;
+    state.draft.groupTagsTouched = true;
+    render();
+    return;
+  }
+  if (action === "reset-group-tags") {
+    collectDraft();
+    const auto = groups.autoGroupTags(state.draft);
+    state.draft.groupMethods = auto.methods;
+    state.draft.groupTypes = auto.types;
+    state.draft.groupTagsManual = false;
+    state.draft.groupTagsTouched = true;
+    render();
+    return;
+  }
   if (action === "choose-start") {
     state.chooseMode = true;
     state.selectMode = false;
@@ -3387,6 +3734,10 @@ function picksInfoFrom(parsed) {
  * Returns true when it navigated.
  */
 async function openBundlePayload(parsed, extra = {}) {
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.planShare === true) {
+    await openSharedPlan(parsed);
+    return true;
+  }
   const list = bundleRecipeList(parsed);
   if (list) {
     const keepAll = !Array.isArray(parsed) && (parsed.keep === true || parsed.keepAll === true);
@@ -3839,6 +4190,10 @@ async function onChange(e) {
     state.flash = "Backup imported.";
     render();
   }
+  if (e.target.id === "plan-share-shopping") {
+    state.planShareShopping = e.target.checked;
+    return;
+  }
   if (e.target.getAttribute("data-action") === "set-meal") {
     const week = currentRoute().params.get("week") || mondayIso();
     const day = e.target.getAttribute("data-day");
@@ -3896,6 +4251,13 @@ function onInput(e) {
       box.focus();
       try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* ignore */ }
     }
+    return;
+  }
+  if (e.target.id === "plan-pick-search") {
+    planFilter().q = e.target.value;
+    render();
+    const box = document.getElementById("plan-pick-search");
+    if (box) { box.focus(); try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* ignore */ } }
     return;
   }
   if (e.target.id === "recipe-search") {

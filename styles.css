@@ -914,3 +914,27 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .recent-tick { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #2e7d32; color: #fff; font-size: 12px; }
 .recent-add-plan { display: block; margin-top: 4px; }
 .chip.recent-chip.active { background: #2e7d32; color: #fff; }
+
+/* v24: recipe group chips, plan picker filters, share plan, shared plan */
+.group-filters { margin: 0 0 0.4rem; }
+.group-row { margin-bottom: 0.35rem; align-items: center; }
+.group-row-label { flex: 0 0 auto; font-size: 0.78rem; font-weight: 600; color: #5d6b64; min-width: 3.4rem; }
+.group-chip .group-count { font-size: 0.74rem; opacity: 0.75; margin-left: 0.2rem; }
+.group-chip.is-empty { opacity: 0.5; }
+.group-active { margin: 0 0 0.5rem; font-size: 0.85rem; }
+.group-empty a { font-weight: 600; }
+.plan-filters { background: #fff; border: 1px solid #e3ddd2; border-radius: 12px; padding: 0.7rem 0.8rem 0.2rem; margin: 0 0 0.8rem; }
+.plan-filters .chip-scroll { margin-left: -0.8rem; margin-right: -0.8rem; padding-left: 0.8rem; padding-right: 0.8rem; }
+.plan-filter-count { margin: 0.1rem 0 0.5rem; font-size: 0.85rem; }
+.link-btn { background: none; border: 0; padding: 0; color: #215545; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.plan-share-opt { display: flex; align-items: center; gap: 0.5rem; margin: 0.2rem 0 0.8rem; font-size: 0.92rem; }
+.plan-share-opt input { width: 1.2rem; height: 1.2rem; }
+.plan-share-fallback { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem; }
+.shared-plan-recipe { margin-top: 0.4rem; }
+.shared-plan-recipe summary { cursor: pointer; color: #215545; font-weight: 600; }
+.shared-plan-recipe h3 { margin: 0.5rem 0 0.2rem; font-size: 0.95rem; }
+.shared-plan-recipe ul { margin: 0; padding-left: 1.2rem; }
+.shared-plan-method { white-space: normal; }
+.group-tag-editor { border: 1px solid #e3ddd2; border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0.8rem 0; }
+.group-tag-editor legend { font-weight: 600; padding: 0 0.3rem; }
+.group-edit-label { margin: 0.4rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; }

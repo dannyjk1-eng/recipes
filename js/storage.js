@@ -3,6 +3,7 @@
  * Sync can be plugged in later without changing callers.
  */
 
+import { autoGroupTags, needsAutoTags } from "./recipe-groups.js";
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
 
 const DB_NAME = "djk-recipes";
@@ -328,6 +329,8 @@ export async function saveRecipe(recipe) {
     kitNeeded: kindInfo.kitNeeded,
     cookTime: kindInfo.cookTime,
     image: cleanRecipeImage(recipe.image),
+    // v24: group tags. New recipes are tagged on arrival; hand-edited tags are kept as they are.
+    ...groupFieldsForSave(recipe, await getById("recipes", id)),
     created_at: recipe.created_at || timestamp,
     updated_at: timestamp,
   });
@@ -1102,4 +1105,67 @@ export function activeRecentPicks(map, now = Date.now()) {
     out[id] = p;
   }
   return out;
+}
+
+/* ---- v24: recipe group tags (method and dish type) ------------------------- */
+// Stored as extra fields on the recipe record, so no database upgrade is needed.
+
+function cleanTagList(list) {
+  return Array.isArray(list) ? list.map((t) => String(t || "").trim()).filter(Boolean) : [];
+}
+
+function groupFieldsForSave(recipe, previous) {
+  const manual = recipe.groupTagsManual === true || Boolean(previous && previous.groupTagsManual);
+  const given = Array.isArray(recipe.groupMethods) && Array.isArray(recipe.groupTypes);
+  if (recipe.groupTagsManual === true && given) {
+    return { groupMethods: cleanTagList(recipe.groupMethods), groupTypes: cleanTagList(recipe.groupTypes), groupTagsManual: true };
+  }
+  if (manual && previous) {
+    return { groupMethods: cleanTagList(previous.groupMethods), groupTypes: cleanTagList(previous.groupTypes), groupTagsManual: true };
+  }
+  // Not edited by hand: tag again from the current title, method and equipment.
+  const auto = autoGroupTags(recipe);
+  return { groupMethods: auto.methods, groupTypes: auto.types, groupTagsManual: false };
+}
+
+/** Save tags chosen by hand in recipe edit. Auto-tagging never overwrites them afterwards. */
+export async function saveRecipeGroupTags(id, methods, types) {
+  const row = await getById("recipes", id);
+  if (!row) return null;
+  await withStore("recipes", "readwrite", (s) => s.put({ ...row, groupMethods: cleanTagList(methods), groupTypes: cleanTagList(types), groupTagsManual: true }));
+  return getRecipe(id);
+}
+
+/** Put a recipe back on automatic tags. */
+export async function resetRecipeGroupTags(id) {
+  const row = await getById("recipes", id);
+  if (!row) return null;
+  const full = await getRecipe(id);
+  const auto = autoGroupTags(full || row);
+  await withStore("recipes", "readwrite", (s) => s.put({ ...row, groupMethods: auto.methods, groupTypes: auto.types, groupTagsManual: false }));
+  return getRecipe(id);
+}
+
+/**
+ * v24 migration: tag recipes that have no group tags yet. Additive: only adds fields,
+ * never removes recipes, and skips recipes whose tags were edited by hand.
+ */
+export async function migrateGroupTags() {
+  const rows = await getAll("recipes");
+  const todo = rows.filter((r) => needsAutoTags(r));
+  if (!todo.length) return 0;
+  const full = await listRecipes();
+  const byId = new Map(full.map((r) => [r.id, r]));
+  let n = 0;
+  for (const row of todo) {
+    const auto = autoGroupTags(byId.get(row.id) || row);
+    await withStore("recipes", "readwrite", (s) => s.put({
+      ...row,
+      groupMethods: Array.isArray(row.groupMethods) ? row.groupMethods : auto.methods,
+      groupTypes: Array.isArray(row.groupTypes) ? row.groupTypes : auto.types,
+      groupTagsManual: false,
+    }));
+    n += 1;
+  }
+  return n;
 }

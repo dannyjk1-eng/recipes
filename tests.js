@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(23, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(24, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(23, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(24, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(23, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(24, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(23, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(24, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(23, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(24, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(23, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(24, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(23, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(24, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 23, "app version is 23");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 24, "app version is 24");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 23, "app version is 23");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 24, "app version is 24");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 23, "app version is 23");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 24, "app version is 24");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -1966,6 +1966,73 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(css23.includes(".recent-picked-badge") && css23.includes(".recent-picked-card"), "v23: tick styles exist");
   const html23 = readFileSync("index.html", "utf8");
   assert(html23.includes("Built by DJK"), "v23: Built by DJK footer kept");
+}
+
+// ---- v24: recipe group tags, filters, migration and shared weekly plans ----
+{
+  const g24 = await import("./js/recipe-groups.js");
+  const sw24 = await import("./js/swipe.js");
+  assert(g24.METHOD_TAGS.join("|") === "Instant Pot|Slow cooker|Oven|Hob|No-cook", "v24: method tags");
+  assert(g24.TYPE_TAGS.length === 12 && g24.TYPE_TAGS.includes("Stews and casseroles"), "v24: 12 dish-type tags");
+  const t1 = g24.autoGroupTags({ title: "Slow cooker beef and bean chilli", method: "Heat the oil in a frying pan and brown the mince. Tip into the slow cooker.", kitNeeded: "Slow cooker" });
+  assert(t1.methods.includes("Slow cooker") && t1.methods.includes("Hob") && t1.types.includes("Stews and casseroles"), "v24: slow cooker chilli gets Slow cooker, Hob and Stews", JSON.stringify(t1));
+  const t2 = g24.autoGroupTags({ title: "Instant Pot Thai-style salmon and green bean curry", method: "Press Sauté and add the paste. Simmer for 3 minutes.", kind: "meal" });
+  assert(t2.methods.join() === "Instant Pot" && t2.types.join() === "Curries", "v24: Instant Pot sauté is not tagged Hob", JSON.stringify(t2));
+  const t3 = g24.autoGroupTags({ title: "Sausage Pasta", kind: "onthego", pressureRelease: "High 5 min" });
+  assert(t3.methods.join() === "Instant Pot" && t3.types.join() === "Pasta", "v24: On the Go lunches are Instant Pot", JSON.stringify(t3));
+  const t4 = g24.autoGroupTags({ title: "Roast parsnip, carrot and apple soup", method: "Roast the veg in the oven, then simmer in a pan." });
+  assert(t4.types.join() === "Soups" && t4.methods.includes("Oven"), "v24: roasted vegetable soup is a soup, not a roast", JSON.stringify(t4));
+  const t5 = g24.autoGroupTags({ title: "Pork, apple and sweet potato traybake", kitNeeded: "Oven" });
+  assert(t5.types.join() === "Traybakes", "v24: savoury traybake with sweet potato is not a dessert", JSON.stringify(t5));
+  const t6 = g24.autoGroupTags({ title: "Clementine and cranberry traybake", kitNeeded: "Oven" });
+  assert(t6.types.includes("Bakes and desserts"), "v24: sweet traybake is also Bakes and desserts", JSON.stringify(t6));
+  const t7 = g24.autoGroupTags({ title: "Smashed avocado and banana", method: "Blend or mash together with a fork." });
+  assert(t7.methods.join() === "No-cook", "v24: no-cook recipe", JSON.stringify(t7));
+  assert(g24.matchesSearch({ title: "Chilli", ingredients: [{ name: "Kidney beans" }] }, "kidney"), "v24: search matches ingredients");
+  assert(!g24.matchesSearch({ title: "Chilli", ingredients: [{ name: "Kidney beans" }] }, "salmon"), "v24: search rejects non-matches");
+  assert(g24.matchesGroups({ groupMethods: ["Slow cooker"], groupTypes: ["Stews and casseroles"] }, "Slow cooker", "Stews and casseroles"), "v24: method + type combine");
+  assert(!g24.matchesGroups({ groupMethods: ["Slow cooker"], groupTypes: ["Soups"] }, "Slow cooker", "Stews and casseroles"), "v24: combined filter needs both");
+
+  // storage: new recipes tagged on arrival; hand tags kept
+  await storage.openDb();
+  const saved = await storage.saveRecipe({ title: "Slow cooker chicken casserole test", method: "Put in the slow cooker.", ingredients: [{ name: "Chicken", quantity: 1, unit: "" }], tags: [] });
+  assert(saved.groupMethods.includes("Slow cooker") && saved.groupTypes.includes("Stews and casseroles") && saved.groupTagsManual === false, "v24: new recipe is tagged on save", JSON.stringify([saved.groupMethods, saved.groupTypes]));
+  const manual = await storage.saveRecipe({ ...saved, groupMethods: ["Hob"], groupTypes: ["Soups"], groupTagsManual: true });
+  assert(manual.groupTagsManual === true && manual.groupMethods.join() === "Hob" && manual.groupTypes.join() === "Soups", "v24: hand-edited tags are saved");
+  const again = await storage.saveRecipe({ ...manual, servings: 6 });
+  assert(again.groupTagsManual === true && again.groupMethods.join() === "Hob" && again.groupTypes.join() === "Soups", "v24: later saves never overwrite hand-edited tags", JSON.stringify([again.groupMethods, again.groupTypes]));
+  const comment = await storage.saveRecipe({ ...again, comments: [{ id: "c1", text: "Nice", createdAt: new Date().toISOString() }] });
+  assert(comment.groupTypes.join() === "Soups", "v24: adding a comment keeps hand-edited tags");
+  const autoAgain = await storage.saveRecipe({ ...saved, id: undefined, title: "Tomato soup test", method: "Simmer in a pan." });
+  assert(autoAgain.groupTypes.join() === "Soups" && autoAgain.groupMethods.includes("Hob"), "v24: automatic tags follow the recipe");
+  const reset = await storage.resetRecipeGroupTags(manual.id);
+  assert(reset.groupTagsManual === false && reset.groupMethods.includes("Slow cooker"), "v24: Use automatic tags restores rule-based tags");
+
+  // migration: recipes saved before v24 (no group fields) get tags; nothing removed
+  const legacyId = "legacy-v23-recipe";
+  await storage.put("recipes", { id: legacyId, title: "Legacy slow cooker lamb stew", method: "Slow cooker for 6 hours.", kind: "meal", servings: 4 });
+  const countBefore = (await storage.listRecipes()).length;
+  const n = await storage.migrateGroupTags();
+  const legacy = await storage.getRecipe(legacyId);
+  assert(n >= 1 && legacy.groupMethods.includes("Slow cooker") && legacy.groupTypes.includes("Stews and casseroles"), "v24: migration tags older recipes", JSON.stringify([n, legacy.groupMethods, legacy.groupTypes]));
+  assert((await storage.listRecipes()).length === countBefore, "v24: migration removes nothing");
+  assert((await storage.migrateGroupTags()) === 0, "v24: migration is idempotent");
+
+  // shared plan payload: older apps must not read it as picks
+  const payload = { keepAll: true, planShare: true, weekStart: "2026-12-21", from: "Danny", days: [{ day: "Monday", title: "Soup", r: 0 }], recipes: [{ title: "Soup", ingredients: [] }] };
+  const z = await sw24.encodeBundleZ(payload);
+  const appSrc24 = readFileSync("js/app.js", "utf8");
+  assert(appSrc24.includes("parsed.planShare === true") && appSrc24.includes('route.id === "shared" ? sharedPlanView()'), "v24: shared plan links open the shared plan view");
+  assert(appSrc24.indexOf("parsed.planShare === true") < appSrc24.indexOf("const picks = picksInfoFrom(parsed);"), "v24: plan links are handled before picks");
+  assert(payload.keepAll === true && payload.keep !== true && payload.picks !== true, "v24: plan payload opens as a keep-all review on older apps, not as picks");
+  assert(appSrc24.includes('data-action="plan-share"') && appSrc24.includes('id="plan-share-shopping"'), "v24: Share weekly plan button and shopping checkbox on Plan");
+  assert(appSrc24.includes("planPickerRecipes(recipe)") && appSrc24.includes('id="plan-pick-search"'), "v24: Plan day picker uses the group filters and search");
+  assert(appSrc24.includes('data-action="toggle-group-tag"'), "v24: recipe edit has group tag toggles");
+  assert(readFileSync("sw.js", "utf8").includes("./js/recipe-groups.js"), "v24: group rules are cached for offline use");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v24: Built by DJK footer kept");
+  await storage.deleteRecipe(saved.id);
+  await storage.deleteRecipe(autoAgain.id);
+  await storage.deleteRecipe(legacyId);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -26,6 +26,7 @@ const ASSETS = [
   "./js/swipe.js",
   "./js/link-recover.js",
   "./js/similar.js",
+  "./js/recipe-groups.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",

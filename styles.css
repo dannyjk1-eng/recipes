@@ -938,3 +938,13 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .group-tag-editor { border: 1px solid #e3ddd2; border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0.8rem 0; }
 .group-tag-editor legend { font-weight: 600; padding: 0 0.3rem; }
 .group-edit-label { margin: 0.4rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; }
+
+/* v25: planned days on Plan (and the shared weekly plan) are highlighted blue. */
+.plan-day.is-planned {
+  background: #e3effc;
+  border: 2px solid #2f6fb5;
+  padding: calc(0.7rem - 1px) calc(0.85rem - 1px);
+  color: #14263b;
+}
+.plan-day.is-planned strong { color: #1f4f86; }
+.plan-day.is-planned .muted { color: #3d5570; }

@@ -2233,7 +2233,7 @@ function sharedPlanView() {
   const sp = state.sharedPlan;
   if (!sp) return `<header class="topbar"><h1>Shared plan</h1></header><p class="empty">Open a shared weekly plan link to see it here.</p><p><a class="btn" href="#/plan">Go to Plan</a></p>`;
   const rows = sp.days.map((d, i) => `
-      <div class="plan-day shared-plan-day">
+      <div class="plan-day shared-plan-day${d.title ? " is-planned" : ""}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
         <div>${d.title ? escapeHtml(d.title) : "<span class='muted'>–</span>"}</div>
         ${d.recipe ? `<details class="shared-plan-recipe"><summary>See recipe</summary>
@@ -2313,7 +2313,7 @@ function planView(params) {
     const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
     const date = formatDateUK(addDays(week, i));
     return `
-      <div class="plan-day">
+      <div class="plan-day${recipe ? " is-planned" : ""}" data-day="${escapeHtml(day)}">
         <strong>${escapeHtml(day)} · ${escapeHtml(date)}</strong>
         <div>${recipe ? escapeHtml(recipe.title) : "<span class='muted'>No recipe</span>"}</div>
         <div class="toolbar">

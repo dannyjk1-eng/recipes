@@ -285,8 +285,49 @@ function keepFirstAlternative(text) {
   const first = m[1].trim();
   const second = m[2].replace(/\s+or\s+.*$/i, "").trim();
   if (isPlainWaterOrIce(first) && second && !isPlainWaterOrIce(second)) return second;
-  return first;
+  // v25: "X or Y Z" where Z is the shared product word: "vegetable or rapeseed oil" -> "vegetable oil",
+  // "chicken or vegetable stock" -> "chicken stock", "basmati or long-grain rice" -> "basmati rice".
+  const shared = sharedProductTail(first, second);
+  return shared ? `${first} ${shared}` : first;
 }
+
+// Product words that the alternatives share in "X or Y Z".
+const SHARED_PRODUCT_WORDS = new Set([
+  "oil", "stock", "broth", "rice", "flour", "milk", "cream", "vinegar", "sauce", "paste", "cheese", "sugar",
+  "juice", "yoghurt", "yogurt", "butter", "noodles", "pasta", "bread", "mince", "fillets", "syrup", "honey",
+  "wine", "peas", "beans", "lentils", "seeds", "flakes", "powder", "passata", "puree", "purée", "couscous", "quinoa",
+]);
+
+function sharedProductTail(first, second) {
+  const fw = first.toLowerCase().split(/\s+/);
+  const sw = second.toLowerCase().replace(/[,.;]+$/, "").split(/\s+/);
+  if (sw.length < 2) return "";
+  // The second alternative ends in a product word ("rapeseed oil", "dark soy sauce", "red wine").
+  const last = sw[sw.length - 1];
+  const lastIsProduct = SHARED_PRODUCT_WORDS.has(last) || SHARED_PRODUCT_WORDS.has(last.replace(/s$/, ""));
+  // "vegetable or chicken stock cubes": the product word is followed by its container.
+  const containerAfter = sw.length >= 3 && /^(?:cubes?|sachets?|pots?)$/.test(last)
+    && (SHARED_PRODUCT_WORDS.has(sw[sw.length - 2]) || SHARED_PRODUCT_WORDS.has(sw[sw.length - 2].replace(/s$/, "")));
+  if (!lastIsProduct && !containerAfter) return "";
+  // "mangetout or sugar snap peas": mangetout is already the product.
+  if (/^mangetout$/.test(first.toLowerCase())) return "";
+  // Drop the second alternative's own variety word: "dark soy sauce" -> "soy sauce".
+  let from = 1;
+  if (sw.length >= 3 && ALT_VARIETY_WORDS.has(sw[0])) from = 1 + (ALT_VARIETY_WORDS.has(sw[1]) && sw.length >= 4 ? 1 : 0);
+  const tail = sw.slice(from);
+  // Nothing to add if the first alternative already has the product word.
+  if (fw.some((w) => tail.includes(w) && (SHARED_PRODUCT_WORDS.has(w) || SHARED_PRODUCT_WORDS.has(w.replace(/s$/, ""))))) return "";
+  // "white wine or cider vinegar": wine is not the product here, vinegar is.
+  if (fw.some((w) => SHARED_PRODUCT_WORDS.has(w)) && !(tail.includes("vinegar") && !fw.includes("vinegar"))) return "";
+  return tail.join(" ");
+}
+
+// Variety words that describe one alternative, not the product itself.
+const ALT_VARIETY_WORDS = new Set([
+  "dark", "light", "white", "red", "brown", "green", "plain", "fresh", "frozen", "dried", "tinned", "canned",
+  "single", "double", "whole", "semi-skimmed", "skimmed", "full-fat", "low-fat", "half-fat", "unsalted", "salted",
+  "long-grain", "short-grain", "smoked", "cooked", "raw",
+]);
 
 function dropPrepAfterComma(text) {
   const parts = text.split(",").map((p) => p.trim()).filter(Boolean);

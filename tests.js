@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(25, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(26, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(25, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(26, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(25, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(26, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(25, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(26, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(25, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(26, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(25, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(26, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(25, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(26, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 25, "app version is 25");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 25, "app version is 25");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 25, "app version is 25");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2067,11 +2067,121 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   ];
   for (const [from, to] of cases) assert(sn(from) === to, `v25: shopping name "${from}" -> "${to}"`, sn(from));
   const appSrc25 = readFileSync("js/app.js", "utf8");
-  assert(appSrc25.includes('class="plan-day${recipe ? " is-planned" : ""}"'), "v25: a planned day on Plan gets the blue highlight class");
+  assert(appSrc25.includes('class="plan-day${recipe ? " is-planned" : ""}'), "v25: a planned day on Plan gets the blue highlight class");
   assert(appSrc25.includes('shared-plan-day${d.title ? " is-planned" : ""}'), "v25: the shared weekly plan highlights planned days too");
   const css25 = readFileSync("styles.css", "utf8");
   assert(/\.plan-day\.is-planned \{[^}]*background: #e3effc;[^}]*border: 2px solid #2f6fb5;/.test(css25), "v25: planned days use a blue tint and stronger blue border");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v25: Built by DJK footer kept");
+}
+
+// ---- v26: replies to a shared weekly plan ----
+{
+  const pr = await import("./js/plan-reply.js");
+  const sw26 = await import("./js/swipe.js");
+  const zlib26 = await import("node:zlib");
+  const sim26 = await import("./js/similar.js");
+  const decodeZ = (z) => JSON.parse(zlib26.inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
+  const days = [
+    { day: "Monday", title: "Shepherd's pie" }, { day: "Tuesday", title: "Chicken curry" }, { day: "Wednesday", title: "" },
+    { day: "Thursday", title: "Spaghetti bolognese" }, { day: "Friday", title: "Fish pie" }, { day: "Saturday", title: "" }, { day: "Sunday", title: "Roast chicken" },
+  ];
+  const casserole = { title: "Sausage casserole", servings: 4, method: "Brown the sausages. Add the beans and simmer for 30 minutes.", ingredients: [{ name: "Pork sausages", quantity: 8, unit: "" }, { name: "Butter beans", quantity: 400, unit: "g" }, { name: "Chopped tomatoes", quantity: 400, unit: "g" }] };
+
+  // encode / decode
+  const id1 = pr.newPlanId();
+  assert(/^p[a-z0-9]{8,}$/.test(id1) && id1 !== pr.newPlanId(), "v26: plan ids are short and unique", id1);
+  const ch = pr.buildReplyPayload({ planId: id1, weekStart: "2026-12-21", from: "Danny", by: "Mariska", days, status: "changes",
+    edits: { Tuesday: { action: "swap", recipe: casserole }, Thursday: { action: "clear" }, Friday: { action: "", note: "  Fish on Friday?  " }, Monday: { action: "", note: "" } } });
+  assert(ch.planReply === true && ch.keepAll === true && ch.status === "changes" && ch.planId === id1 && ch.weekStart === "2026-12-21", "v26: changes payload carries plan id, week and status");
+  assert(ch.changes.length === 3 && ch.changes[0].fromTitle === "Chicken curry" && ch.changes[0].toTitle === "Sausage casserole" && ch.changes[0].r === 0, "v26: swap keeps the original title for matching", JSON.stringify(ch.changes));
+  assert(ch.recipes.length === 1 && ch.recipes[0].ingredients.length === 3, "v26: swapped-in recipe travels in full");
+  assert(ch.changes[1].action === "clear" && ch.changes[2].action === "" && ch.changes[2].note === "Fish on Friday?", "v26: clear and note-only days", JSON.stringify(ch.changes));
+  const z = await sw26.encodeBundleZ(ch);
+  const back = decodeZ(z);
+  const parsed = pr.parseReply(back);
+  assert(parsed && parsed.status === "changes" && parsed.changes.length === 2 && parsed.changes[0].recipe.title === "Sausage casserole" && parsed.notes.Friday === "Fish on Friday?", "v26: reply survives encode and decode", JSON.stringify(parsed));
+  const swipeLike = !(back.keep === true || back.picks === true || back.suggestions === true || back.keepAll === true);
+  assert(!swipeLike, "v26: reply links are never treated as a swipe link");
+  const msg = pr.buildReplyMessage(ch, "https://dannyjk1-eng.github.io/recipes/#/s/abc123");
+  assert(msg.startsWith("Meal plan changes from Mariska\nWeek of 21 Dec 2026\n\nTue: Chicken curry → Sausage casserole\nThu: cleared\nFri note: Fish on Friday?"), "v26: changes message format", msg);
+  assert(msg.endsWith("#/s/abc123"), "v26: changes message ends with the link");
+  const ap = pr.buildReplyPayload({ planId: id1, weekStart: "2026-12-21", by: "Mariska", days, status: "approved", edits: { Tuesday: { action: "clear" } } });
+  assert(ap.status === "approved" && ap.changes.length === 0 && ap.recipes.length === 0, "v26: approval carries no changes");
+  assert(pr.buildReplyMessage(ap, "U").startsWith("Yes, happy with the meal plan for week of 21 Dec 2026 ✓ – Mariska"), "v26: approval message signed with name");
+  assert(pr.buildReplyMessage({ ...ap, by: "" }, "U").startsWith("Yes, happy with the meal plan for week of 21 Dec 2026 ✓\n"), "v26: approval message without a name");
+  assert(pr.parseReply({ keepAll: true, recipes: [] }) === null && pr.parseReply(null) === null, "v26: non-reply payloads are ignored");
+  const junk = pr.parseReply({ planReply: true, weekStart: "bad", changes: [{ day: "Funday", action: "clear" }, { day: "Monday", action: "swap" }, null], recipes: "x" });
+  assert(junk && junk.weekStart === "" && junk.changes.length === 0, "v26: bad reply fields are dropped", JSON.stringify(junk));
+
+  // matching
+  const recs = { "2026-12-14": { planId: "pOLD", weekStart: "2026-12-14", status: "sent" }, "2026-12-21": { planId: id1, weekStart: "2026-12-21", status: "sent", pastPlanIds: ["pEARLY"] } };
+  let m = pr.matchReplyRecord(recs, { planId: id1, weekStart: "2026-12-21" });
+  assert(m.week === "2026-12-21" && m.matchedBy === "id" && !m.earlier, "v26: match by plan id");
+  m = pr.matchReplyRecord(recs, { planId: id1, weekStart: "2026-12-14" });
+  assert(m.week === "2026-12-21" && m.matchedBy === "id", "v26: plan id wins over week date");
+  m = pr.matchReplyRecord(recs, { planId: "", weekStart: "2026-12-14" });
+  assert(m.week === "2026-12-14" && m.matchedBy === "week", "v26: older shares with no id match by week date");
+  m = pr.matchReplyRecord(recs, { planId: "pEARLY", weekStart: "2026-12-21" });
+  assert(m.week === "2026-12-21" && m.earlier, "v26: a reply to an earlier share of the week is flagged");
+  m = pr.matchReplyRecord(recs, { planId: "pNONE", weekStart: "2026-11-30" });
+  assert(m.week === "2026-11-30" && m.record === null && m.matchedBy === "none", "v26: unknown week keeps its own week, never the current plan");
+  const sent2 = pr.sentRecord(recs["2026-12-21"], { planId: "pNEW", weekStart: "2026-12-21", days });
+  assert(sent2.status === "sent" && sent2.pastPlanIds.includes(id1) && sent2.pastPlanIds.includes("pEARLY") && sent2.days.length === 7, "v26: re-sharing keeps old plan ids for late replies");
+
+  // accept / keep
+  let rec = pr.applyReplyToRecord(recs["2026-12-21"], parsed, "2026-12-16T10:00:00Z");
+  assert(rec.status === "changes" && rec.by === "Mariska" && !rec.seen && pr.pendingChanges(rec).length === 2 && pr.isUnreviewed(rec), "v26: reply makes 2 changes to review");
+  assert(pr.statusText(rec) === "2 changes to review", "v26: strip shows change count", pr.statusText(rec));
+  rec = pr.decideChange(rec, "Tuesday", "accept");
+  assert(rec.changes[0].decision === "accepted" && pr.pendingChanges(rec).length === 1 && rec.status === "changes", "v26: accept one change");
+  assert(pr.statusText(rec) === "1 change to review", "v26: strip singular");
+  const again = pr.decideChange(rec, "Tuesday", "keep");
+  assert(again.changes[0].decision === "accepted", "v26: a decided change can't flip");
+  rec = pr.decideChange(rec, "Thursday", "keep");
+  assert(rec.changes[1].decision === "kept" && rec.status === "reviewed" && !pr.isUnreviewed(rec), "v26: keep mine finishes the review");
+  const repeat = pr.applyReplyToRecord(rec, parsed);
+  assert(repeat.repeat && repeat.changes[0].decision === "accepted", "v26: opening the same reply twice keeps decisions");
+  const apRec = pr.applyReplyToRecord(rec, pr.parseReply(ap));
+  assert(apRec.status === "approved" && pr.isUnreviewed(apRec) && pr.statusText(apRec) === "Approved by Mariska ✓", "v26: approval sets the approved status");
+  assert(!pr.isUnreviewed({ ...apRec, seen: true }), "v26: approval stops being new once seen");
+  assert(pr.statusText({ status: "sent" }, "Mariska") === "Sent, waiting for Mariska" && pr.statusText({ status: "approved" }, "") === "Approved by your partner ✓", "v26: strip names, with 'your partner' fallback");
+
+  // approval clearing on edit
+  const edited = pr.markEdited(apRec);
+  assert(edited.status === "edited" && !pr.isUnreviewed(edited), "v26: editing after approval clears the approval");
+  assert(pr.markEdited({ status: "sent" }).status === "edited", "v26: editing after sending marks it changed");
+  const pend = pr.applyReplyToRecord(null, parsed, "x", "2026-12-21");
+  assert(pr.markEdited(pend).status === "changes", "v26: editing doesn't throw away changes still to review");
+  assert(pr.markEdited(null) === null, "v26: no record, nothing to clear");
+
+  // duplicate handling
+  const bank = [{ id: "a", title: "Sausage Casserole", ingredients: [] }, { id: "b", title: "Beef stew", ingredients: [{ name: "Beef" }] }];
+  assert(pr.findExistingRecipe(casserole, bank, sim26.findSimilar)?.id === "a", "v26: same title reuses the saved recipe");
+  const bank2 = [{ id: "c", title: "Sausage and bean casserole", ingredients: [{ name: "Pork sausages" }, { name: "Butter beans" }, { name: "Chopped tomatoes" }] }];
+  assert(pr.findExistingRecipe(casserole, bank2, sim26.findSimilar)?.id === "c", "v26: similar title and ingredients reuses the saved recipe");
+  assert(pr.findExistingRecipe(casserole, [{ id: "d", title: "Lemon drizzle cake", ingredients: [{ name: "Flour" }] }], sim26.findSimilar) === null, "v26: a new recipe isn't matched to something different");
+  assert(pr.findExistingRecipe(null, bank, sim26.findSimilar) === null, "v26: nothing to match");
+
+  // storage: only adds data
+  await storage.setMeta("plan_replies", { "2026-12-14": { planId: "pOLD", status: "sent" } });
+  await storage.savePlanRecord("2026-12-21", rec);
+  const allRec = await storage.getPlanReplies();
+  assert(allRec["2026-12-14"].planId === "pOLD" && allRec["2026-12-21"].status === "reviewed", "v26: saving one week keeps the others");
+
+  // wiring checks
+  const app26 = readFileSync("js/app.js", "utf8");
+  assert(/parsed\.planReply === true[\s\S]{0,80}openPlanReply/.test(app26), "v26: reply links open the review on Plan");
+  assert(app26.indexOf("parsed.planReply === true") < app26.indexOf("parsed.planShare === true"), "v26: reply check runs before the plan share check");
+  assert(/planShare: true,\s*planId,/.test(app26), "v26: shared plans carry a plan id");
+  assert((app26.match(/await noteManualPlanEdit\(/g) || []).length >= 5, "v26: every manual plan edit clears an approval");
+  assert(/AbortError"\) state\.flash = "";\s*else \{[^}]*recordPlanSent/.test(app26) && !/AbortError"\) \{?\s*await recordPlanSent/.test(app26), "v26: a cancelled share sheet doesn't mark the plan as sent");
+  assert(app26.includes("Happy with this plan ✓") && app26.includes("Suggest changes") && app26.includes("Save recipes and plan"), "v26: receiver buttons");
+  assert(app26.includes("suggests…") && app26.includes("Accept all") && app26.includes("Keep mine"), "v26: review panel and day tags");
+  assert(/classList\.toggle\("has-dot"/.test(app26), "v26: Plan button gets a dot for unreviewed replies");
+  const css26 = readFileSync("styles.css", "utf8");
+  assert(/\.plan-day\.is-changed \{[^}]*#fff3e0[^}]*#e08a00/.test(css26), "v26: changed days are amber, not blue");
+  assert(readFileSync("sw.js", "utf8").includes("./js/plan-reply.js"), "v26: service worker precaches plan-reply.js");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v26: Built by DJK footer kept");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -1169,3 +1169,18 @@ export async function migrateGroupTags() {
   }
   return n;
 }
+
+/* ---- v26: replies to a shared weekly plan (kept in meta, so no schema change) ---- */
+
+export async function getPlanReplies() {
+  const all = await getMeta("plan_replies", {});
+  return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+}
+
+/** Save one week's record. Only this week's entry is replaced; nothing else is touched. */
+export async function savePlanRecord(week, record) {
+  const all = await getPlanReplies();
+  all[week] = record;
+  await setMeta("plan_replies", all);
+  return all;
+}

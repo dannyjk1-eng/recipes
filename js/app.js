@@ -15,6 +15,7 @@ import { inflatePartial, parsePartialBundle, parsePicksText, titleKey } from "./
 import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG } from "./hellofresh.js";
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 import * as groups from "./recipe-groups.js";
+import * as planReply from "./plan-reply.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -250,6 +251,8 @@ async function refresh() {
     state.recentPicks = storage.activeRecentPicks(state.recentPicksAll);
     state.sentBatches = await storage.listSentBatches();
   } catch { state.recentPicks = state.recentPicks || {}; }
+  // v26: replies to shared weekly plans.
+  try { state.planReplies = await storage.getPlanReplies(); } catch { state.planReplies = state.planReplies || {}; }
 }
 
 let swipeLeaveAllowed = false;
@@ -465,6 +468,12 @@ function render() {
     const on = el.getAttribute("data-nav") === navKey(route.view);
     if (on) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
+    if (el.getAttribute("data-nav") === "plan") {
+      const dot = planRepliesUnreviewed().length > 0;
+      el.classList.toggle("has-dot", dot);
+      if (dot) el.setAttribute("aria-label", "Plan, reply to review");
+      else el.removeAttribute("aria-label");
+    }
   });
   const html = viewHtml(route);
   root.innerHTML = html + toastHtml();
@@ -2156,9 +2165,11 @@ async function buildPlanShare(week, includeShopping) {
   });
   const shopping = includeShopping ? await planShoppingLines(week) : [];
   const from = String(state.settings?.choose_from || "Danny").trim() || "Danny";
+  const planId = planReply.newPlanId();
   const payload = {
     keepAll: true,
     planShare: true,
+    planId,
     weekStart: week,
     from,
     days: days.map((d) => (d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" })),
@@ -2176,7 +2187,7 @@ async function buildPlanShare(week, includeShopping) {
     for (const s of shopping) lines.push(`- ${s}`);
   }
   lines.push("", "Open the plan with the full recipes:", url);
-  return { payload, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title).length };
+  return { payload, planId, days, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title).length };
 }
 
 async function shareWeeklyPlan(week) {
@@ -2195,13 +2206,279 @@ async function shareWeeklyPlan(week) {
     try {
       await navigator.share({ title: `${swipe.weekLabel(week)}`, text: built.text });
       state.flash = "Plan shared. " + linkNote;
+      await recordPlanSent(week, built);
     } catch (err) {
       if (err && err.name === "AbortError") state.flash = "";
-      else { state.planShareFallback = built.text; state.flash = linkNote; }
+      else { state.planShareFallback = built.text; state.flash = linkNote; await recordPlanSent(week, built); }
     }
   } else {
     state.planShareFallback = built.text;
     state.flash = linkNote;
+    await recordPlanSent(week, built);
+  }
+  render();
+}
+
+/* ---- v26: replies to a shared weekly plan --------------------------------- */
+
+/** Remember that this week's plan went out, so the strip can say "Sent, waiting for …". */
+async function recordPlanSent(week, built) {
+  const prev = (state.planReplies || {})[week] || null;
+  const rec = planReply.sentRecord(prev, { planId: built.planId, weekStart: week, days: built.days });
+  state.planReplies = await storage.savePlanRecord(week, rec);
+}
+
+function partnerName() {
+  const fromSettings = String(state.settings?.partner_name || "").trim();
+  if (fromSettings) return fromSettings;
+  const pick = (state.weeklyPicks || []).find((p) => p && p.pickedBy);
+  return pick ? String(pick.pickedBy) : "your partner";
+}
+
+function planRepliesUnreviewed() {
+  return Object.entries(state.planReplies || {}).filter(([, rec]) => planReply.isUnreviewed(rec)).map(([week]) => week);
+}
+
+/** Danny changed the plan himself: clear an approval (or "sent") for that week. */
+async function noteManualPlanEdit(week) {
+  const rec = (state.planReplies || {})[week];
+  if (!rec) return;
+  const next = planReply.markEdited(rec);
+  if (next === rec || next.status === rec.status) return;
+  state.planReplies = await storage.savePlanRecord(week, next);
+}
+
+/** Save a recipe that arrived in a link, reusing a match (title, then title plus ingredients). */
+async function saveIncomingRecipe(r) {
+  const match = planReply.findExistingRecipe(r, state.recipes, similar.findSimilar);
+  if (match) return { id: match.id, added: false, title: match.title };
+  const draft = draftFromParsed(r, "share");
+  const saved = await storage.saveRecipe({
+    ...draft,
+    kind: r.kind || draft.kind || "meal",
+    ...(Array.isArray(r.groupMethods) && Array.isArray(r.groupTypes) ? { groupMethods: r.groupMethods, groupTypes: r.groupTypes, groupTagsManual: Boolean(r.groupTagsManual) } : {}),
+  });
+  const id = saved && typeof saved === "object" ? saved.id : saved;
+  state.recipes = await storage.listRecipes();
+  return { id, added: true, title: r.title };
+}
+
+/** A reply link from the person the plan was shared with. */
+async function openPlanReply(parsed) {
+  await refresh();
+  const reply = planReply.parseReply(parsed);
+  await storage.clearPendingShare();
+  if (!reply) {
+    go("/plan");
+    setTimeout(() => { state.flash = "That reply link couldn't be read."; render(); }, 0);
+    return true;
+  }
+  const match = planReply.matchReplyRecord(state.planReplies, reply);
+  const week = match.week || mondayIso();
+  const rec = planReply.applyReplyToRecord(match.record, reply, new Date().toISOString(), week);
+  rec.earlier = match.earlier;
+  state.planReplies = await storage.savePlanRecord(week, rec);
+  if (reply.by && reply.by !== state.settings?.partner_name) {
+    try { await storage.saveSettings({ partner_name: reply.by }); state.settings = await storage.getSettings(); } catch { /* optional */ }
+  }
+  state.planReviewWeek = week;
+  // Go to the week the reply is about when it is this week or later; an old week opens
+  // on this week's Plan with the reply clearly labelled, so the current plan is untouched.
+  const target = week >= mondayIso() ? "/plan?week=" + encodeURIComponent(week) : "/plan";
+  const who = rec.by || partnerName();
+  const msg = rec.repeat ? "You've already opened this reply." : reply.status === "approved" ? `${who} is happy with the plan.` : `${who} suggested changes to the plan.`;
+  if (location.hash === "#" + target) render();
+  else go(target);
+  setTimeout(() => { state.flash = msg; render(); }, 0);
+  return true;
+}
+
+function planStatusHtml(week) {
+  const rec = (state.planReplies || {})[week];
+  if (!rec) return "";
+  const text = planReply.statusText(rec, partnerName());
+  if (!text) return "";
+  return `<div class="plan-status plan-status-${escapeHtml(rec.status)}" role="status">${escapeHtml(text)}</div>`;
+}
+
+function changeLineText(c) {
+  const d = PLAN_DAY_SHORT[c.day] || c.day;
+  return c.action === "swap" ? `${d}: ${c.fromTitle || "–"} → ${c.toTitle}` : `${d}: clear ${c.fromTitle || "this day"}`;
+}
+
+/** The review panel at the top of Plan. */
+function planReviewHtml(viewWeek) {
+  const weeks = planRepliesUnreviewed();
+  const week = weeks.includes(viewWeek) ? viewWeek : weeks.includes(state.planReviewWeek) ? state.planReviewWeek : weeks[0];
+  if (!week) return "";
+  const rec = state.planReplies[week];
+  const who = rec.by || partnerName();
+  const otherWeek = week !== viewWeek;
+  const weekNote = otherWeek ? `<p class="plan-review-week">For week of ${escapeHtml(planReply.weekDateLabel(week))} · <a href="#/plan?week=${escapeHtml(week)}">Open that week</a></p>` : "";
+  const earlier = rec.earlier ? `<p class="muted">This reply is about an earlier version of the plan you shared.</p>` : "";
+  if (rec.status === "approved") {
+    return `<section class="plan-review plan-review-approved" aria-label="Reply to your plan">
+        <p class="approved-banner">Approved by ${escapeHtml(who)} ✓</p>
+        ${weekNote}${earlier}
+        <button type="button" class="btn" data-action="plan-reply-seen" data-week="${escapeHtml(week)}">OK</button>
+      </section>`;
+  }
+  if (rec.status === "reviewed") {
+    return `<section class="plan-review" aria-label="Reply to your plan">
+        <p><strong>All changes from ${escapeHtml(who)} reviewed ✓</strong></p>${weekNote}
+        <button type="button" class="btn" data-action="plan-reply-seen" data-week="${escapeHtml(week)}">OK</button>
+      </section>`;
+  }
+  const current = !otherWeek ? Object.fromEntries((state._meals || []).map((m) => [m.day, (state.recipes.find((r) => r.id === m.recipe_id) || {}).title || ""])) : null;
+  const rows = (rec.changes || []).map((c) => {
+    const known = c.action === "swap" ? planReply.findExistingRecipe(c.recipe || { title: c.toTitle }, state.recipes, similar.findSimilar) : null;
+    const extra = [];
+    if (c.action === "swap" && !known) extra.push(c.recipe ? "New recipe – it will be added to Recipes." : "Recipe details weren't included.");
+    if (current && planReply.titleKey(current[c.day] || "") !== planReply.titleKey(c.fromTitle)) extra.push(`Your plan now has ${current[c.day] || "nothing"} on this day.`);
+    const decided = c.decision === "accepted" ? `<span class="review-done">Accepted</span>` : c.decision === "kept" ? `<span class="review-done">Kept yours</span>` : `
+          <button type="button" class="btn btn-primary" data-action="plan-reply-accept" data-week="${escapeHtml(week)}" data-day="${escapeHtml(c.day)}" ${c.action === "swap" && !known && !c.recipe ? "disabled" : ""}>Accept</button>
+          <button type="button" class="btn" data-action="plan-reply-keep" data-week="${escapeHtml(week)}" data-day="${escapeHtml(c.day)}">Keep mine</button>`;
+    return `<li class="review-change${c.decision ? " is-decided" : ""}">
+        <div class="review-line">${escapeHtml(changeLineText(c))}</div>
+        ${extra.map((x) => `<div class="muted">${escapeHtml(x)}</div>`).join("")}
+        <div class="toolbar">${decided}</div>
+      </li>`;
+  }).join("");
+  const notes = Object.entries(rec.notes || {}).map(([d, n]) => `<li>${escapeHtml(PLAN_DAY_SHORT[d] || d)} note: ${escapeHtml(n)}</li>`).join("");
+  const pending = planReply.pendingChanges(rec).length;
+  return `<section class="plan-review" aria-label="Changes suggested to your plan">
+      <h2>${escapeHtml(who)} suggested changes</h2>
+      ${weekNote}${earlier}
+      <ul class="review-changes">${rows}</ul>
+      ${notes ? `<ul class="review-notes">${notes}</ul>` : ""}
+      ${pending > 1 ? `<button type="button" class="btn btn-primary" data-action="plan-reply-accept-all" data-week="${escapeHtml(week)}">Accept all (${pending})</button>` : ""}
+    </section>`;
+}
+
+/** Accept or keep one suggested change. Accepting never counts as Danny editing the plan. */
+async function decidePlanChange(week, day, decision) {
+  let rec = (state.planReplies || {})[week];
+  if (!rec) return "";
+  const c = (rec.changes || []).find((x) => x.day === day && !x.decision);
+  if (!c) return "";
+  let msg = "";
+  if (decision === "accept") {
+    if (c.action === "swap") {
+      const src = c.recipe || planReply.findExistingRecipe({ title: c.toTitle }, state.recipes, similar.findSimilar);
+      if (!src) return "That recipe's details weren't in the reply.";
+      const res = await saveIncomingRecipe(src);
+      if (!res.id) return "Couldn't save that recipe.";
+      await storage.setMeal(week, day, res.id);
+      msg = `${day}: ${res.title}${res.added ? " (added to Recipes)" : ""}.`;
+    } else {
+      await storage.clearMeal(week, day);
+      msg = `${day} cleared.`;
+    }
+  } else {
+    msg = `${day}: kept yours.`;
+  }
+  rec = planReply.decideChange(rec, day, decision);
+  state.planReplies = await storage.savePlanRecord(week, rec);
+  return msg;
+}
+
+/* ---- v26: receiver side (reply to a shared plan) ---- */
+
+function replyName() {
+  try { return localStorage.getItem("djk-swiper-name") || ""; } catch { return ""; }
+}
+
+function replyEditChanged(e) {
+  return Boolean(e && (e.action || String(e.note || "").trim()));
+}
+
+function sharedPlanEditDayHtml(sp, d, i) {
+  const e = sp.edits[d.day] || {};
+  const changed = replyEditChanged(e);
+  const swapped = e.action === "swap" ? state.recipes.find((r) => r.id === e.recipeId) : null;
+  const shownTitle = e.action === "swap" && swapped ? swapped.title : e.action === "clear" ? "" : d.title;
+  return `
+      <div class="plan-day shared-plan-day${changed ? " is-changed" : shownTitle ? " is-planned" : ""}" data-day="${escapeHtml(d.day)}">
+        <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}${changed ? ` <span class="changed-tag">Changed</span>` : ""}</strong>
+        <div>${shownTitle ? escapeHtml(shownTitle) : "<span class='muted'>–</span>"}</div>
+        ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(d.title || "nothing")}</div>` : ""}
+        <div class="toolbar">
+          <select data-action="reply-swap" data-day="${escapeHtml(d.day)}" aria-label="Swap ${escapeHtml(d.day)} for one of your recipes">
+            <option value="">${d.title ? "Swap for one of my recipes" : "Add one of my recipes"}</option>
+            ${planPickerRecipes(swapped).map((r) => `<option value="${r.id}" ${swapped && swapped.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
+          </select>
+          ${d.title && e.action !== "clear" ? `<button type="button" class="btn" data-action="reply-clear" data-day="${escapeHtml(d.day)}">Clear</button>` : ""}
+          ${changed ? `<button type="button" class="btn" data-action="reply-undo" data-day="${escapeHtml(d.day)}">Undo</button>` : ""}
+        </div>
+        <input type="text" class="reply-note" data-day="${escapeHtml(d.day)}" maxlength="140" value="${escapeHtml(e.note || "")}" placeholder="Add a note for ${escapeHtml(d.day)}" aria-label="Note for ${escapeHtml(d.day)}">
+      </div>`;
+}
+
+function sharedPlanReplyHtml(sp) {
+  const name = replyName();
+  const nameBox = `<label class="reply-name">Your name <input type="text" id="plan-reply-name" maxlength="40" value="${escapeHtml(name)}" placeholder="So ${escapeHtml(sp.from || "they")} know it's you"></label>`;
+  const fallback = sp.replyFallback ? `<div class="choose-fallback plan-share-fallback">
+        <a class="btn" href="${escapeHtml(swipe.whatsappHref(sp.replyFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button type="button" class="btn" data-action="plan-reply-copy">Copy message</button>
+      </div>` : "";
+  const sent = sp.replied ? `<p class="reply-sent">${sp.replied === "approved" ? "You said you're happy with this plan." : "You sent your changes."} You can send another reply if you change your mind.</p>` : "";
+  if (sp.mode === "edit") {
+    const count = Object.values(sp.edits).filter(replyEditChanged).length;
+    return `${nameBox}
+      <div class="toolbar reply-actions">
+        <button type="button" class="btn btn-primary" data-action="plan-reply-send" ${count ? "" : "disabled"}>Send changes${count ? ` (${count})` : ""}</button>
+        <button type="button" class="btn" data-action="plan-reply-cancel-edit">Cancel</button>
+      </div>${fallback}`;
+  }
+  return `${sent}${nameBox}
+    <div class="toolbar reply-actions">
+      <button type="button" class="btn btn-ok" data-action="plan-reply-approve">Happy with this plan ✓</button>
+      <button type="button" class="btn" data-action="plan-reply-edit">Suggest changes</button>
+    </div>${fallback}`;
+}
+
+/** Send the reply: short link (long link if that fails), share sheet, or WhatsApp/Copy. */
+async function sendPlanReply(status) {
+  const sp = state.sharedPlan;
+  if (!sp) return;
+  sp.replyFallback = "";
+  const edits = {};
+  for (const [day, e] of Object.entries(sp.edits || {})) {
+    if (!replyEditChanged(e)) continue;
+    const r = e.action === "swap" ? state.recipes.find((x) => x.id === e.recipeId) : null;
+    edits[day] = { action: e.action === "swap" && r ? "swap" : e.action === "clear" ? "clear" : "", recipe: r ? planRecipeForBundle(r) : null, note: e.note || "" };
+  }
+  const payload = planReply.buildReplyPayload({ planId: sp.planId, weekStart: sp.weekStart, from: sp.from, by: replyName(), days: sp.days, edits, status });
+  if (status !== "approved" && !payload.changes.length) {
+    state.flash = "Make a change first: swap or clear a day, or add a note.";
+    render();
+    return;
+  }
+  const z = await swipe.encodeBundleZ(payload);
+  const longUrl = `${swipe.APP_BASE_URL}#/add?bundlez=${z}`;
+  const shortId = await createShortLink(z);
+  const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
+  const text = planReply.buildReplyMessage(payload, url);
+  const linkNote = shortId ? "" : " The short link couldn't be made, so the long link is included.";
+  const done = (how) => {
+    sp.replied = status;
+    sp.mode = "view";
+    state.flash = how + linkNote;
+  };
+  if (canShareText()) {
+    try {
+      await navigator.share({ title: "Meal plan reply", text });
+      done(`Reply sent${sp.from ? " to " + sp.from : ""}.`);
+    } catch (err) {
+      if (err && err.name === "AbortError") { state.flash = ""; render(); return; }
+      sp.replyFallback = text;
+      done("Send your reply with one of these buttons.");
+      sp.mode = status === "approved" ? "view" : "edit";
+    }
+  } else {
+    sp.replyFallback = text;
+    done("Send your reply with one of these buttons.");
+    sp.mode = status === "approved" ? "view" : "edit";
   }
   render();
 }
@@ -2215,6 +2492,11 @@ async function openSharedPlan(parsed) {
     return { day, title: String(d.title || ""), recipe: idx >= 0 ? recipes[idx] || null : null };
   });
   state.sharedPlan = {
+    planId: String(parsed.planId || ""),
+    mode: "view",
+    edits: {},
+    replied: "",
+    replyFallback: "",
     weekStart: /^\d{4}-\d{2}-\d{2}$/.test(parsed.weekStart) ? parsed.weekStart : mondayIso(),
     from: String(parsed.from || "").trim().slice(0, 40),
     days,
@@ -2232,7 +2514,8 @@ async function openSharedPlan(parsed) {
 function sharedPlanView() {
   const sp = state.sharedPlan;
   if (!sp) return `<header class="topbar"><h1>Shared plan</h1></header><p class="empty">Open a shared weekly plan link to see it here.</p><p><a class="btn" href="#/plan">Go to Plan</a></p>`;
-  const rows = sp.days.map((d, i) => `
+  const editing = sp.mode === "edit";
+  const rows = editing ? sp.days.map((d, i) => sharedPlanEditDayHtml(sp, d, i)).join("") : sp.days.map((d, i) => `
       <div class="plan-day shared-plan-day${d.title ? " is-planned" : ""}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
         <div>${d.title ? escapeHtml(d.title) : "<span class='muted'>–</span>"}</div>
@@ -2250,7 +2533,10 @@ function sharedPlanView() {
       <div class="sub">${escapeHtml(swipe.weekLabel(sp.weekStart))}${sp.from ? " · from " + escapeHtml(sp.from) : ""}</div>
     </div></header>
     ${flashHtml()}
+    ${editing ? `<p class="reply-help">Tap a day to swap it for one of your recipes, clear it, or add a note. Changed days turn orange.</p>
+    ${state.recipes.length ? planFilterHtml() : `<p class="muted">You have no saved recipes to swap in yet. You can still clear days and add notes.</p>`}` : ""}
     <div class="plan-grid">${rows}</div>
+    <section class="card plan-reply-card">${sharedPlanReplyHtml(sp)}</section>
     ${sp.shopping.length ? `<section class="card shared-plan-shopping"><h2>Shopping list</h2><ul>${sp.shopping.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul></section>` : ""}
     <div class="toolbar">
       <button type="button" class="btn btn-primary" data-action="shared-plan-save">Save recipes and plan</button>
@@ -2267,24 +2553,9 @@ async function saveSharedPlan() {
   const idFor = new Map();
   let added = 0;
   for (const r of sp.recipes) {
-    const k = titleKey(r.title);
-    const same = state.recipes.find((x) => titleKey(x.title) === k);
-    let match = same || null;
-    if (!match && (r.ingredients || []).length) {
-      const dup = similar.findSimilar(r, state.recipes);
-      if (dup.kind !== "none" && dup.match) match = dup.match;
-    }
-    if (match) { idFor.set(r, match.id); continue; }
-    const draft = draftFromParsed(r, "share");
-    const saved = await storage.saveRecipe({
-      ...draft,
-      kind: r.kind || draft.kind || "meal",
-      ...(Array.isArray(r.groupMethods) && Array.isArray(r.groupTypes) ? { groupMethods: r.groupMethods, groupTypes: r.groupTypes, groupTagsManual: Boolean(r.groupTagsManual) } : {}),
-    });
-    const id = saved && typeof saved === "object" ? saved.id : saved;
-    idFor.set(r, id);
-    added += 1;
-    await refresh();
+    const res = await saveIncomingRecipe(r);
+    idFor.set(r, res.id);
+    if (res.added) { added += 1; await refresh(); }
   }
   let planned = 0;
   for (const d of sp.days) {
@@ -2294,6 +2565,7 @@ async function saveSharedPlan() {
     await storage.setMeal(sp.weekStart, d.day, id);
     planned += 1;
   }
+  if (planned) await noteManualPlanEdit(sp.weekStart);
   state._meals = null;
   await refresh();
   const savedMsg = `Saved. ${added} new recipe${added === 1 ? "" : "s"} added to Recipes, and ${planned} meal${planned === 1 ? "" : "s"} put in your Plan for ${swipe.weekLabel(sp.weekStart).replace(/^Week of/, "the week of")}.`;
@@ -2308,14 +2580,20 @@ function planView(params) {
   const week = params.get("week") || mondayIso();
   const meals = state._meals || [];
   const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
+  const replyRec = (state.planReplies || {})[week] || null;
+  const who = (replyRec && replyRec.by) || partnerName();
   const days = DAYS.map((day, i) => {
     const meal = byDay[day];
     const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
     const date = formatDateUK(addDays(week, i));
+    const pend = replyRec ? planReply.pendingChanges(replyRec).find((c) => c.day === day) : null;
+    const note = replyRec && replyRec.notes ? replyRec.notes[day] : "";
     return `
-      <div class="plan-day${recipe ? " is-planned" : ""}" data-day="${escapeHtml(day)}">
+      <div class="plan-day${recipe ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${escapeHtml(day)}">
         <strong>${escapeHtml(day)} · ${escapeHtml(date)}</strong>
         <div>${recipe ? escapeHtml(recipe.title) : "<span class='muted'>No recipe</span>"}</div>
+        ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
+        ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
         <div class="toolbar">
           <select data-action="set-meal" data-day="${escapeHtml(day)}" aria-label="Recipe for ${escapeHtml(day)}">
             <option value="">Choose a recipe</option>
@@ -2333,7 +2611,9 @@ function planView(params) {
         <div class="sub">Week of ${formatDateUK(week)}</div>
       </div>
     </header>
+    ${planStatusHtml(week)}
     ${flashHtml()}
+    ${planReviewHtml(week)}
     <div class="toolbar">
       <button class="btn" data-action="week" data-delta="-7">Previous</button>
       <button class="btn" data-action="week" data-delta="7">Next</button>
@@ -2556,6 +2836,61 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "plan-reply-approve") { await sendPlanReply("approved"); return; }
+  if (action === "plan-reply-edit" && state.sharedPlan) { state.sharedPlan.mode = "edit"; state.sharedPlan.replyFallback = ""; state.flash = ""; render(); return; }
+  if (action === "plan-reply-cancel-edit" && state.sharedPlan) { state.sharedPlan.mode = "view"; state.sharedPlan.edits = {}; state.sharedPlan.replyFallback = ""; render(); return; }
+  if (action === "reply-clear" && state.sharedPlan) {
+    const day = btn.getAttribute("data-day");
+    state.sharedPlan.edits[day] = { ...(state.sharedPlan.edits[day] || {}), action: "clear", recipeId: "" };
+    render();
+    return;
+  }
+  if (action === "reply-undo" && state.sharedPlan) {
+    delete state.sharedPlan.edits[btn.getAttribute("data-day")];
+    render();
+    return;
+  }
+  if (action === "plan-reply-send") { await sendPlanReply("changes"); return; }
+  if (action === "plan-reply-copy") {
+    try {
+      await navigator.clipboard.writeText((state.sharedPlan && state.sharedPlan.replyFallback) || "");
+      state.flash = "Reply copied. Paste it into your chat.";
+    } catch {
+      state.flash = "Could not copy. Press and hold the message to copy it.";
+    }
+    render();
+    return;
+  }
+  if (action === "plan-reply-accept" || action === "plan-reply-keep") {
+    const week = btn.getAttribute("data-week");
+    const msg = await decidePlanChange(week, btn.getAttribute("data-day"), action === "plan-reply-accept" ? "accept" : "keep");
+    await refresh();
+    state._meals = await storage.getWeekPlan(currentRoute().params.get("week") || mondayIso());
+    state.flash = msg;
+    render();
+    return;
+  }
+  if (action === "plan-reply-accept-all") {
+    const week = btn.getAttribute("data-week");
+    const rec = (state.planReplies || {})[week];
+    let n = 0;
+    for (const c of planReply.pendingChanges(rec)) {
+      const msg = await decidePlanChange(week, c.day, "accept");
+      if (msg) n += 1;
+    }
+    await refresh();
+    state._meals = await storage.getWeekPlan(currentRoute().params.get("week") || mondayIso());
+    state.flash = `${n} change${n === 1 ? "" : "s"} accepted.`;
+    render();
+    return;
+  }
+  if (action === "plan-reply-seen") {
+    const week = btn.getAttribute("data-week");
+    const rec = (state.planReplies || {})[week];
+    if (rec) state.planReplies = await storage.savePlanRecord(week, { ...rec, seen: true });
+    render();
+    return;
+  }
   if (action === "shared-plan-save") {
     await saveSharedPlan();
     return;
@@ -2666,6 +3001,7 @@ async function handleAction(action, btn, e) {
       return;
     }
     await storage.setMeal(week, day, id);
+    await noteManualPlanEdit(week);
     await clearRecentPickForPlan(id);
     await refresh();
     state._meals = await storage.getWeekPlan(week);
@@ -2686,6 +3022,7 @@ async function handleAction(action, btn, e) {
       return;
     }
     await storage.setMeal(week, day, id);
+    await noteManualPlanEdit(week);
     await clearRecentPickForPlan(id);
     await refresh();
     state._meals = await storage.getWeekPlan(week);
@@ -3404,6 +3741,7 @@ async function handleAction(action, btn, e) {
   if (action === "clear-meal") {
     const week = currentRoute().params.get("week") || mondayIso();
     await storage.clearMeal(week, btn.getAttribute("data-day"));
+    await noteManualPlanEdit(week);
     state._meals = await storage.getWeekPlan(week);
     render();
     return;
@@ -3734,6 +4072,9 @@ function picksInfoFrom(parsed) {
  * Returns true when it navigated.
  */
 async function openBundlePayload(parsed, extra = {}) {
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.planReply === true) {
+    return openPlanReply(parsed);
+  }
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.planShare === true) {
     await openSharedPlan(parsed);
     return true;
@@ -4194,12 +4535,22 @@ async function onChange(e) {
     state.planShareShopping = e.target.checked;
     return;
   }
+  if (e.target.getAttribute("data-action") === "reply-swap" && state.sharedPlan) {
+    const day = e.target.getAttribute("data-day");
+    const sp = state.sharedPlan;
+    const prev = sp.edits[day] || {};
+    if (e.target.value) sp.edits[day] = { ...prev, action: "swap", recipeId: e.target.value };
+    else sp.edits[day] = { ...prev, action: "", recipeId: "" };
+    render();
+    return;
+  }
   if (e.target.getAttribute("data-action") === "set-meal") {
     const week = currentRoute().params.get("week") || mondayIso();
     const day = e.target.getAttribute("data-day");
     const recipeId = e.target.value;
     if (recipeId) await storage.setMeal(week, day, recipeId);
     else await storage.clearMeal(week, day);
+    await noteManualPlanEdit(week);
     if (recipeId) { await clearRecentPickForPlan(recipeId); await refresh(); }
     state._meals = await storage.getWeekPlan(week);
     render();
@@ -4250,6 +4601,32 @@ function onInput(e) {
     if (box) {
       box.focus();
       try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* ignore */ }
+    }
+    return;
+  }
+  if (e.target.id === "plan-reply-name") {
+    try { localStorage.setItem("djk-swiper-name", e.target.value.trim()); } catch { /* storage blocked */ }
+    return;
+  }
+  if (e.target.classList && e.target.classList.contains("reply-note") && state.sharedPlan) {
+    const day = e.target.getAttribute("data-day");
+    const sp = state.sharedPlan;
+    sp.edits[day] = { ...(sp.edits[day] || {}), note: e.target.value };
+    const box = e.target.closest(".plan-day");
+    const changed = replyEditChanged(sp.edits[day]);
+    if (box) {
+      box.classList.toggle("is-changed", changed);
+      const strong = box.querySelector("strong");
+      const tag = strong && strong.querySelector(".changed-tag");
+      if (changed && strong && !tag) strong.insertAdjacentHTML("beforeend", ' <span class="changed-tag">Changed</span>');
+      if (!changed && tag) tag.remove();
+      if (!changed && !box.querySelector(".was-line")) box.classList.toggle("is-planned", Boolean((sp.days.find((d) => d.day === day) || {}).title));
+    }
+    const send = document.querySelector('[data-action="plan-reply-send"]');
+    if (send) {
+      const count = Object.values(sp.edits).filter(replyEditChanged).length;
+      send.disabled = !count;
+      send.textContent = "Send changes" + (count ? ` (${count})` : "");
     }
     return;
   }

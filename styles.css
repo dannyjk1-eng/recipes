@@ -948,3 +948,41 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 }
 .plan-day.is-planned strong { color: #1f4f86; }
 .plan-day.is-planned .muted { color: #3d5570; }
+
+/* ---- v26: replies to a shared weekly plan ---- */
+.btn-ok { background: #2e7d4f; border-color: #2e7d4f; color: #fff; font-weight: 650; }
+.reply-actions .btn { flex: 1 1 auto; }
+.plan-reply-card { margin-top: 0.8rem; }
+.reply-name { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem; }
+.reply-name input { display: block; width: 100%; margin-top: 0.25rem; }
+.reply-help { font-size: 0.9rem; margin: 0.4rem 0; }
+.reply-sent { color: #2e7d4f; font-weight: 600; margin: 0 0 0.5rem; }
+.reply-note { width: 100%; margin-top: 0.45rem; font-size: 0.9rem; }
+/* Changed days: amber, clearly different from the blue "planned" days. */
+.plan-day.is-changed { background: #fff3e0; border: 2px solid #e08a00; }
+.plan-day.is-changed strong { color: #8a4b00; }
+.plan-day.is-changed .muted { color: #7a5a30; }
+.changed-tag { display: inline-block; background: #e08a00; color: #fff; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 0.05rem 0.5rem; margin-left: 0.3rem; vertical-align: middle; }
+.was-line { font-size: 0.85rem; }
+/* Danny's side */
+.plan-status { margin: 0.4rem 0 0.6rem; padding: 0.5rem 0.75rem; border-radius: 10px; font-weight: 600; font-size: 0.9rem; background: #eef1f4; color: #33404d; border-left: 4px solid #7a8794; }
+.plan-status-sent { background: #eef4fb; border-left-color: #2f6fb5; color: #1f4f86; }
+.plan-status-approved, .plan-status-reviewed { background: #e7f5ec; border-left-color: #2e7d4f; color: #1f5a37; }
+.plan-status-changes { background: #fff3e0; border-left-color: #e08a00; color: #8a4b00; }
+.plan-status-edited { background: #f4f1ec; border-left-color: #9a8a70; color: #5b4f3c; font-weight: 500; }
+.plan-review { background: #fff8ec; border: 2px solid #e08a00; border-radius: 12px; padding: 0.75rem; margin: 0 0 0.8rem; }
+.plan-review h2 { font-size: 1.05rem; margin: 0 0 0.4rem; }
+.plan-review-approved { background: #e7f5ec; border-color: #2e7d4f; }
+.approved-banner { font-size: 1.1rem; font-weight: 700; color: #1f5a37; margin: 0 0 0.5rem; }
+.plan-review-week { font-weight: 600; margin: 0 0 0.4rem; }
+.review-changes, .review-notes { list-style: none; padding: 0; margin: 0 0 0.6rem; }
+.review-change { padding: 0.5rem 0; border-bottom: 1px solid #f0d9b5; }
+.review-change.is-decided { opacity: 0.7; }
+.review-line { font-weight: 600; overflow-wrap: anywhere; }
+.review-done { font-weight: 600; color: #1f5a37; }
+.review-notes li { padding: 0.2rem 0; overflow-wrap: anywhere; }
+.suggest-tag { display: inline-block; margin-top: 0.3rem; background: #e08a00; color: #fff; font-size: 0.78rem; font-weight: 650; border-radius: 10px; padding: 0.1rem 0.6rem; overflow-wrap: anywhere; }
+.plan-day-note { margin-top: 0.3rem; font-size: 0.85rem; font-style: italic; color: #5b4f3c; overflow-wrap: anywhere; }
+.plan-day.has-suggestion { box-shadow: inset 4px 0 0 #e08a00; }
+.tabbar a.has-dot { position: relative; }
+.tabbar a.has-dot .icon::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 10px; height: 10px; border-radius: 50%; background: #d64545; border: 2px solid var(--paper); }

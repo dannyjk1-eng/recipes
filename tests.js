@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(26, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(27, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(26, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(27, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(26, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(27, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(26, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(27, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(26, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(27, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(26, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(27, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1538,11 +1538,11 @@ section("v13 multi-recipe bundle links");
   assert(/<details>[\s\S]{0,200}batch-ings/.test(src) && /d\.method \? `<p class="method">/.test(src), "review cards have an expandable ingredients and method preview");
   assert(/batchAsOnTheGo = state\.batchDrafts\.every\(\(d\) => d\.kind === "onthego"\)/.test(src), "'Save as On the Go' is pre-ticked when the bundle recipes are onthego");
   assert(/\.filter\(\(d\) => d\.include !== false\)/.test(src), "only kept (included) recipes are saved");
-  assert(/state\.batchFromBundle && draft\.kind \? draft\.kind/.test(src), "bundle kind is kept when saving");
+  assert(/kind: asOnTheGo \? "onthego" : \(draft\.kind \|\| "meal"\)/.test(src), "bundle kind is kept when saving");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(26, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(27, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 26, "app version is 26");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2182,6 +2182,94 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/\.plan-day\.is-changed \{[^}]*#fff3e0[^}]*#e08a00/.test(css26), "v26: changed days are amber, not blue");
   assert(readFileSync("sw.js", "utf8").includes("./js/plan-reply.js"), "v26: service worker precaches plan-reply.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v26: Built by DJK footer kept");
+}
+
+// ---- v27: Add from every section opens Add a recipe ----
+{
+  const as = await import("./js/add-section.js");
+  const st27 = await import("./js/storage.js");
+  const route = (view, q = "") => ({ view, params: new URLSearchParams(q) });
+  // add-in-section for all 5 sections
+  assert(as.addSectionFor(route("recipes", "kind=meal")) === "meal" && as.addHrefForSection("meal") === "/add", "v27: Add on Meals opens #/add");
+  assert(as.addSectionFor(route("recipes", "kind=onthego")) === "onthego" && as.addHrefForSection("onthego") === "/add?kind=onthego", "v27: Add on On the Go opens #/add?kind=onthego");
+  assert(as.addSectionFor(route("recipes", "kind=hellofresh")) === "hellofresh" && as.addHrefForSection("hellofresh") === "/add?kind=hellofresh", "v27: Add on Hello Fresh opens #/add?kind=hellofresh");
+  assert(as.addSectionFor(route("recipes", "kind=base")) === "base" && as.addHrefForSection("base") === "/add?kind=base", "v27: Add on Stocks opens #/add?kind=base");
+  assert(as.addSectionFor(route("weaning")) === "baby" && as.addHrefForSection("baby") === "/add?kind=baby", "v27: Add on Weaning opens #/add?kind=baby");
+  assert(as.addHrefForSection("baby", "7-to-9-months") === "/add?kind=baby&stage=7-to-9-months", "v27: Weaning stage is carried");
+  assert(as.addSectionFor(route("recipes"), "base") === "base" && as.addSectionFor(route("recipes"), "hellofresh") === "hellofresh" && as.addSectionFor(route("recipes"), "") === "meal", "v27: remembered Recipes tab is used when the address has no kind");
+  assert(as.addSectionFor(route("recipes", "kind=meal"), "base") === "meal", "v27: an explicit Meals tab wins over the remembered tab");
+  const appSrc27 = readFileSync("js/app.js", "utf8");
+  const addIn = appSrc27.slice(appSrc27.indexOf('if (action === "add-in-section")'), appSrc27.indexOf('if (action === "add-type-in")'));
+  assert(/addHrefForSection/.test(addIn) && !/edit\/new|hellofresh\/scan/.test(addIn), "v27: add-in-section no longer jumps to New recipe or the card scanner");
+  assert(appSrc27.includes('href="#/hellofresh/scan" data-action="hf-start">Scan a card</a>'), "v27: the Hello Fresh tab keeps its Scan a card button");
+  assert(appSrc27.includes('data-action="add-type-in">Type it in</button>'), "v27: Type it in is section-aware");
+
+  // section read back on #/add
+  assert(as.addSectionFromParams("add", new URLSearchParams("kind=base")).section === "base", "v27: #/add?kind=base is Stocks");
+  assert(as.addSectionFromParams("add", new URLSearchParams("kind=baby&stage=around-6-months")).stage === "around-6-months", "v27: #/add?kind=baby carries the stage");
+  assert(as.addSectionFromParams("add", new URLSearchParams("")).section === "meal" && as.addSectionFromParams("import", new URLSearchParams("kind=base")).section === "meal" && as.addSectionFromParams("add", new URLSearchParams("kind=weird")).section === "meal", "v27: plain #/add, Import and unknown kinds are Meals");
+  assert(as.addSectionLabel("base") === "Adding to Stocks & sauces" && as.addSectionLabel("onthego") === "Adding to On the Go" && as.addSectionLabel("hellofresh") === "Adding to Hello Fresh" && as.addSectionLabel("baby") === "Adding to Weaning" && as.addSectionLabel("meal") === "", "v27: section labels, none for Meals");
+
+  // Type it in defaults
+  const deps = { blankIng: () => ({ name: "", quantity: null, unit: "", aisle: "" }), onTheGoTags: st27.ON_THE_GO_TAGS, defaultPotSize: st27.DEFAULT_POT_SIZE };
+  const tOtg = as.typedDraftForSection("onthego", "", deps);
+  assert(tOtg.kind === "onthego" && tOtg.servings === 1 && tOtg.potSize === st27.DEFAULT_POT_SIZE && st27.ON_THE_GO_TAGS.every((t) => tOtg.tags.includes(t)), "v27: Type it in for On the Go keeps servings 1, tags and pot size", JSON.stringify(tOtg));
+  const tBase = as.typedDraftForSection("base", "", deps);
+  assert(tBase.kind === "base" && tBase.subtype === "sauce" && tBase.servings === 1, "v27: Type it in for Stocks keeps Stock/sauce with sauce subtype");
+  const tBaby = as.typedDraftForSection("baby", "7-to-9-months", deps);
+  assert(tBaby.kind === "baby" && tBaby.servings === 4 && tBaby.tags.includes("baby friendly") && tBaby.stageId === "7-to-9-months", "v27: Type it in for Weaning keeps baby friendly and the stage");
+  const tHf = as.typedDraftForSection("hellofresh", "", deps);
+  assert(tHf.kind === "hellofresh", "v27: Type it in for Hello Fresh pre-selects Hello Fresh");
+  assert(as.typedDraftForSection("meal", "", deps) === null, "v27: Type it in for Meals is unchanged");
+
+  // imported draft kind pre-selection
+  const imported = { title: "Chicken stock", kind: "meal", subtype: "", stageId: "", tags: [], potSize: "" };
+  const iBase = as.applySectionToImported(imported, "base");
+  assert(iBase.kind === "base" && iBase.subtype === "sauce", "v27: a URL/scan/paste import from Stocks becomes a stock/sauce", JSON.stringify(iBase));
+  const iOtg = as.applySectionToImported(imported, "onthego", "", { onTheGoTags: st27.ON_THE_GO_TAGS, defaultPotSize: st27.DEFAULT_POT_SIZE });
+  assert(iOtg.kind === "onthego" && st27.ON_THE_GO_TAGS.every((t) => iOtg.tags.includes(t)) && iOtg.potSize === st27.DEFAULT_POT_SIZE, "v27: an import from On the Go becomes On the Go with its tags");
+  const iBaby = as.applySectionToImported(imported, "baby", "around-6-months");
+  assert(iBaby.kind === "baby" && iBaby.stageId === "around-6-months" && iBaby.tags.includes("baby friendly"), "v27: an import from Weaning becomes a weaning recipe with the stage");
+  assert(as.applySectionToImported(imported, "hellofresh").kind === "hellofresh", "v27: an import from Hello Fresh becomes Hello Fresh");
+  assert(as.applySectionToImported(imported, "meal") === imported, "v27: an import from Meals is unchanged");
+  assert(as.applySectionToImported({ ...imported, kind: "baby" }, "base").kind === "baby" && as.applySectionToImported({ ...imported, kind: "onthego" }, "hellofresh").kind === "onthego", "v27: a recipe that already says its type keeps it");
+  assert(as.applySectionToImported({ ...imported, kind: "base", subtype: "stock" }, "base").subtype === "stock", "v27: an explicit subtype is kept");
+  // shared bundles aren't overwritten
+  assert(as.applySectionToImported(imported, "base", "", { source: "share" }) === imported, "v27: a shared bundle recipe keeps its own type");
+  assert(/applySectionToImported\(draftFromParsed\(parsed, source\), ctx\.section, ctx\.stage, \{ source/.test(appSrc27), "v27: single imports go through the section rule with their source");
+  assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
+  assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
+}
+
+
+// ---- v27: Share recipe with short links, and the clearer not-found screen ----
+{
+  const appSrc = readFileSync("js/app.js", "utf8");
+  const shareFn = appSrc.slice(appSrc.indexOf("function recipeSharePayload"), appSrc.indexOf("function componentIdsFromUses"));
+  assert(/keepAll: true/.test(shareFn) && /swipe\.encodeBundleZ\(recipeSharePayload\(recipe\)\)/.test(shareFn), "v27: shared recipe is a compressed bundle marked keepAll");
+  assert(/createShortLink\(z\)/.test(shareFn) && /swipe\.shortLinkFor\(swipe\.APP_BASE_URL, shortId\)/.test(shareFn) && /#\/add\?bundlez=\$\{z\}/.test(shareFn), "v27: share uses the short link with the compressed long link as fallback");
+  assert(/\$\{recipe\.title\} — open in Recipe App: \$\{url\}/.test(shareFn), "v27: share message is '<title> — open in Recipe App: <link>'");
+  assert(/AbortError"\) \{ state\.flash = ""; render\(\); return; \}/.test(shareFn), "v27: cancelling the share sheet shows nothing and copies nothing");
+  assert(!/#\/add\?bundle=" \+ bundle/.test(appSrc) && !/btoa\(unescape/.test(appSrc), "v27: the old uncompressed share link is gone");
+  for (const f of ["title", "servings", "method", "ingredients", "tags", "sourceUrl", "comments", "uses", "normaliseRecipeKind"]) assert(shareFn.includes(f), `v27: share payload keeps ${f}`);
+  assert((appSrc.match(/data-action="share-recipe"/g) || []).length === 2 && /recipe-top-share[\s\S]{0,120}data-action="share-recipe">Share recipe</.test(appSrc), "v27: Share recipe button near the top, plus the bottom Share button");
+  assert(/if \(!recipe\) return recipeNotFoundHtml\(\);/.test(appSrc), "v27: missing recipe shows the new explanation");
+  const nf = appSrc.slice(appSrc.indexOf("function recipeNotFoundHtml"), appSrc.indexOf("function recipeSharePayload"));
+  assert(/privately on each person/.test(nf) && /Share recipe/.test(nf) && /href="#\/recipes">Back to Recipes</.test(nf) && /#\/recipe\/…/.test(nf), "v27: not-found text explains phone-only storage, suggests Share recipe, and links to Recipes");
+  assert(/draft\.source === "share"[\s\S]{0,200}planReply\.findExistingRecipe/.test(appSrc), "v27: saving a shared recipe that's already saved doesn't duplicate it");
+  assert(/componentIdsFromUses\(draft\.sharedUses\)/.test(appSrc), "v27: linked stocks/sauces are re-linked by title on save");
+  // round trip of the payload
+  const sw27 = await import("./js/swipe.js");
+  const zlib27 = await import("node:zlib");
+  const payload = { keepAll: true, title: "Slow cooker beef and bean chilli", servings: 4, method: "Cook.", ingredients: [{ name: "Beef mince", quantity: 500, unit: "g" }], tags: ["midweek"], sourceUrl: "https://example.com/chilli", kind: "meal", comments: [{ text: "Nice" }], uses: [{ title: "Chicken stock", subtype: "stock" }] };
+  const z = await sw27.encodeBundleZ(payload);
+  const back = JSON.parse(zlib27.inflateRawSync(Buffer.from(z.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8"));
+  assert(JSON.stringify(back) === JSON.stringify(payload), "v27: share payload survives compression unchanged");
+  assert(sw27.shortLinkFor(sw27.APP_BASE_URL, "abc1234") === "https://dannyjk1-eng.github.io/recipes/#/s/abc1234", "v27: short link points at the recipe app");
+  const oldLen = Buffer.from(JSON.stringify(payload), "utf8").toString("base64").length;
+  assert(z.length < oldLen, `v27: compressed link is shorter than the old base64 link (${z.length} vs ${oldLen})`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

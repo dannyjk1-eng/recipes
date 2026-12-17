@@ -28,6 +28,7 @@ const ASSETS = [
   "./js/similar.js",
   "./js/recipe-groups.js",
   "./js/plan-reply.js",
+  "./js/add-section.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",

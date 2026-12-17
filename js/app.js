@@ -16,6 +16,7 @@ import { parseHelloFreshCard, draftFromHelloFresh, ingredientsForPeople, HF_TAG 
 import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 import * as groups from "./recipe-groups.js";
 import * as planReply from "./plan-reply.js";
+import * as addSection from "./add-section.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -270,6 +271,7 @@ window.addEventListener("hashchange", async () => {
   lastHash = location.hash;
   state.servings = null;
   state.flash = "";
+  state.recipeShareFallback = "";
   if (routeFromHash().view !== "recipes" && !/bundlez?=/.test(location.hash) && routeFromHash().view !== "import") state.recentNotice = null;
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
@@ -1177,9 +1179,92 @@ function recipesView() {
   `;
 }
 
+/** v27: clearer screen when a #/recipe/… address isn't on this phone. */
+function recipeNotFoundHtml() {
+  return `<header class="topbar"><h1>Recipe not on this phone</h1></header>
+    <div class="card recipe-not-found">
+      <p>This link points to a recipe saved on someone else's phone.</p>
+      <p>Recipes are stored privately on each person's phone, so copying the address from the browser (it ends in <code>#/recipe/…</code>) won't open their recipe on yours.</p>
+      <p>Ask them to open the recipe in the Recipe App and tap <strong>Share recipe</strong> instead. That sends a link with the recipe inside it, which you can open and save.</p>
+      <p><a class="btn btn-primary" href="#/recipes">Back to Recipes</a></p>
+    </div>`;
+}
+
+/** v27: the single-recipe share payload (same fields as before, plus a marker for older apps). */
+function recipeSharePayload(recipe) {
+  const payload = {
+    // Marks it as a shared bundle, not a Choose swipe link, so short links open it as a recipe.
+    keepAll: true,
+    title: recipe.title,
+    servings: recipe.servings,
+    method: recipe.method,
+    ingredients: recipe.ingredients,
+    tags: recipe.tags,
+    sourceUrl: recipe.sourceUrl || recipe.source_url || "",
+    ...storage.normaliseRecipeKind(recipe),
+  };
+  const comments = storage.normaliseComments(recipe.comments);
+  if (comments.length) payload.comments = comments;
+  const uses = storage.linkedBases(recipe, state.recipes).map((b) => ({ title: b.title, subtype: b.subtype }));
+  if (uses.length) payload.uses = uses;
+  return payload;
+}
+
+async function buildRecipeShare(recipe) {
+  const z = await swipe.encodeBundleZ(recipeSharePayload(recipe));
+  const longUrl = `${swipe.APP_BASE_URL}#/add?bundlez=${z}`;
+  const shortId = await createShortLink(z);
+  const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
+  return { url, short: Boolean(shortId), text: `${recipe.title} — open in Recipe App: ${url}` };
+}
+
+/** v27: share one recipe with a short link (compressed long link if the short link can't be made). */
+async function shareRecipeShort(btn) {
+  const recipe = state.recipes.find((r) => r.id === currentRoute().id);
+  if (!recipe) return;
+  state.recipeShareFallback = "";
+  if (btn) btn.disabled = true;
+  let built;
+  try {
+    built = await buildRecipeShare(recipe);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+  const linkNote = built.short ? "" : " The short link couldn't be made, so the longer compressed link is included.";
+  if (canShareText()) {
+    try {
+      await navigator.share({ title: recipe.title, text: built.text });
+      state.flash = "Recipe shared." + linkNote;
+    } catch (err) {
+      // Cancelling the share sheet changes nothing: no clipboard copy, no "copied" message.
+      if (err && err.name === "AbortError") { state.flash = ""; render(); return; }
+      state.recipeShareFallback = built.text;
+      state.flash = "Send the recipe with one of these buttons." + linkNote;
+    }
+  } else {
+    let copied = false;
+    try { await navigator.clipboard.writeText(built.text); copied = true; } catch { copied = false; }
+    state.recipeShareFallback = built.text;
+    state.flash = (copied ? "Share message copied. You can also send it on WhatsApp." : "Send the recipe with one of these buttons.") + linkNote;
+  }
+  render();
+}
+
+/** v27: linked stocks/sauces travel by title; match them to this phone's own by title. */
+function componentIdsFromUses(uses) {
+  if (!Array.isArray(uses) || !uses.length) return [];
+  const ids = [];
+  for (const u of uses) {
+    const k = titleKey(u && typeof u === "object" ? u.title : u);
+    const b = k && state.recipes.find((r) => storage.normaliseRecipeKind(r).kind === "base" && titleKey(r.title) === k);
+    if (b && !ids.includes(b.id)) ids.push(b.id);
+  }
+  return ids;
+}
+
 function recipeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
-  if (!recipe) return `<header class="topbar"><h1>Recipe</h1></header><p class="empty">That recipe was not found.</p>`;
+  if (!recipe) return recipeNotFoundHtml();
   const info = storage.normaliseRecipeKind(recipe);
   const uses = storage.linkedBases(recipe, state.recipes);
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
@@ -1238,6 +1323,11 @@ function recipeView(id) {
     ${babySourceHtml}
     ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
+    <div class="recipe-top-share"><button type="button" class="btn btn-small" data-action="share-recipe">Share recipe</button></div>
+    ${state.recipeShareFallback ? `<div class="choose-fallback recipe-share-fallback">
+      <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.recipeShareFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      <button type="button" class="btn" data-action="recipe-share-copy">Copy message</button>
+    </div>` : ""}
     ${onTheGoHtml}
     ${usesHtml}
     <p class="hint">Untick anything you already have, then add the rest to your list. Items in your pantry start unticked.</p>
@@ -1355,7 +1445,7 @@ function importFormHtml() {
       <p class="muted">A weekly batch from Instant Pot Chef Bot, with recipes separated by =====, opens a review so you can save them together. An optional “Kit: spoon, tin opener” line after “Serves 1” is saved as kit needed.</p>
       <div class="toolbar">
         <button class="btn btn-primary" data-action="import-paste">Parse text</button>
-        <a class="btn" href="#/edit/new">Type it in</a>
+        <button type="button" class="btn" data-action="add-type-in">Type it in</button>
       </div>
     </div>
   `;
@@ -1393,9 +1483,18 @@ function batchCutOffHtml() {
       </form></div>`;
 }
 
+/** v27: the section the Add a recipe screen was opened from. */
+function currentAddSection() {
+  const route = currentRoute();
+  return addSection.addSectionFromParams(route.view, route.params);
+}
+
 function addView() {
+  const ctx = currentAddSection();
+  const label = addSection.addSectionLabel(ctx.section);
   return `
-    <header class="topbar"><h1>Add a recipe</h1></header>
+    <header class="topbar"><div><h1>Add a recipe</h1>${label ? `<div class="sub add-section-label">${escapeHtml(label)}</div>` : ""}</div></header>
+    ${ctx.section === "hellofresh" ? `<p class="add-hf-link"><a href="#/hellofresh/scan" data-action="hf-start">Or scan a Hello Fresh card (front and back)</a></p>` : ""}
     ${linkCutOffHtml()}
     <p class="hint">Most recipes come from a website. Paste the address, share a page from your phone, or scan a screenshot.</p>
     ${importFormHtml()}
@@ -3312,29 +3411,19 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "add-in-section") {
+    // v27: every section opens the Add a recipe screen, carrying the section.
     const route = currentRoute();
-    const isBaby = route.view === "weaning" || route.params.get("kind") === "baby";
-    const explicit = route.params.get("kind");
-    const remembered = route.view === "recipes" && !explicit ? state.settings?.recipes_segment : "";
-    const section = explicit === "base" || remembered === "base" ? "base"
-      : explicit === "onthego" || remembered === "onthego" ? "onthego"
-      : explicit === "hellofresh" || remembered === "hellofresh" ? "hellofresh"
-      : (isBaby ? "baby" : "meal");
-    if (section === "hellofresh") {
-      hfReset();
-      go("/hellofresh/scan");
-    } else if (section === "onthego") {
-      state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [...storage.ON_THE_GO_TAGS], comments: [], kind: "onthego", potSize: storage.DEFAULT_POT_SIZE, pressureRelease: "", kitNeeded: "", componentIds: [] };
-      go("/edit/new");
-    } else if (section === "base") {
-      state.draft = { title: "", servings: 1, method: "", ingredients: [blankIng()], tags: [], comments: [], kind: "base", subtype: "sauce", yieldText: "", storageNote: "", componentIds: [] };
-      go("/edit/new");
-    } else if (section === "baby") {
-      state.draft = { title: "", servings: 4, method: "", ingredients: [blankIng()], tags: ["baby friendly"], comments: [], kind: "baby", stageId: route.params.get("stage") || "", ageLabel: "", componentIds: [] };
-      go("/edit/new");
-    } else {
-      go("/add");
-    }
+    const section = addSection.addSectionFor(route, state.settings?.recipes_segment || "");
+    state.draft = null;
+    go(addSection.addHrefForSection(section, route.params.get("stage") || ""));
+    return;
+  }
+  if (action === "add-type-in") {
+    // v27: "Type it in" keeps the section's defaults.
+    const ctx = currentAddSection();
+    const typed = addSection.typedDraftForSection(ctx.section, ctx.stage, { blankIng, onTheGoTags: storage.ON_THE_GO_TAGS, defaultPotSize: storage.DEFAULT_POT_SIZE, hfTag: HF_TAG });
+    if (typed) state.draft = typed;
+    go("/edit/new");
     return;
   }
   if (action === "servings") {
@@ -3376,30 +3465,16 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "share-recipe") {
-    const recipe = state.recipes.find((r) => r.id === currentRoute().id);
-    if (!recipe) return;
-    const payload = {
-      title: recipe.title,
-      servings: recipe.servings,
-      method: recipe.method,
-      ingredients: recipe.ingredients,
-      tags: recipe.tags,
-      sourceUrl: recipe.sourceUrl || recipe.source_url || "",
-      ...storage.normaliseRecipeKind(recipe),
-    };
-    const comments = storage.normaliseComments(recipe.comments);
-    if (comments.length) payload.comments = comments;
-    const uses = storage.linkedBases(recipe, state.recipes).map((b) => ({ title: b.title, subtype: b.subtype }));
-    if (uses.length) payload.uses = uses;
-    const bundle = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    const url = new URL(location.href);
-    url.hash = "#/add?bundle=" + bundle;
-    const text = `${recipe.title}\n\n` + (recipe.ingredients || []).map((i) => `${formatQuantity(i.quantity, i.unit)} ${i.name}`.trim()).join("\n") + (recipe.method ? "\n\n" + recipe.method : "");
-    if (navigator.share) {
-      try { await navigator.share({ title: recipe.title, text, url: url.toString() }); return; } catch { /* fall through */ }
+    await shareRecipeShort(btn);
+    return;
+  }
+  if (action === "recipe-share-copy") {
+    try {
+      await navigator.clipboard.writeText(state.recipeShareFallback || "");
+      state.flash = "Share message copied. Paste it into your chat.";
+    } catch {
+      state.flash = "Could not copy. Press and hold the message to copy it.";
     }
-    await navigator.clipboard.writeText(url.toString());
-    state.flash = "A share link has been copied. Anyone with the app can import it.";
     render();
     return;
   }
@@ -3633,7 +3708,8 @@ async function handleAction(action, btn, e) {
         const savedRecipe = await storage.saveRecipe({
           ...draft,
           tags: Array.from(tags),
-          kind: asOnTheGo ? "onthego" : (state.batchFromBundle && draft.kind ? draft.kind : (draft.kind === "onthego" ? "onthego" : "meal")),
+          // v27: a pasted batch keeps each recipe's type (e.g. Stocks when pasted from the Stocks Add screen).
+          kind: asOnTheGo ? "onthego" : (draft.kind || "meal"),
           potSize: asOnTheGo ? (draft.potSize || storage.DEFAULT_POT_SIZE) : (draft.potSize || ""),
           pressureRelease: draft.pressureRelease || extractPressureRelease(draft.method || ""),
           kitNeeded: draft.kitNeeded || "",
@@ -3717,6 +3793,23 @@ async function handleAction(action, btn, e) {
     collectDraft();
     const draft = state.draft;
     if (!draft.title.trim()) { state.flash = "Please add a title."; render(); return; }
+    // v27: a recipe opened from a share link that this phone already has isn't added twice.
+    if (!draft.id && draft.source === "share") {
+      await refresh();
+      const existing = planReply.findExistingRecipe(draft, state.recipes, similar.findSimilar);
+      if (existing) {
+        state.draft = null;
+        const dupMsg = `You already have ${existing.title}, so it wasn't added again.`;
+        const dupTarget = "#/recipe/" + existing.id;
+        if (location.hash === dupTarget) { state.flash = dupMsg; render(); return; }
+        go(dupTarget.slice(1));
+        // hashchange clears the flash, so show the message after the navigation.
+        setTimeout(() => { state.flash = dupMsg; render(); }, 0);
+        return;
+      }
+      const linked = componentIdsFromUses(draft.sharedUses);
+      if (linked.length && storage.normaliseRecipeKind(draft).kind !== "base") draft.componentIds = Array.from(new Set([...(draft.componentIds || []), ...linked]));
+    }
     draft.ingredients = (draft.ingredients || []).filter((i) => i.name && i.name.trim());
     const saved = await storage.saveRecipe(draft);
     state.draft = null;
@@ -4100,6 +4193,7 @@ async function openBundlePayload(parsed, extra = {}) {
   }
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.title) {
     await openDraftFromParsed(parsed, "share");
+    if (Array.isArray(parsed.uses) && state.draft) state.draft.sharedUses = parsed.uses;
     return true;
   }
   return false;
@@ -4400,8 +4494,9 @@ function looksLikeVanLunchBatch(text, drafts) {
 async function importFromText(text) {
   const batch = parsePastedRecipes(text);
   if (batch.length > 1) {
+    const ctx = currentAddSection();
     state.batchDrafts = batch.map((parsed) => {
-      const draft = draftFromParsed(parsed, "typed");
+      const draft = addSection.applySectionToImported(draftFromParsed(parsed, "typed"), ctx.section, ctx.stage, { source: "typed", onTheGoTags: storage.ON_THE_GO_TAGS, defaultPotSize: storage.DEFAULT_POT_SIZE, hfTag: HF_TAG });
       const already = state.recipes.some((r) => (r.title || "").trim().toLowerCase() === (draft.title || "").trim().toLowerCase());
       return { ...draft, include: !already };
     });
@@ -4422,7 +4517,8 @@ async function importFromText(text) {
 }
 
 async function openDraftFromParsed(parsed, source) {
-  state.draft = draftFromParsed(parsed, source);
+  const ctx = currentAddSection();
+  state.draft = addSection.applySectionToImported(draftFromParsed(parsed, source), ctx.section, ctx.stage, { source, onTheGoTags: storage.ON_THE_GO_TAGS, defaultPotSize: storage.DEFAULT_POT_SIZE, hfTag: HF_TAG });
   await storage.clearPendingShare();
   go("/edit/new");
 }

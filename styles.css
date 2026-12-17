@@ -986,3 +986,11 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .plan-day.has-suggestion { box-shadow: inset 4px 0 0 #e08a00; }
 .tabbar a.has-dot { position: relative; }
 .tabbar a.has-dot .icon::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 10px; height: 10px; border-radius: 50%; background: #d64545; border: 2px solid var(--paper); }
+
+/* ---- v27: Add from every section opens Add a recipe ---- */
+.add-section-label { font-weight: 600; color: var(--accent); margin-top: 0.1rem; }
+.add-hf-link { margin: 0.2rem 0 0.6rem; font-size: 0.9rem; }
+.recipe-top-share { margin: 0.5rem 0 0.4rem; }
+.recipe-share-fallback { margin: 0.2rem 0 0.6rem; }
+.recipe-not-found p { margin: 0 0 0.6rem; }
+.recipe-not-found code { font-size: 0.9em; }

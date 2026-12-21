@@ -1027,3 +1027,16 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .plan-location-default { font-size: 0.85rem; margin-left: auto; }
 .plan-location-remove { flex: 0 0 auto; background: none; border: 1px solid #c9c1b4; border-radius: 50%; width: 2rem; height: 2rem; font-size: 1.2rem; line-height: 1; cursor: pointer; color: #7a2e2e; }
 .plan-location-edit-hint { font-size: 0.82rem; margin: 0.5rem 0 0; }
+
+/* ---- v30: several recipes per day on Plan ---- */
+.plan-day-recipes { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.plan-recipe-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(47, 111, 181, 0.18); }
+.plan-day-recipes .plan-recipe-row:last-child { border-bottom: 0; }
+.plan-recipe-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: inherit; font-weight: 600; text-decoration: none; }
+a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31, 79, 134, 0.35); text-underline-offset: 2px; }
+.plan-recipe-btns { flex: 0 0 auto; display: flex; align-items: center; gap: 0.35rem; }
+.plan-recipe-remove { flex: 0 0 auto; background: #fff; border: 1px solid #9db8d6; border-radius: 50%; width: 2rem; height: 2rem; font-size: 1.2rem; line-height: 1; cursor: pointer; color: #1f4f86; }
+.plan-pick-row { margin-top: 0.35rem; }
+.plan-pick-row select { flex: 1 1 10rem; min-width: 0; max-width: 100%; }
+.plan-add-another { }
+.shared-plan-recipes .plan-recipe-row { justify-content: flex-start; }

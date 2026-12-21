@@ -84,8 +84,8 @@ console.log("v14 service worker logic");
   // Install bypasses the HTTP cache.
   const t = makeEnv({ httpCacheStale: true });
   await t.run("install");
-  const cache = t.stores.get("djk-recipes-v29");
-  assert(Boolean(cache), "install creates cache djk-recipes-v29 from js/version.js");
+  const cache = t.stores.get("djk-recipes-v30");
+  assert(Boolean(cache), "install creates cache djk-recipes-v30 from js/version.js");
   assert(t.log.fetches.length > 20 && t.log.fetches.every((f) => f.cache === "reload"), "install fetches every asset with cache: 'reload'", JSON.stringify(t.log.fetches.slice(0, 3)));
   const bodies = [...cache.values()].map((r) => r.body);
   assert(bodies.every((b) => b === "new"), "precache holds fresh files even when the HTTP cache is stale");
@@ -96,7 +96,7 @@ console.log("v14 service worker logic");
   const t = makeEnv();
   await t.run("install");
   t.env.serverVersion = "newer";
-  const c = t.stores.get("djk-recipes-v29");
+  const c = t.stores.get("djk-recipes-v30");
   c.set("https://x.test/recipes/js/app.js", new t.FakeResponse("old"));
   const res = await t.dispatch(new t.FakeRequest("https://x.test/recipes/js/app.js"));
   assert(res.body === "newer", "online: a stale cached app.js is not served; the network copy is", res.body);
@@ -119,7 +119,7 @@ console.log("v14 service worker logic");
   // Offline fallback.
   const t = makeEnv();
   await t.run("install");
-  const c = t.stores.get("djk-recipes-v29");
+  const c = t.stores.get("djk-recipes-v30");
   c.set("https://x.test/recipes/js/app.js", new t.FakeResponse("cached"));
   c.set("https://x.test/recipes/index.html", new t.FakeResponse("cached-index"));
   t.env.online = false;
@@ -149,7 +149,7 @@ console.log("v14 service worker logic");
   await t.caches.open("djk-recipes-ocr");
   await t.run("install");
   await t.run("activate");
-  assert(!t.stores.has("djk-recipes-v13") && t.stores.has("djk-recipes-v29") && t.stores.has("djk-recipes-ocr"), "activate deletes v13 cache and keeps v14 and the OCR cache");
+  assert(!t.stores.has("djk-recipes-v13") && t.stores.has("djk-recipes-v30") && t.stores.has("djk-recipes-ocr"), "activate deletes v13 cache and keeps v14 and the OCR cache");
 }
 
 const app = readFileSync("js/app.js", "utf8");

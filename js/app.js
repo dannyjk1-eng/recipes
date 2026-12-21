@@ -29,6 +29,8 @@ const SHOPS = [
 
 const state = {
   // v29: location dropdown — day whose inline "+ Add location…" box is open, its draft, and the Edit list panel.
+  // v30: open recipe picker on Plan — { day, mode: "add" | "swap", index }.
+  planPick: null,
   planLocAdd: null,
   planLocEdit: false,
   ready: false,
@@ -2132,7 +2134,7 @@ function picksCardHtml() {
   const pick = currentWeeklyPick();
   if (!pick) return "";
   const recipes = pickRecipes(pick);
-  const planned = new Set((state._meals || []).map((m) => m.recipe_id));
+  const planned = new Set((state._meals || []).flatMap((m) => storage.dayRecipeIds(m)));
   const items = recipes.map((r) => `<li class="picks-item">
         <a class="picks-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a>
         ${planned.has(r.id)
@@ -2244,10 +2246,10 @@ async function planShoppingLines(week) {
   const meals = await storage.getWeekPlan(week);
   const items = [];
   for (const meal of meals) {
-    const recipe = state.recipes.find((r) => r.id === meal.recipe_id);
-    if (!recipe) continue;
-    const prepared = await forShoppingList((recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title })));
-    items.push(...prepared.items);
+    for (const recipe of dayRecipes(meal)) {
+      const prepared = await forShoppingList((recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title })));
+      items.push(...prepared.items);
+    }
   }
   return mergeListItems(items, { system: METRIC, aliases: state._shopAliases || {} }).map((m) => [m.display, m.name].filter(Boolean).join(" "));
 }
@@ -2259,12 +2261,12 @@ async function buildPlanShare(week, includeShopping) {
   const recipes = [];
   const days = DAYS.map((day) => {
     const meal = byDay[day];
-    const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
+    const list = dayRecipes(meal);
     const location = planWeek.cleanLocation(meal?.location);
-    if (!recipe) return { day, title: "", location };
-    let idx = recipes.findIndex((r) => r.id === recipe.id);
-    if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; }
-    return { day, title: recipe.title, r: idx, location };
+    if (!list.length) return { day, title: "", location, more: [] };
+    const idxOf = (recipe) => { let idx = recipes.findIndex((r) => r.id === recipe.id); if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; } return idx; };
+    const [first, ...rest] = list;
+    return { day, title: first.title, r: idxOf(first), location, more: rest.map((r) => ({ title: r.title, r: idxOf(r) })) };
   });
   const shopping = includeShopping ? await planShoppingLines(week) : [];
   const from = String(state.settings?.choose_from || "Danny").trim() || "Danny";
@@ -2275,7 +2277,7 @@ async function buildPlanShare(week, includeShopping) {
     planId,
     weekStart: week,
     from,
-    days: days.map((d) => ({ ...(d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" }), ...(d.location ? { location: d.location } : {}) })),
+    days: days.map((d) => ({ ...(d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" }), ...(d.more && d.more.length ? { more: d.more } : {}), ...(d.location ? { location: d.location } : {}) })),
     recipes: recipes.map(planRecipeForBundle),
     ...(shopping.length ? { shopping } : {}),
   };
@@ -2284,7 +2286,7 @@ async function buildPlanShare(week, includeShopping) {
   const shortId = await createShortLink(z);
   const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
   const lines = [`Weekly meal plan from ${from}`, `${swipe.weekLabel(week)}`, ""];
-  for (const d of days) lines.push(planWeek.planDayLine(PLAN_DAY_SHORT[d.day], d.title, d.location));
+  for (const d of days) lines.push(planWeek.planDayLine(PLAN_DAY_SHORT[d.day], [d.title, ...(d.more || []).map((m) => m.title)].filter(Boolean).join(" + "), d.location));
   if (shopping.length) {
     lines.push("", "Shopping list:");
     for (const s of shopping) lines.push(`- ${s}`);
@@ -2432,7 +2434,7 @@ function planReviewHtml(viewWeek) {
         <button type="button" class="btn" data-action="plan-reply-seen" data-week="${escapeHtml(week)}">OK</button>
       </section>`;
   }
-  const current = !otherWeek ? Object.fromEntries((state._meals || []).map((m) => [m.day, (state.recipes.find((r) => r.id === m.recipe_id) || {}).title || ""])) : null;
+  const current = !otherWeek ? Object.fromEntries((state._meals || []).map((m) => [m.day, dayTitles(m)])) : null;
   const rows = (rec.changes || []).map((c) => {
     const known = c.action === "swap" ? planReply.findExistingRecipe(c.recipe || { title: c.toTitle }, state.recipes, similar.findSimilar) : null;
     const extra = [];
@@ -2471,7 +2473,18 @@ async function decidePlanChange(week, day, decision) {
       if (!src) return "That recipe's details weren't in the reply.";
       const res = await saveIncomingRecipe(src);
       if (!res.id) return "Couldn't save that recipe.";
-      await storage.setMeal(week, day, res.id);
+      // v30: replace the suggested recipe (matched by its old title) and keep any other recipes on that day.
+      const meal = (await storage.getWeekPlan(week)).find((m) => m.day === day);
+      const ids = storage.dayRecipeIds(meal);
+      const titles = ids.map((id) => (state.recipes.find((r) => r.id === id) || {}).title || "");
+      const key = planReply.titleKey(c.fromTitle || "");
+      // The reply names the day by all its recipes joined with " + " (v30) or by its single recipe (older).
+      let at = key ? titles.findIndex((t) => planReply.titleKey(t) === key) : -1;
+      const wholeDay = ids.length > 1 && key && planReply.titleKey(titles.join(" + ")) === key;
+      if (wholeDay) await storage.setDayRecipes(week, day, [res.id]);
+      else if (ids.length > 1 && at >= 0) await storage.swapMealOnDay(week, day, at, res.id);
+      else if (ids.length > 1 && !key) await storage.addMealToDay(week, day, res.id);
+      else await storage.setMeal(week, day, res.id);
       msg = `${day}: ${res.title}${res.added ? " (added to Recipes)" : ""}.`;
     } else {
       await storage.clearMeal(week, day);
@@ -2500,13 +2513,14 @@ function sharedPlanEditDayHtml(sp, d, i) {
   const e = sp.edits[d.day] || {};
   const changed = replyEditChanged(e);
   const swapped = e.action === "swap" ? state.recipes.find((r) => r.id === e.recipeId) : null;
-  const shownTitle = e.action === "swap" && swapped ? swapped.title : e.action === "clear" ? "" : d.title;
+  const allTitles = sharedDayTitles(d);
+  const shownTitle = e.action === "swap" && swapped ? swapped.title : e.action === "clear" ? "" : allTitles;
   return `
       <div class="plan-day shared-plan-day${changed ? " is-changed" : shownTitle ? " is-planned" : ""}" data-day="${escapeHtml(d.day)}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}${changed ? ` <span class="changed-tag">Changed</span>` : ""}</strong>
-        <div>${shownTitle ? escapeHtml(shownTitle) : "<span class='muted'>–</span>"}</div>
+        ${sharedDayTitlesHtml(d, shownTitle, e.action)}
         ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
-        ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(d.title || "nothing")}</div>` : ""}
+        ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(allTitles || "nothing")}</div>` : ""}
         <div class="toolbar">
           <select data-action="reply-swap" data-day="${escapeHtml(d.day)}" aria-label="Swap ${escapeHtml(d.day)} for one of your recipes">
             <option value="">${d.title ? "Swap for one of my recipes" : "Add one of my recipes"}</option>
@@ -2553,7 +2567,9 @@ async function sendPlanReply(status) {
     const r = e.action === "swap" ? state.recipes.find((x) => x.id === e.recipeId) : null;
     edits[day] = { action: e.action === "swap" && r ? "swap" : e.action === "clear" ? "clear" : "", recipe: r ? planRecipeForBundle(r) : null, note: e.note || "" };
   }
-  const payload = planReply.buildReplyPayload({ planId: sp.planId, weekStart: sp.weekStart, from: sp.from, by: replyName(), days: sp.days, edits, status });
+  // v30: a day with several recipes is named by all of them in the reply ("Chilli + Rice").
+  const replyDays = sp.days.map((d) => ({ ...d, title: sharedDayTitles(d) }));
+  const payload = planReply.buildReplyPayload({ planId: sp.planId, weekStart: sp.weekStart, from: sp.from, by: replyName(), days: replyDays, edits, status });
   if (status !== "approved" && !payload.changes.length) {
     state.flash = "Make a change first: swap or clear a day, or add a note.";
     render();
@@ -2594,7 +2610,16 @@ async function openSharedPlan(parsed) {
   const days = DAYS.map((day) => {
     const d = (Array.isArray(parsed.days) ? parsed.days : []).find((x) => x && x.day === day) || {};
     const idx = Number.isInteger(d.r) ? d.r : recipes.findIndex((r) => titleKey(r.title) === titleKey(d.title));
-    return { day, title: String(d.title || ""), recipe: idx >= 0 ? recipes[idx] || null : null, location: planWeek.cleanLocation(d.location) };
+    const recipe = idx >= 0 ? recipes[idx] || null : null;
+    // v30: extra recipes on the same day travel in `more` (older links simply don't have it).
+    const more = (Array.isArray(d.more) ? d.more : []).map((m) => {
+      if (!m || typeof m !== "object") return null;
+      const mi = Number.isInteger(m.r) ? m.r : recipes.findIndex((r) => titleKey(r.title) === titleKey(m.title));
+      const mr = mi >= 0 ? recipes[mi] || null : null;
+      return m.title || mr ? { title: String(m.title || mr.title || ""), recipe: mr } : null;
+    }).filter(Boolean);
+    const title = String(d.title || "");
+    return { day, title, recipe, more: title || recipe ? more : [], location: planWeek.cleanLocation(d.location) };
   });
   state.sharedPlan = {
     planId: String(parsed.planId || ""),
@@ -2623,15 +2648,15 @@ function sharedPlanView() {
   const rows = editing ? sp.days.map((d, i) => sharedPlanEditDayHtml(sp, d, i)).join("") : sp.days.map((d, i) => `
       <div class="plan-day shared-plan-day${d.title ? " is-planned" : ""}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
-        <div>${d.title ? escapeHtml(d.title) : "<span class='muted'>–</span>"}</div>
+        ${sharedDayTitlesHtml(d, d.title, "")}
         ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
-        ${d.recipe ? `<details class="shared-plan-recipe"><summary>See recipe</summary>
-          <p class="muted">Serves ${escapeHtml(String(d.recipe.servings || 4))}</p>
+        ${sharedDayRecipes(d).filter((x) => x.recipe).map((x) => `<details class="shared-plan-recipe"><summary>See recipe${(d.more || []).length ? ": " + escapeHtml(x.title) : ""}</summary>
+          <p class="muted">Serves ${escapeHtml(String(x.recipe.servings || 4))}</p>
           <h3>Ingredients</h3>
-          <ul>${(d.recipe.ingredients || []).map((ing) => `<li>${escapeHtml([ing.quantity ?? "", ing.unit || "", ing.name || ""].join(" ").replace(/\s+/g, " ").trim())}</li>`).join("")}</ul>
+          <ul>${(x.recipe.ingredients || []).map((ing) => `<li>${escapeHtml([ing.quantity ?? "", ing.unit || "", ing.name || ""].join(" ").replace(/\s+/g, " ").trim())}</li>`).join("")}</ul>
           <h3>Method</h3>
-          <div class="shared-plan-method">${escapeHtml(Array.isArray(d.recipe.method) ? d.recipe.method.join("\n") : String(d.recipe.method || "")).replace(/\n/g, "<br>")}</div>
-        </details>` : ""}
+          <div class="shared-plan-method">${escapeHtml(Array.isArray(x.recipe.method) ? x.recipe.method.join("\n") : String(x.recipe.method || "")).replace(/\n/g, "<br>")}</div>
+        </details>`).join("")}
       </div>`).join("");
   return `
     <header class="topbar"><div>
@@ -2670,11 +2695,11 @@ async function saveSharedPlan() {
       await storage.setDayLocation(sp.weekStart, d.day, d.location);
       located += 1;
     }
-    if (!d.recipe) continue;
-    const id = idFor.get(d.recipe);
-    if (!id) continue;
-    await storage.setMeal(sp.weekStart, d.day, id);
-    planned += 1;
+    const ids = sharedDayRecipes(d).map((x) => (x.recipe ? idFor.get(x.recipe) : null)).filter(Boolean);
+    if (!ids.length) continue;
+    // v30: save every recipe on the day (replaces that day, as before).
+    await storage.setDayRecipes(sp.weekStart, d.day, ids);
+    planned += ids.length;
   }
   if (located) {
     // v29: remember the shared plan's locations in the saved dropdown list.
@@ -2695,6 +2720,39 @@ async function saveSharedPlan() {
   else go(target.slice(1));
   // hashchange clears the flash, so show the message after the navigation.
   setTimeout(() => { state.flash = savedMsg; render(); }, 0);
+}
+
+/* ---- v30: several recipes per day on Plan ---- */
+/** Recipes planned on a day row, in order (older rows have a single recipe_id). */
+function dayRecipes(meal) {
+  return storage.dayRecipeIds(meal).map((id) => state.recipes.find((r) => r.id === id)).filter(Boolean);
+}
+function dayTitles(meal) {
+  return dayRecipes(meal).map((r) => r.title).join(" + ");
+}
+/** Recipes on a shared-plan day: [{ title, recipe }]. */
+function sharedDayRecipes(d) {
+  if (!d || !(d.title || d.recipe)) return [];
+  return [{ title: d.title || (d.recipe && d.recipe.title) || "", recipe: d.recipe || null }, ...(d.more || [])];
+}
+function sharedDayTitles(d) {
+  return sharedDayRecipes(d).map((x) => x.title).filter(Boolean).join(" + ");
+}
+/** Titles on a shared-plan day. One recipe keeps the old single line. */
+function sharedDayTitlesHtml(d, shownTitle, action) {
+  const list = sharedDayRecipes(d);
+  if (!action && list.length > 1) {
+    return `<ul class="plan-day-recipes shared-plan-recipes">${list.map((x) => `<li class="plan-recipe-row"><span class="plan-recipe-title">${escapeHtml(x.title)}</span></li>`).join("")}</ul>`;
+  }
+  return `<div>${shownTitle ? escapeHtml(shownTitle) : "<span class='muted'>–</span>"}</div>`;
+}
+
+function planPickerHtml(day, label) {
+  return `<select data-action="plan-pick" data-day="${escapeHtml(day)}" aria-label="${escapeHtml(label)}">
+            <option value="">${escapeHtml(label)}</option>
+            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn" data-action="plan-pick-cancel" data-day="${escapeHtml(day)}">Cancel</button>`;
 }
 
 /* ---- v28/v29: day locations on Plan ---- */
@@ -2805,25 +2863,50 @@ function planView(params) {
   const who = (replyRec && replyRec.by) || partnerName();
   const days = DAYS.map((day, i) => {
     const meal = byDay[day];
-    const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
+    const list = dayRecipes(meal);
     const date = formatDateUK(addDays(week, i));
     const pend = replyRec ? planReply.pendingChanges(replyRec).find((c) => c.day === day) : null;
     const location = planWeek.cleanLocation(meal?.location);
     const note = replyRec && replyRec.notes ? replyRec.notes[day] : "";
+    const pick = state.planPick && state.planPick.day === day ? state.planPick : null;
+    const dd = escapeHtml(day);
+    let body;
+    if (!list.length) {
+      body = `
+        <div><span class='muted'>No recipe</span></div>`;
+    } else {
+      body = `
+        <ul class="plan-day-recipes">${list.map((r, idx) => `
+          <li class="plan-recipe-row">
+            <a class="plan-recipe-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a>
+            <span class="plan-recipe-btns">
+              <button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-index="${idx}" aria-label="Swap ${escapeHtml(r.title)} on ${dd}">Swap</button>
+              <button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-index="${idx}" aria-label="Remove ${escapeHtml(r.title)} from ${dd}">×</button>
+            </span>
+          </li>
+          ${pick && pick.mode === "swap" && pick.index === idx ? `<li class="plan-pick-row toolbar">${planPickerHtml(day, "Swap for…")}</li>` : ""}`).join("")}
+        </ul>`;
+    }
+    let picker = "";
+    if (!list.length) {
+      picker = `<div class="toolbar">
+          <select data-action="set-meal" data-day="${dd}" aria-label="Recipe for ${dd}">
+            <option value="">Choose a recipe</option>
+            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
+          </select>
+        </div>`;
+    } else if (pick && pick.mode === "add") {
+      picker = `<div class="toolbar plan-pick-row">${planPickerHtml(day, "Add another recipe…")}</div>`;
+    } else {
+      picker = `<div class="toolbar"><button type="button" class="btn btn-small plan-add-another" data-action="plan-add-another" data-day="${dd}">+ Add another</button></div>`;
+    }
     return `
-      <div class="plan-day${recipe ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${escapeHtml(day)}">
-        <strong>${escapeHtml(day)} · ${escapeHtml(date)}</strong>
-        <div>${recipe ? escapeHtml(recipe.title) : "<span class='muted'>No recipe</span>"}</div>
+      <div class="plan-day${list.length ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${dd}">
+        <strong>${dd} · ${escapeHtml(date)}</strong>${body}
         ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
         ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
         ${showLocations ? planLocationHtml(day, location) : (!showLocations && location ? `<div class="plan-day-location">📍 ${escapeHtml(location)}</div>` : "")}
-        <div class="toolbar">
-          <select data-action="set-meal" data-day="${escapeHtml(day)}" aria-label="Recipe for ${escapeHtml(day)}">
-            <option value="">Choose a recipe</option>
-            ${planPickerRecipes(recipe).map((r) => `<option value="${r.id}" ${recipe && recipe.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
-          </select>
-          ${recipe ? `<button class="btn" data-action="clear-meal" data-day="${escapeHtml(day)}">Clear</button>` : ""}
-        </div>
+        ${picker}
       </div>`;
   }).join("");
   return `
@@ -3225,7 +3308,7 @@ async function handleAction(action, btn, e) {
     const id = btn.getAttribute("data-id");
     const week = mondayIso();
     const meals = await storage.getWeekPlan(week);
-    const taken = new Set(meals.map((m) => m.day));
+    const taken = new Set(meals.filter((m) => storage.dayRecipeIds(m).length).map((m) => m.day));
     const day = DAYS.find((d) => !taken.has(d));
     const recipe = state.recipes.find((r) => r.id === id);
     if (!day) {
@@ -3246,7 +3329,7 @@ async function handleAction(action, btn, e) {
     const id = btn.getAttribute("data-id");
     const week = currentRoute().params.get("week") || mondayIso();
     const meals = await storage.getWeekPlan(week);
-    const taken = new Set(meals.map((m) => m.day));
+    const taken = new Set(meals.filter((m) => storage.dayRecipeIds(m).length).map((m) => m.day));
     const day = DAYS.find((d) => !taken.has(d));
     const recipe = state.recipes.find((r) => r.id === id);
     if (!day) {
@@ -4025,6 +4108,30 @@ async function handleAction(action, btn, e) {
     go("/plan?week=" + mondayIso(new Date(next + "T00:00:00")));
     return;
   }
+  if (action === "plan-add-another") {
+    state.planPick = { day: btn.getAttribute("data-day"), mode: "add", index: -1 };
+    render();
+    return;
+  }
+  if (action === "plan-swap") {
+    state.planPick = { day: btn.getAttribute("data-day"), mode: "swap", index: Number(btn.getAttribute("data-index")) };
+    render();
+    return;
+  }
+  if (action === "plan-pick-cancel") {
+    state.planPick = null;
+    render();
+    return;
+  }
+  if (action === "plan-remove") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    await storage.removeMealFromDay(week, btn.getAttribute("data-day"), Number(btn.getAttribute("data-index")));
+    state.planPick = null;
+    await noteManualPlanEdit(week);
+    state._meals = await storage.getWeekPlan(week);
+    render();
+    return;
+  }
   if (action === "clear-meal") {
     const week = currentRoute().params.get("week") || mondayIso();
     await storage.clearMeal(week, btn.getAttribute("data-day"));
@@ -4038,12 +4145,12 @@ async function handleAction(action, btn, e) {
     const meals = await storage.getWeekPlan(week);
     let added = 0;
     for (const meal of meals) {
-      const recipe = state.recipes.find((r) => r.id === meal.recipe_id);
-      if (!recipe) continue;
-      const items = (recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
-      const preparedPlan = await forShoppingList(items);
-      await storage.addItemsToList(preparedPlan.items, recipe.title);
-      added += preparedPlan.items.length;
+      for (const recipe of dayRecipes(meal)) {
+        const items = (recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
+        const preparedPlan = await forShoppingList(items);
+        await storage.addItemsToList(preparedPlan.items, recipe.title);
+        added += preparedPlan.items.length;
+      }
     }
     await refresh();
     state.flash = added ? "This week's ingredients are on the list." : "Add some recipes to the week first.";
@@ -4852,6 +4959,23 @@ async function onChange(e) {
     const prev = sp.edits[day] || {};
     if (e.target.value) sp.edits[day] = { ...prev, action: "swap", recipeId: e.target.value };
     else sp.edits[day] = { ...prev, action: "", recipeId: "" };
+    render();
+    return;
+  }
+  if (e.target.getAttribute("data-action") === "plan-pick") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = e.target.getAttribute("data-day");
+    const recipeId = e.target.value;
+    const pick = state.planPick;
+    if (recipeId && pick && pick.day === day) {
+      if (pick.mode === "swap") await storage.swapMealOnDay(week, day, pick.index, recipeId);
+      else await storage.addMealToDay(week, day, recipeId);
+      await noteManualPlanEdit(week);
+      await clearRecentPickForPlan(recipeId);
+      await refresh();
+    }
+    state.planPick = null;
+    state._meals = await storage.getWeekPlan(week);
     render();
     return;
   }

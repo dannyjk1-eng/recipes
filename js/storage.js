@@ -365,13 +365,19 @@ export async function deleteRecipe(id) {
   const ings = (await getAll("recipe_ingredients")).filter((i) => i.recipe_id === id);
   const links = (await getAll("recipe_tags")).filter((l) => l.recipe_id === id);
   const shares = (await getAll("recipe_shares")).filter((s) => s.recipe_id === id);
-  const meals = (await getAll("meal_plans")).filter((m) => m.recipe_id === id);
-  for (const row of [...ings, ...links, ...shares, ...meals]) {
+  // v30: a deleted recipe is taken off every day; other recipes on that day stay.
+  const meals = (await getAll("meal_plans")).filter((m) => dayRecipeIds(m).includes(id));
+  for (const row of [...ings, ...links, ...shares]) {
     const store = row.recipe_id && row.name !== undefined ? "recipe_ingredients"
       : row.tag_id ? "recipe_tags"
       : row.token ? "recipe_shares"
       : "meal_plans";
     await remove(store, row.id);
+  }
+  for (const m of meals) {
+    const rest = dayRecipeIds(m).filter((x) => x !== id);
+    if (!rest.length && !m.location) await remove("meal_plans", m.id);
+    else await put("meal_plans", withDayRecipes(m, rest));
   }
   // Remove leftover ingredients/links more carefully
   for (const ing of ings) await remove("recipe_ingredients", ing.id);
@@ -586,22 +592,97 @@ export function pantryHas(pantry, ingredientName) {
   });
 }
 
+/**
+ * v30: recipe ids planned on one day row, in order. Older rows only have recipe_id.
+ * If an older app changed recipe_id after v30 wrote recipe_ids, recipe_id wins for the first recipe.
+ */
+export function dayRecipeIds(row) {
+  if (!row) return [];
+  const primary = row.recipe_id || "";
+  if (!Array.isArray(row.recipe_ids)) return primary ? [primary] : [];
+  const ids = row.recipe_ids.filter((x) => typeof x === "string" && x);
+  if (!primary) return []; // cleared by an older app
+  if (ids[0] !== primary) return [primary, ...ids.slice(1).filter((x) => x !== primary)];
+  return [...new Set(ids)];
+}
+
+/** Write a day's recipe list onto its row, keeping recipe_id = first recipe for older apps. */
+function withDayRecipes(row, ids) {
+  const clean = [...new Set((ids || []).filter(Boolean))];
+  const next = { ...row, recipe_id: clean[0] || "" };
+  if (clean.length > 1) next.recipe_ids = clean;
+  else delete next.recipe_ids;
+  if (!clean.length) next.notes = "";
+  return next;
+}
+
 export async function getWeekPlan(weekStart) {
   const all = await getAll("meal_plans");
   return all.filter((m) => m.week_start === weekStart);
 }
 
+async function dayRow(weekStart, day) {
+  const all = await getAll("meal_plans");
+  return all.find((m) => m.week_start === weekStart && m.day === day) || null;
+}
+
+/** v30: add a recipe to a day (appends). The same recipe isn't added twice to one day. */
+export async function addMealToDay(weekStart, day, recipeId) {
+  if (!recipeId) return null;
+  const existing = await dayRow(weekStart, day);
+  const ids = dayRecipeIds(existing);
+  if (ids.includes(recipeId)) return existing;
+  const row = withDayRecipes({ ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" }, [...ids, recipeId]);
+  return put("meal_plans", row);
+}
+
+/** v30: swap the recipe at `index` on a day for another recipe. Other recipes on the day stay. */
+export async function swapMealOnDay(weekStart, day, index, recipeId) {
+  const existing = await dayRow(weekStart, day);
+  const ids = dayRecipeIds(existing);
+  if (!existing || index < 0 || index >= ids.length || !recipeId) return existing;
+  const next = ids.map((id, i) => (i === index ? recipeId : id));
+  return put("meal_plans", withDayRecipes(existing, next));
+}
+
+/** v30: remove the recipe at `index` from a day. Keeps the others and the day's location. */
+export async function removeMealFromDay(weekStart, day, index) {
+  const existing = await dayRow(weekStart, day);
+  if (!existing) return null;
+  const ids = dayRecipeIds(existing);
+  const next = ids.filter((_, i) => i !== index);
+  if (!next.length && !existing.location) {
+    await remove("meal_plans", existing.id);
+    return null;
+  }
+  return put("meal_plans", withDayRecipes(existing, next));
+}
+
+/** v30: replace a whole day's recipes (used when saving a shared plan). Keeps the location. */
+export async function setDayRecipes(weekStart, day, recipeIds) {
+  const existing = await dayRow(weekStart, day);
+  const ids = (recipeIds || []).filter(Boolean);
+  if (!existing && !ids.length) return null;
+  if (existing && !ids.length && !existing.location) {
+    await remove("meal_plans", existing.id);
+    return null;
+  }
+  return put("meal_plans", withDayRecipes({ ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" }, ids));
+}
+
 export async function setMeal(weekStart, day, recipeId, notes) {
   const all = await getAll("meal_plans");
   const existing = all.find((m) => m.week_start === weekStart && m.day === day);
-  return put("meal_plans", {
+  const row = {
     ...(existing || {}), // v28: keeps a day's location when the recipe changes
     id: existing?.id || newId(),
     week_start: weekStart,
     day,
     recipe_id: recipeId,
     notes: notes || "",
-  });
+  };
+  delete row.recipe_ids; // v30: setting the day's recipe replaces the whole day
+  return put("meal_plans", row);
 }
 
 export async function clearMeal(weekStart, day) {
@@ -610,7 +691,9 @@ export async function clearMeal(weekStart, day) {
   if (!existing) return;
   if (existing.location) {
     // v28: clearing the recipe keeps the day's location.
-    await put("meal_plans", { ...existing, recipe_id: "", notes: "" });
+    const row = { ...existing, recipe_id: "", notes: "" };
+    delete row.recipe_ids; // v30
+    await put("meal_plans", row);
     return;
   }
   await remove("meal_plans", existing.id);
@@ -1203,7 +1286,7 @@ export async function setDayLocation(weekStart, day, location) {
     if (!loc) return null;
     return put("meal_plans", { id: newId(), week_start: weekStart, day, recipe_id: "", notes: "", location: loc });
   }
-  if (!loc && !existing.recipe_id) {
+  if (!loc && !dayRecipeIds(existing).length) {
     await remove("meal_plans", existing.id);
     return null;
   }

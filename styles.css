@@ -1009,3 +1009,21 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .update-banner-text { flex: 1 1 auto; min-width: 0; font-weight: 600; }
 .update-banner .btn { flex: 0 0 auto; }
 .update-banner-close { flex: 0 0 auto; background: none; border: 0; font-size: 1.3rem; line-height: 1; color: #5b3a00; padding: 0.1rem 0.3rem; cursor: pointer; }
+
+/* ---- v29: location dropdown, inline add, edit list ---- */
+.plan-location-bar { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 0.2rem 0 0.6rem; }
+.plan-location-bar .plan-location-toggle { margin: 0; }
+.plan-location-edit-link { background: none; border: 0; padding: 0.2rem 0; font: inherit; font-size: 0.9rem; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.plan-location-select { width: 100%; box-sizing: border-box; max-width: 100%; }
+.plan-location-add { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; align-items: center; }
+.plan-location-new { flex: 1 1 100%; width: 100%; min-width: 0; box-sizing: border-box; font-size: 0.9rem; padding: 0.4rem 0.55rem; }
+.plan-location-edit .plan-location-new { flex: 1 1 8rem; width: auto; }
+.plan-location-add-btns { display: flex; gap: 0.4rem; flex: 0 0 auto; }
+.plan-location-edit { margin: 0 0 0.7rem; }
+.plan-location-edit h2 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.plan-location-edit-list { list-style: none; padding: 0; margin: 0 0 0.5rem; }
+.plan-location-edit-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line, #e3ddd2); }
+.plan-location-edit-name { overflow-wrap: anywhere; min-width: 0; }
+.plan-location-default { font-size: 0.85rem; margin-left: auto; }
+.plan-location-remove { flex: 0 0 auto; background: none; border: 1px solid #c9c1b4; border-radius: 50%; width: 2rem; height: 2rem; font-size: 1.2rem; line-height: 1; cursor: pointer; color: #7a2e2e; }
+.plan-location-edit-hint { font-size: 0.82rem; margin: 0.5rem 0 0; }

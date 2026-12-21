@@ -125,3 +125,86 @@ export function updateAvailable({ online = true, hasWaiting = false, liveVersion
   if (hasWaiting) return true;
   return Number.isFinite(liveVersion) && liveVersion > Number(currentVersion || 0);
 }
+
+/* ---- v29: saved locations dropdown ---- */
+
+export const HOME_LOCATION = "Home";
+export const ADD_LOCATION_VALUE = "__add_location__";
+export const MAX_SAVED_LOCATIONS = 50;
+
+/** Saved custom locations as plain names: trimmed, no blanks, no "Home", unique ignoring case, kept in added order. */
+export function normaliseSavedLocations(list) {
+  const out = [];
+  const seen = new Set(["home"]);
+  for (const item of Array.isArray(list) ? list : []) {
+    const name = cleanLocation(typeof item === "string" ? item : item?.name);
+    if (!name) continue;
+    const k = name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(name);
+    if (out.length >= MAX_SAVED_LOCATIONS) break;
+  }
+  return out;
+}
+
+/** Find the saved spelling of a name (Home, or a custom one), or "" if unknown. */
+export function matchSavedLocation(list, value) {
+  const name = cleanLocation(value);
+  if (!name) return "";
+  const k = name.toLowerCase();
+  if (k === "home") return HOME_LOCATION;
+  return normaliseSavedLocations(list).find((x) => x.toLowerCase() === k) || "";
+}
+
+/**
+ * Add a typed location. Returns { list, name, added }:
+ * name is the spelling to select ("Home" or the existing spelling if it matches ignoring case),
+ * added is true only when a new custom location was stored. Empty input gives name "".
+ */
+export function addSavedLocation(list, value) {
+  const saved = normaliseSavedLocations(list);
+  const name = cleanLocation(value);
+  if (!name) return { list: saved, name: "", added: false };
+  const existing = matchSavedLocation(saved, name);
+  if (existing) return { list: saved, name: existing, added: false };
+  return { list: normaliseSavedLocations([...saved, name]), name, added: true };
+}
+
+/** Remove a custom location from the saved list. "Home" can never be removed. */
+export function removeSavedLocation(list, value) {
+  const saved = normaliseSavedLocations(list);
+  const k = cleanLocation(value).toLowerCase();
+  if (!k || k === "home") return saved;
+  return saved.filter((x) => x.toLowerCase() !== k);
+}
+
+/**
+ * One-off migration from v28: merge v28 recent locations ({ name, count, at }, most used first)
+ * and any locations already saved on plan days into the saved list.
+ */
+export function seedSavedLocations(saved, recent, dayLocations) {
+  let list = normaliseSavedLocations(saved);
+  const recentNames = sortLocations((Array.isArray(recent) ? recent : []).filter((x) => x && (typeof x === "string" || cleanLocation(x.name))))
+    .map((x) => (typeof x === "string" ? x : x.name));
+  for (const n of [...recentNames, ...(Array.isArray(dayLocations) ? dayLocations : [])]) {
+    list = addSavedLocation(list, n).list;
+  }
+  return list;
+}
+
+/**
+ * Dropdown options for one day: Home, saved custom locations, then the day's own location if it is
+ * no longer in the saved list (so it is never hidden). Returns { options, selected }.
+ */
+export function locationDropdownOptions(saved, dayLocation) {
+  const options = [HOME_LOCATION, ...normaliseSavedLocations(saved)];
+  const day = cleanLocation(dayLocation);
+  let selected = "";
+  if (day) {
+    const hit = options.find((x) => x.toLowerCase() === day.toLowerCase());
+    if (hit) selected = hit;
+    else { options.push(day); selected = day; }
+  }
+  return { options, selected };
+}

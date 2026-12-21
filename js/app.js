@@ -28,6 +28,9 @@ const SHOPS = [
 ];
 
 const state = {
+  // v29: location dropdown — day whose inline "+ Add location…" box is open, its draft, and the Edit list panel.
+  planLocAdd: null,
+  planLocEdit: false,
   ready: false,
   scanStatus: "",
   view: "list",
@@ -2673,6 +2676,15 @@ async function saveSharedPlan() {
     await storage.setMeal(sp.weekStart, d.day, id);
     planned += 1;
   }
+  if (located) {
+    // v29: remember the shared plan's locations in the saved dropdown list.
+    try {
+      await ensureSavedLocations();
+      let list = savedLocations();
+      for (const d of sp.days) if (d.location) list = planWeek.addSavedLocation(list, d.location).list;
+      await storage.saveSettings({ plan_saved_locations: list });
+    } catch (err) { console.warn("Shared plan locations were not added to the list.", err); }
+  }
   if (located && !state.settings?.plan_show_location) await storage.saveSettings({ plan_show_location: true });
   if (planned) await noteManualPlanEdit(sp.weekStart);
   state._meals = null;
@@ -2685,25 +2697,94 @@ async function saveSharedPlan() {
   setTimeout(() => { state.flash = savedMsg; render(); }, 0);
 }
 
-/* ---- v28: day locations on Plan ---- */
+/* ---- v28/v29: day locations on Plan ---- */
+
+/** v29: one-off merge of v28 recent locations and locations already on plans into the saved dropdown list. Additive. */
+async function ensureSavedLocations() {
+  const settings = await storage.getSettings();
+  if (settings.plan_locations_seeded) return;
+  let dayLocs = [];
+  try { dayLocs = (await storage.getAll("meal_plans")).map((m) => m.location).filter(Boolean); } catch { dayLocs = []; }
+  const list = planWeek.seedSavedLocations(settings.plan_saved_locations, settings.plan_locations, dayLocs);
+  await storage.saveSettings({ plan_saved_locations: list, plan_locations_seeded: true });
+  state.settings = await storage.getSettings();
+}
+
+function savedLocations() {
+  return planWeek.normaliseSavedLocations(state.settings?.plan_saved_locations);
+}
+
 function planLocationHtml(day, location) {
-  const chips = planWeek.locationSuggestions(state.settings?.plan_locations, location);
+  const { options, selected } = planWeek.locationDropdownOptions(savedLocations(), location);
+  const adding = state.planLocAdd && state.planLocAdd.day === day;
+  const d = escapeHtml(day);
   return `<div class="plan-location">
-          <input type="text" class="plan-location-input" data-day="${escapeHtml(day)}" maxlength="60" value="${escapeHtml(location)}" placeholder="Location (e.g. Home, Danny's Parents…)" aria-label="Location for ${escapeHtml(day)}" autocomplete="off">
-          ${chips.length ? `<div class="plan-location-chips" role="group" aria-label="Recent locations for ${escapeHtml(day)}">${chips.map((c) => `<button type="button" class="chip plan-location-chip" data-action="plan-location-pick" data-day="${escapeHtml(day)}" data-loc="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>` : ""}
+          <select class="plan-location-select" data-day="${d}" aria-label="Location for ${d}">
+            <option value="" ${selected ? "" : "selected"}>None</option>
+            ${options.map((o) => `<option value="${escapeHtml(o)}" ${o === selected ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}
+            <option value="${planWeek.ADD_LOCATION_VALUE}">+ Add location…</option>
+          </select>
+          ${adding ? `<div class="plan-location-add">
+            <input type="text" class="plan-location-new" data-day="${d}" maxlength="60" value="${escapeHtml(state.planLocAdd.draft || "")}" placeholder="New location (e.g. Danny's Parents)" aria-label="New location for ${d}" autocomplete="off" enterkeyhint="done">
+            <div class="plan-location-add-btns">
+              <button type="button" class="btn btn-small btn-primary" data-action="plan-location-add" data-day="${d}">Add</button>
+              <button type="button" class="btn btn-small" data-action="plan-location-cancel" data-day="${d}">Cancel</button>
+            </div>
+          </div>` : ""}
         </div>`;
+}
+
+function planLocationEditHtml() {
+  const custom = savedLocations();
+  return `<section class="card plan-location-edit" aria-label="Edit locations list">
+      <h2>Locations list</h2>
+      <ul class="plan-location-edit-list">
+        <li><span class="plan-location-edit-name">Home</span> <span class="muted plan-location-default">(default)</span></li>
+        ${custom.map((c) => `<li><span class="plan-location-edit-name">${escapeHtml(c)}</span> <button type="button" class="plan-location-remove" data-action="plan-location-remove" data-loc="${escapeHtml(c)}" aria-label="Remove ${escapeHtml(c)}">×</button></li>`).join("")}
+      </ul>
+      ${custom.length ? "" : `<p class="muted">No other places yet. Add one below.</p>`}
+      <div class="plan-location-add">
+        <input type="text" class="plan-location-new" data-edit="1" maxlength="60" value="${escapeHtml(state.planLocEditDraft || "")}" placeholder="Add a location" aria-label="Add a location to the list" autocomplete="off" enterkeyhint="done">
+        <div class="plan-location-add-btns">
+          <button type="button" class="btn btn-small btn-primary" data-action="plan-location-edit-add">Add</button>
+          <button type="button" class="btn btn-small" data-action="plan-location-edit-close">Done</button>
+        </div>
+      </div>
+      <p class="muted plan-location-edit-hint">Removing a place only takes it off this list. Days that already use it keep it.</p>
+    </section>`;
 }
 
 async function saveDayLocation(day, value) {
   const week = currentRoute().params.get("week") || mondayIso();
   const loc = planWeek.cleanLocation(value);
   await storage.setDayLocation(week, day, loc);
-  if (loc) {
-    const list = planWeek.rememberLocation(state.settings?.plan_locations, loc);
-    await storage.saveSettings({ plan_locations: list });
-  }
   await refresh();
   state._meals = await storage.getWeekPlan(week);
+}
+
+/** v29: store a typed location in the saved list and (optionally) select it for a day. */
+async function addLocationFromInput(value, day = null) {
+  await ensureSavedLocations();
+  const res = planWeek.addSavedLocation(savedLocations(), value);
+  if (!res.name) return "";
+  if (res.added) await storage.saveSettings({ plan_saved_locations: res.list });
+  if (day) await saveDayLocation(day, res.name);
+  else await refresh();
+  return res.name;
+}
+
+function focusLocationInput(selector) {
+  setTimeout(() => {
+    const el = document.querySelector(selector);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Keep the Add / Cancel buttons clear of the bottom navigation bar.
+    const box = el.closest(".plan-location-add") || el;
+    const r = box.getBoundingClientRect();
+    const nav = document.querySelector(".tabbar");
+    const limit = window.innerHeight - (nav ? nav.getBoundingClientRect().height : 64) - 12;
+    if (r.bottom > limit) window.scrollBy(0, r.bottom - limit);
+  }, 0);
 }
 
 /** v28: week header extras — "This week"/"Next week" and Back to this week. */
@@ -2761,7 +2842,11 @@ function planView(params) {
       <button class="btn" data-action="week" data-delta="7">Next</button>
     </div>
     ${planWeekHeaderHtml(week)}
-    <label class="plan-location-toggle"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> Show location</label>
+    <div class="plan-location-bar">
+      <label class="plan-location-toggle"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> Show location</label>
+      ${showLocations ? `<button type="button" class="plan-location-edit-link" data-action="plan-location-edit">${state.planLocEdit ? "Close list" : "Edit list"}</button>` : ""}
+    </div>
+    ${showLocations && state.planLocEdit ? planLocationEditHtml() : ""}
     ${planFilterHtml()}
     <div class="plan-grid">${days}</div>
     <div class="toolbar">
@@ -2862,6 +2947,7 @@ function bind(root, route) {
   root.addEventListener("change", onChange);
   root.addEventListener("submit", onSubmit);
   root.addEventListener("input", onInput);
+  root.addEventListener("keydown", onLocationKeydown);
   if (route.view === "import") void loadShared();
   if (route.view === "hellofresh" || (route.view === "recipes" && recipesSection() === "hellofresh")) void refreshScannerStatus();
   if (route.view === "recipe" && route.id) void applyPantryDefaults(route.id);
@@ -2881,6 +2967,9 @@ async function loadAisles() {
 }
 
 async function loadPlan() {
+  try {
+    if (!state.settings?.plan_locations_seeded) { await ensureSavedLocations(); render(); }
+  } catch (err) { console.warn("Saved locations were not updated.", err); }
   const week = currentRoute().params.get("week") || mondayIso();
   const meals = await storage.getWeekPlan(week);
   if (JSON.stringify(meals) !== JSON.stringify(state._meals || [])) {
@@ -3885,9 +3974,47 @@ async function handleAction(action, btn, e) {
     go("/plan");
     return;
   }
-  if (action === "plan-location-pick") {
+  if (action === "plan-location-add") {
     const day = btn.getAttribute("data-day");
-    await saveDayLocation(day, btn.getAttribute("data-loc") || "");
+    const input = document.querySelector(`.plan-location-new[data-day="${CSS.escape(day)}"]`);
+    const value = input ? input.value : (state.planLocAdd?.draft || "");
+    if (!planWeek.cleanLocation(value)) { if (input) input.focus(); return; }
+    await addLocationFromInput(value, day);
+    state.planLocAdd = null;
+    render();
+    return;
+  }
+  if (action === "plan-location-cancel") {
+    state.planLocAdd = null;
+    render();
+    return;
+  }
+  if (action === "plan-location-edit") {
+    state.planLocEdit = !state.planLocEdit;
+    state.planLocEditDraft = "";
+    render();
+    return;
+  }
+  if (action === "plan-location-edit-close") {
+    state.planLocEdit = false;
+    state.planLocEditDraft = "";
+    render();
+    return;
+  }
+  if (action === "plan-location-edit-add") {
+    const input = document.querySelector('.plan-location-new[data-edit="1"]');
+    const value = input ? input.value : (state.planLocEditDraft || "");
+    if (planWeek.cleanLocation(value)) await addLocationFromInput(value);
+    state.planLocEditDraft = "";
+    render();
+    focusLocationInput('.plan-location-new[data-edit="1"]');
+    return;
+  }
+  if (action === "plan-location-remove") {
+    await ensureSavedLocations();
+    const list = planWeek.removeSavedLocation(savedLocations(), btn.getAttribute("data-loc") || "");
+    await storage.saveSettings({ plan_saved_locations: list });
+    await refresh();
     render();
     return;
   }
@@ -4691,22 +4818,32 @@ async function onChange(e) {
     const text = await e.target.files[0].text();
     await storage.importAll(JSON.parse(text));
     await refresh();
+    try { await ensureSavedLocations(); } catch (err) { console.warn("Saved locations were not updated.", err); }
     state.flash = "Backup imported.";
     render();
   }
   if (e.target.id === "plan-show-location") {
     await storage.saveSettings({ plan_show_location: e.target.checked });
+    if (!e.target.checked) { state.planLocEdit = false; state.planLocAdd = null; }
     await refresh();
+    render();
+    return;
+  }
+  if (e.target.classList && e.target.classList.contains("plan-location-select")) {
+    const day = e.target.getAttribute("data-day");
+    if (e.target.value === planWeek.ADD_LOCATION_VALUE) {
+      state.planLocAdd = { day, draft: "" };
+      render();
+      focusLocationInput(`.plan-location-new[data-day="${CSS.escape(day)}"]`);
+      return;
+    }
+    state.planLocAdd = null;
+    await saveDayLocation(day, e.target.value);
     render();
     return;
   }
   if (e.target.id === "plan-share-shopping") {
     state.planShareShopping = e.target.checked;
-    return;
-  }
-  if (e.target.classList && e.target.classList.contains("plan-location-input")) {
-    await saveDayLocation(e.target.getAttribute("data-day"), e.target.value);
-    render();
     return;
   }
   if (e.target.getAttribute("data-action") === "reply-swap" && state.sharedPlan) {
@@ -4760,7 +4897,27 @@ function onSubmit(e) {
   }
 }
 
+/* v29: keep the typed draft so a re-render doesn't lose it; Enter adds, Escape cancels. */
+function onLocationKeydown(e) {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("plan-location-new")) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const sel = t.hasAttribute("data-edit") ? '[data-action="plan-location-edit-add"]' : `[data-action="plan-location-add"][data-day="${CSS.escape(t.getAttribute("data-day"))}"]`;
+    document.querySelector(sel)?.click();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if (t.hasAttribute("data-edit")) document.querySelector('[data-action="plan-location-edit-close"]')?.click();
+    else { state.planLocAdd = null; render(); }
+  }
+}
+
 function onInput(e) {
+  if (e.target && e.target.classList && e.target.classList.contains("plan-location-new")) {
+    if (e.target.hasAttribute("data-edit")) state.planLocEditDraft = e.target.value;
+    else if (state.planLocAdd) state.planLocAdd.draft = e.target.value;
+    return;
+  }
   if (e.target && e.target.id === "swipe-picked-by") {
     if (state.swipe) state.swipe.pickedBy = e.target.value;
     try { localStorage.setItem("djk-swiper-name", e.target.value.trim()); } catch { /* storage blocked */ }

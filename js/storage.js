@@ -595,6 +595,7 @@ export async function setMeal(weekStart, day, recipeId, notes) {
   const all = await getAll("meal_plans");
   const existing = all.find((m) => m.week_start === weekStart && m.day === day);
   return put("meal_plans", {
+    ...(existing || {}), // v28: keeps a day's location when the recipe changes
     id: existing?.id || newId(),
     week_start: weekStart,
     day,
@@ -606,7 +607,13 @@ export async function setMeal(weekStart, day, recipeId, notes) {
 export async function clearMeal(weekStart, day) {
   const all = await getAll("meal_plans");
   const existing = all.find((m) => m.week_start === weekStart && m.day === day);
-  if (existing) await remove("meal_plans", existing.id);
+  if (!existing) return;
+  if (existing.location) {
+    // v28: clearing the recipe keeps the day's location.
+    await put("meal_plans", { ...existing, recipe_id: "", notes: "" });
+    return;
+  }
+  await remove("meal_plans", existing.id);
 }
 
 export async function getAisleOrder(shop) {
@@ -1183,4 +1190,25 @@ export async function savePlanRecord(week, record) {
   all[week] = record;
   await setMeta("plan_replies", all);
   return all;
+}
+
+/* ---- v28: day locations on the weekly plan (stored on the existing meal_plans rows) ---- */
+
+/** Set (or clear) a day's location. Keeps the day's recipe; a day with only a location is kept too. */
+export async function setDayLocation(weekStart, day, location) {
+  const all = await getAll("meal_plans");
+  const existing = all.find((m) => m.week_start === weekStart && m.day === day);
+  const loc = String(location ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!existing) {
+    if (!loc) return null;
+    return put("meal_plans", { id: newId(), week_start: weekStart, day, recipe_id: "", notes: "", location: loc });
+  }
+  if (!loc && !existing.recipe_id) {
+    await remove("meal_plans", existing.id);
+    return null;
+  }
+  const row = { ...existing };
+  if (loc) row.location = loc;
+  else delete row.location;
+  return put("meal_plans", row);
 }

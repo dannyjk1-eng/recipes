@@ -17,6 +17,7 @@ import { preprocessForOcr, makeThumbnail } from "./image-prep.js";
 import * as groups from "./recipe-groups.js";
 import * as planReply from "./plan-reply.js";
 import * as addSection from "./add-section.js";
+import * as planWeek from "./plan-week.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -228,6 +229,9 @@ async function boot() {
     }
   }
   state.ready = true;
+  // v28: a fresh load of Plan always starts on this week.
+  resetPlanToCurrentWeekOnLoad();
+  setupForegroundChecks();
   const openedBundle = await openBundleFromUrl();
   if (!openedBundle) render();
   void ensureWeaning();
@@ -308,16 +312,12 @@ function formatDateUK(iso) {
 }
 
 function mondayIso(date = new Date()) {
-  const d = new Date(date);
-  const offset = (d.getDay() + 6) % 7;
-  d.setDate(d.getDate() - offset);
-  return d.toISOString().slice(0, 10);
+  // v28: local calendar date, so BST evenings and early mornings stay in the right week.
+  return planWeek.mondayLocal(date);
 }
 
 function addDays(iso, n) {
-  const d = new Date(iso + "T00:00:00");
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return planWeek.addDaysIso(iso, n);
 }
 
 async function aisleOrder() {
@@ -478,7 +478,7 @@ function render() {
     }
   });
   const html = viewHtml(route);
-  root.innerHTML = html + toastHtml();
+  root.innerHTML = updateBannerHtml() + html + toastHtml();
   bind(root, route);
   document.body.classList.toggle("swipe-mode", route.view === "swipe" || route.view === "s");
   document.title = route.view === "swipe" || route.view === "s" ? swipe.SWIPE_TITLE : "Recipes";
@@ -2257,10 +2257,11 @@ async function buildPlanShare(week, includeShopping) {
   const days = DAYS.map((day) => {
     const meal = byDay[day];
     const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
-    if (!recipe) return { day, title: "" };
+    const location = planWeek.cleanLocation(meal?.location);
+    if (!recipe) return { day, title: "", location };
     let idx = recipes.findIndex((r) => r.id === recipe.id);
     if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; }
-    return { day, title: recipe.title, r: idx };
+    return { day, title: recipe.title, r: idx, location };
   });
   const shopping = includeShopping ? await planShoppingLines(week) : [];
   const from = String(state.settings?.choose_from || "Danny").trim() || "Danny";
@@ -2271,7 +2272,7 @@ async function buildPlanShare(week, includeShopping) {
     planId,
     weekStart: week,
     from,
-    days: days.map((d) => (d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" })),
+    days: days.map((d) => ({ ...(d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" }), ...(d.location ? { location: d.location } : {}) })),
     recipes: recipes.map(planRecipeForBundle),
     ...(shopping.length ? { shopping } : {}),
   };
@@ -2280,13 +2281,13 @@ async function buildPlanShare(week, includeShopping) {
   const shortId = await createShortLink(z);
   const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
   const lines = [`Weekly meal plan from ${from}`, `${swipe.weekLabel(week)}`, ""];
-  for (const d of days) lines.push(`${PLAN_DAY_SHORT[d.day]}: ${d.title || "–"}`);
+  for (const d of days) lines.push(planWeek.planDayLine(PLAN_DAY_SHORT[d.day], d.title, d.location));
   if (shopping.length) {
     lines.push("", "Shopping list:");
     for (const s of shopping) lines.push(`- ${s}`);
   }
   lines.push("", "Open the plan with the full recipes:", url);
-  return { payload, planId, days, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title).length };
+  return { payload, planId, days, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title || d.location).length };
 }
 
 async function shareWeeklyPlan(week) {
@@ -2492,6 +2493,7 @@ function replyEditChanged(e) {
 }
 
 function sharedPlanEditDayHtml(sp, d, i) {
+  // location shown under the title (v28)
   const e = sp.edits[d.day] || {};
   const changed = replyEditChanged(e);
   const swapped = e.action === "swap" ? state.recipes.find((r) => r.id === e.recipeId) : null;
@@ -2500,6 +2502,7 @@ function sharedPlanEditDayHtml(sp, d, i) {
       <div class="plan-day shared-plan-day${changed ? " is-changed" : shownTitle ? " is-planned" : ""}" data-day="${escapeHtml(d.day)}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}${changed ? ` <span class="changed-tag">Changed</span>` : ""}</strong>
         <div>${shownTitle ? escapeHtml(shownTitle) : "<span class='muted'>–</span>"}</div>
+        ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
         ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(d.title || "nothing")}</div>` : ""}
         <div class="toolbar">
           <select data-action="reply-swap" data-day="${escapeHtml(d.day)}" aria-label="Swap ${escapeHtml(d.day)} for one of your recipes">
@@ -2588,7 +2591,7 @@ async function openSharedPlan(parsed) {
   const days = DAYS.map((day) => {
     const d = (Array.isArray(parsed.days) ? parsed.days : []).find((x) => x && x.day === day) || {};
     const idx = Number.isInteger(d.r) ? d.r : recipes.findIndex((r) => titleKey(r.title) === titleKey(d.title));
-    return { day, title: String(d.title || ""), recipe: idx >= 0 ? recipes[idx] || null : null };
+    return { day, title: String(d.title || ""), recipe: idx >= 0 ? recipes[idx] || null : null, location: planWeek.cleanLocation(d.location) };
   });
   state.sharedPlan = {
     planId: String(parsed.planId || ""),
@@ -2618,6 +2621,7 @@ function sharedPlanView() {
       <div class="plan-day shared-plan-day${d.title ? " is-planned" : ""}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
         <div>${d.title ? escapeHtml(d.title) : "<span class='muted'>–</span>"}</div>
+        ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
         ${d.recipe ? `<details class="shared-plan-recipe"><summary>See recipe</summary>
           <p class="muted">Serves ${escapeHtml(String(d.recipe.servings || 4))}</p>
           <h3>Ingredients</h3>
@@ -2657,13 +2661,19 @@ async function saveSharedPlan() {
     if (res.added) { added += 1; await refresh(); }
   }
   let planned = 0;
+  let located = 0;
   for (const d of sp.days) {
+    if (d.location) {
+      await storage.setDayLocation(sp.weekStart, d.day, d.location);
+      located += 1;
+    }
     if (!d.recipe) continue;
     const id = idFor.get(d.recipe);
     if (!id) continue;
     await storage.setMeal(sp.weekStart, d.day, id);
     planned += 1;
   }
+  if (located && !state.settings?.plan_show_location) await storage.saveSettings({ plan_show_location: true });
   if (planned) await noteManualPlanEdit(sp.weekStart);
   state._meals = null;
   await refresh();
@@ -2675,9 +2685,40 @@ async function saveSharedPlan() {
   setTimeout(() => { state.flash = savedMsg; render(); }, 0);
 }
 
+/* ---- v28: day locations on Plan ---- */
+function planLocationHtml(day, location) {
+  const chips = planWeek.locationSuggestions(state.settings?.plan_locations, location);
+  return `<div class="plan-location">
+          <input type="text" class="plan-location-input" data-day="${escapeHtml(day)}" maxlength="60" value="${escapeHtml(location)}" placeholder="Location (e.g. Home, Danny's Parents…)" aria-label="Location for ${escapeHtml(day)}" autocomplete="off">
+          ${chips.length ? `<div class="plan-location-chips" role="group" aria-label="Recent locations for ${escapeHtml(day)}">${chips.map((c) => `<button type="button" class="chip plan-location-chip" data-action="plan-location-pick" data-day="${escapeHtml(day)}" data-loc="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>` : ""}
+        </div>`;
+}
+
+async function saveDayLocation(day, value) {
+  const week = currentRoute().params.get("week") || mondayIso();
+  const loc = planWeek.cleanLocation(value);
+  await storage.setDayLocation(week, day, loc);
+  if (loc) {
+    const list = planWeek.rememberLocation(state.settings?.plan_locations, loc);
+    await storage.saveSettings({ plan_locations: list });
+  }
+  await refresh();
+  state._meals = await storage.getWeekPlan(week);
+}
+
+/** v28: week header extras — "This week"/"Next week" and Back to this week. */
+function planWeekHeaderHtml(week) {
+  const current = mondayIso();
+  if (week === current) return "";
+  return `<div class="plan-week-nav">
+      <button type="button" class="btn btn-small" data-action="plan-this-week">Back to this week</button>
+    </div>`;
+}
+
 function planView(params) {
   const week = params.get("week") || mondayIso();
   const meals = state._meals || [];
+  const showLocations = Boolean(state.settings?.plan_show_location);
   const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
   const replyRec = (state.planReplies || {})[week] || null;
   const who = (replyRec && replyRec.by) || partnerName();
@@ -2686,6 +2727,7 @@ function planView(params) {
     const recipe = meal ? state.recipes.find((r) => r.id === meal.recipe_id) : null;
     const date = formatDateUK(addDays(week, i));
     const pend = replyRec ? planReply.pendingChanges(replyRec).find((c) => c.day === day) : null;
+    const location = planWeek.cleanLocation(meal?.location);
     const note = replyRec && replyRec.notes ? replyRec.notes[day] : "";
     return `
       <div class="plan-day${recipe ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${escapeHtml(day)}">
@@ -2693,12 +2735,13 @@ function planView(params) {
         <div>${recipe ? escapeHtml(recipe.title) : "<span class='muted'>No recipe</span>"}</div>
         ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
         ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
+        ${showLocations ? planLocationHtml(day, location) : (!showLocations && location ? `<div class="plan-day-location">📍 ${escapeHtml(location)}</div>` : "")}
         <div class="toolbar">
           <select data-action="set-meal" data-day="${escapeHtml(day)}" aria-label="Recipe for ${escapeHtml(day)}">
             <option value="">Choose a recipe</option>
             ${planPickerRecipes(recipe).map((r) => `<option value="${r.id}" ${recipe && recipe.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
           </select>
-          ${meal ? `<button class="btn" data-action="clear-meal" data-day="${escapeHtml(day)}">Clear</button>` : ""}
+          ${recipe ? `<button class="btn" data-action="clear-meal" data-day="${escapeHtml(day)}">Clear</button>` : ""}
         </div>
       </div>`;
   }).join("");
@@ -2706,7 +2749,7 @@ function planView(params) {
     ${picksCardHtml()}
     <header class="topbar">
       <div>
-        <h1>This week</h1>
+        <h1>${escapeHtml(planWeek.weekRelation(week, mondayIso()) || "This week")}</h1>
         <div class="sub">Week of ${formatDateUK(week)}</div>
       </div>
     </header>
@@ -2717,6 +2760,8 @@ function planView(params) {
       <button class="btn" data-action="week" data-delta="-7">Previous</button>
       <button class="btn" data-action="week" data-delta="7">Next</button>
     </div>
+    ${planWeekHeaderHtml(week)}
+    <label class="plan-location-toggle"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> Show location</label>
     ${planFilterHtml()}
     <div class="plan-grid">${days}</div>
     <div class="toolbar">
@@ -3825,7 +3870,29 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "update-refresh") {
+    await refreshToUpdate();
+    return;
+  }
+  if (action === "update-dismiss") {
+    updateState.dismissed = true;
+    render();
+    return;
+  }
+  if (action === "plan-this-week") {
+    planFollow.browsing = false;
+    planFollow.openedWeek = mondayIso();
+    go("/plan");
+    return;
+  }
+  if (action === "plan-location-pick") {
+    const day = btn.getAttribute("data-day");
+    await saveDayLocation(day, btn.getAttribute("data-loc") || "");
+    render();
+    return;
+  }
   if (action === "week") {
+    planFollow.browsing = true;
     const current = currentRoute().params.get("week") || mondayIso();
     const next = addDays(current, Number(btn.getAttribute("data-delta")));
     go("/plan?week=" + mondayIso(new Date(next + "T00:00:00")));
@@ -4627,8 +4694,19 @@ async function onChange(e) {
     state.flash = "Backup imported.";
     render();
   }
+  if (e.target.id === "plan-show-location") {
+    await storage.saveSettings({ plan_show_location: e.target.checked });
+    await refresh();
+    render();
+    return;
+  }
   if (e.target.id === "plan-share-shopping") {
     state.planShareShopping = e.target.checked;
+    return;
+  }
+  if (e.target.classList && e.target.classList.contains("plan-location-input")) {
+    await saveDayLocation(e.target.getAttribute("data-day"), e.target.value);
+    render();
     return;
   }
   if (e.target.getAttribute("data-action") === "reply-swap" && state.sharedPlan) {
@@ -4842,6 +4920,127 @@ let swRegistration = null;
 let hadController = false;
 let reloadedForUpdate = false;
 
+/* ---- v28: "Update ready" banner ---- */
+const updateState = { ready: false, dismissed: false, lastCheck: 0, waiting: null, reloading: false };
+
+function updateBannerHtml() {
+  if (!updateState.ready || updateState.dismissed) return "";
+  return `<div class="update-banner" role="status">
+      <span class="update-banner-text">Update ready — tap Refresh for the latest version</span>
+      <button type="button" class="btn btn-small btn-primary" data-action="update-refresh">Refresh</button>
+      <button type="button" class="update-banner-close" data-action="update-dismiss" aria-label="Dismiss update message">×</button>
+    </div>`;
+}
+
+function markUpdateReady(worker = null) {
+  if (worker) updateState.waiting = worker;
+  if (updateState.ready) return;
+  updateState.ready = true;
+  render();
+}
+
+function watchInstallingWorker(reg) {
+  const worker = reg.installing;
+  if (!worker) return;
+  worker.addEventListener("statechange", () => {
+    if (worker.state === "installed" && navigator.serviceWorker.controller) markUpdateReady(reg.waiting || worker);
+  });
+}
+
+async function checkLiveVersion() {
+  if (navigator.onLine === false) return null;
+  try {
+    const res = await fetch(`./js/version.js?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    return planWeek.parseAppVersion(await res.text());
+  } catch {
+    return null;
+  }
+}
+
+/** Look for a newer version: a waiting worker, or a newer js/version.js on the server. */
+async function checkUpdateReady({ force = false } = {}) {
+  const online = navigator.onLine !== false;
+  if (!online) {
+    if (updateState.ready) { updateState.ready = false; render(); }
+    return;
+  }
+  if (!force && !planWeek.shouldCheckForUpdate(updateState.lastCheck)) return;
+  updateState.lastCheck = Date.now();
+  let reg = null;
+  try {
+    if ("serviceWorker" in navigator) {
+      reg = swRegistration || await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+    }
+  } catch { /* ignore */ }
+  const waiting = reg && reg.waiting && navigator.serviceWorker.controller ? reg.waiting : null;
+  const liveVersion = await checkLiveVersion();
+  const current = Number(self.APP_VERSION) || 0;
+  if (planWeek.updateAvailable({ online: navigator.onLine !== false, hasWaiting: Boolean(waiting), liveVersion, currentVersion: current })) markUpdateReady(waiting);
+  else if (updateState.ready && !waiting && liveVersion !== null && liveVersion <= current) { updateState.ready = false; render(); }
+}
+
+async function refreshToUpdate() {
+  updateState.reloading = true;
+  try {
+    const reg = swRegistration || (("serviceWorker" in navigator) ? await navigator.serviceWorker.getRegistration() : null);
+    const waiting = (reg && reg.waiting) || updateState.waiting;
+    if (waiting) {
+      await new Promise((resolve) => {
+        const done = () => resolve();
+        navigator.serviceWorker.addEventListener("controllerchange", done, { once: true });
+        try { waiting.postMessage({ type: "SKIP_WAITING" }); } catch { done(); }
+        setTimeout(done, 4000);
+      });
+    }
+  } catch { /* reload anyway */ }
+  window.location.reload();
+}
+
+/* ---- v28: keep Plan on the current week ---- */
+const planFollow = { openedWeek: "", browsing: false };
+
+function resetPlanToCurrentWeekOnLoad() {
+  const fixed = planWeek.planLoadHash(location.hash);
+  if (fixed !== location.hash) history.replaceState(null, "", location.pathname + location.search + fixed);
+  planFollow.openedWeek = mondayIso();
+}
+
+function checkPlanWeekRollover() {
+  const nowWeek = mondayIso();
+  const route = currentRoute();
+  const onPlan = route.view === "plan" && route.id !== "shared";
+  const viewingWeek = onPlan ? (route.params.get("week") || planFollow.openedWeek || nowWeek) : "";
+  if (!planFollow.openedWeek) planFollow.openedWeek = nowWeek;
+  if (planWeek.shouldAdvanceWeek({ openedWeek: planFollow.openedWeek, nowWeek, viewingWeek, onPlan })) {
+    planFollow.openedWeek = nowWeek;
+    planFollow.browsing = false;
+    state._meals = null;
+    if (route.params.get("week")) {
+      history.replaceState(null, "", "#/plan");
+    }
+    render();
+    return;
+  }
+  if (nowWeek !== planFollow.openedWeek && (!onPlan || viewingWeek !== planFollow.openedWeek)) {
+    // Week rolled over while the user was elsewhere or browsing another week: remember the new current week.
+    if (!onPlan) planFollow.openedWeek = nowWeek;
+  }
+}
+
+function setupForegroundChecks() {
+  const onFront = () => {
+    if (document.visibilityState && document.visibilityState !== "visible") return;
+    checkPlanWeekRollover();
+    void checkUpdateReady();
+  };
+  document.addEventListener("visibilitychange", onFront);
+  window.addEventListener("focus", onFront);
+  window.addEventListener("pageshow", onFront);
+  window.addEventListener("offline", () => { if (updateState.ready) { updateState.ready = false; render(); } });
+}
+
 function setupServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   const sw = navigator.serviceWorker;
@@ -4862,11 +5061,13 @@ function setupServiceWorker() {
   window.addEventListener("load", async () => {
     try {
       swRegistration = await sw.register("./sw.js", { updateViaCache: "none" });
+      // v28: a new version waits until the user taps Refresh, and the banner says so.
+      if (swRegistration.waiting && sw.controller) markUpdateReady(swRegistration.waiting);
+      swRegistration.addEventListener("updatefound", () => watchInstallingWorker(swRegistration));
       swRegistration.update().catch(() => {});
+      updateState.lastCheck = Date.now();
+      setTimeout(() => { void checkUpdateReady({ force: true }); }, 3000);
     } catch { /* offline or unsupported */ }
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && swRegistration) swRegistration.update().catch(() => {});
   });
 }
 

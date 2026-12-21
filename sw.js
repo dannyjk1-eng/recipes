@@ -29,6 +29,7 @@ const ASSETS = [
   "./js/recipe-groups.js",
   "./js/plan-reply.js",
   "./js/add-section.js",
+  "./js/plan-week.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",
@@ -55,7 +56,9 @@ const PROXY_HOSTS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => precacheFresh(cache, ASSETS)).then(() => self.skipWaiting())
+    // v28: a new version waits (so the app can show "Update ready") until the user taps Refresh,
+    // which posts SKIP_WAITING. The very first install activates straight away.
+    caches.open(CACHE).then((cache) => precacheFresh(cache, ASSETS)).then(() => (self.registration && self.registration.active ? undefined : self.skipWaiting()))
   );
 });
 
@@ -214,3 +217,8 @@ function putPending(payload) {
     open.onerror = () => reject(open.error);
   });
 }
+
+// v28: the "Refresh" button on the update banner.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});

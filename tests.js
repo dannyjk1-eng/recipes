@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(27, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(28, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(27, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(28, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(27, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(28, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(27, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(28, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(27, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(28, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(27, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(28, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(27, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(28, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 28, "app version is 28");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 28, "app version is 28");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 28, "app version is 28");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 27, "app version is 27");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 28, "app version is 28");
 }
 
 
@@ -2270,6 +2270,101 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(sw27.shortLinkFor(sw27.APP_BASE_URL, "abc1234") === "https://dannyjk1-eng.github.io/recipes/#/s/abc1234", "v27: short link points at the recipe app");
   const oldLen = Buffer.from(JSON.stringify(payload), "utf8").toString("base64").length;
   assert(z.length < oldLen, `v27: compressed link is shorter than the old base64 link (${z.length} vs ${oldLen})`);
+}
+
+
+// ---- v28: Plan locations, current week, update banner ----
+{
+  const pw = await import("./js/plan-week.js");
+  const st28 = await import("./js/storage.js");
+
+  // current week (local time)
+  assert(pw.mondayLocal(new Date(2026, 11, 21, 14, 0)) === "2026-12-21", "v28: Monday stays Monday");
+  assert(pw.mondayLocal(new Date(2026, 11, 27, 23, 30)) === "2026-12-21", "v28: Sunday night belongs to the week starting Monday 21 Dec");
+  assert(pw.mondayLocal(new Date(2026, 11, 28, 0, 5)) === "2026-12-28", "v28: Monday just after midnight starts the new week");
+  const prevTZ = process.env.TZ;
+  process.env.TZ = "Europe/London";
+  assert(pw.mondayLocal(new Date(2026, 5, 15, 0, 30)) === "2026-06-15" && pw.addDaysIso("2026-06-15", 7) === "2026-06-22", "v28: BST early Monday is not pushed back to the previous week");
+  process.env.TZ = prevTZ;
+  assert(pw.weekRelation("2026-12-21", "2026-12-21") === "This week" && pw.weekRelation("2026-12-14", "2026-12-21") === "Last week" && pw.weekRelation("2026-12-28", "2026-12-21") === "Next week" && pw.weekRelation("2027-01-11", "2026-12-21") === "In 3 weeks" && pw.weekRelation("2026-12-07", "2026-12-21") === "2 weeks ago", "v28: week relation labels");
+  assert(pw.planLoadHash("#/plan?week=2026-12-07") === "#/plan" && pw.planLoadHash("#/plan") === "#/plan" && pw.planLoadHash("#/recipes?kind=base") === "#/recipes?kind=base" && pw.planLoadHash("#/plan/shared") === "#/plan/shared", "v28: loading Plan with an old week goes to this week");
+
+  // rollover
+  assert(pw.shouldAdvanceWeek({ openedWeek: "2026-12-21", nowWeek: "2026-12-28", viewingWeek: "2026-12-21", onPlan: true }), "v28: Sunday to Monday rollover advances Plan when showing the old current week");
+  assert(!pw.shouldAdvanceWeek({ openedWeek: "2026-12-21", nowWeek: "2026-12-28", viewingWeek: "2027-01-04", onPlan: true }), "v28: a week the user browsed to is left alone");
+  assert(!pw.shouldAdvanceWeek({ openedWeek: "2026-12-21", nowWeek: "2026-12-21", viewingWeek: "2026-12-21", onPlan: true }), "v28: no change within the same week");
+  assert(!pw.shouldAdvanceWeek({ openedWeek: "2026-12-21", nowWeek: "2026-12-28", viewingWeek: "", onPlan: false }), "v28: no jump while on another page");
+  const appSrc28 = readFileSync("js/app.js", "utf8");
+  assert(/resetPlanToCurrentWeekOnLoad\(\)/.test(appSrc28) && /data-action="plan-this-week"/.test(appSrc28) && appSrc28.includes("Back to this week"), "v28: load reset and Back to this week button wired");
+  assert(/addEventListener\("pageshow", onFront\)/.test(appSrc28) && /addEventListener\("focus", onFront\)/.test(appSrc28), "v28: foreground checks on visibility, focus and pageshow");
+
+  // locations
+  assert(pw.cleanLocation("  Danny's   Parents ") === "Danny's Parents", "v28: location text is tidied");
+  let locs = [];
+  for (const n of ["Home", "Danny's Parents", "home", "Mariska's Mums", "Home"]) locs = pw.rememberLocation(locs, n);
+  assert(locs.length === 3 && locs[0].name === "Home" && locs[0].count === 3, "v28: recent locations are deduped ignoring case, most used first", JSON.stringify(locs));
+  for (let i = 0; i < 15; i++) locs = pw.rememberLocation(locs, "Place " + i, 1000 + i);
+  assert(locs.length === pw.MAX_RECENT_LOCATIONS, "v28: at most 12 recent locations kept");
+  const sugg = pw.locationSuggestions([{ name: "Home", count: 3, at: 1 }, { name: "Danny's Parents", count: 1, at: 2 }], "home");
+  assert(sugg.length === 1 && sugg[0] === "Danny's Parents", "v28: suggestions leave out the location already in the box", JSON.stringify(sugg));
+  assert(pw.planDayLine("Sun", "Roast chicken", "Danny's Parents") === "Sun: Roast chicken (Danny's Parents)" && pw.planDayLine("Mon", "", "") === "Mon: –" && pw.planDayLine("Tue", "", "Home") === "Tue: – (Home)", "v28: shared plan message line with location");
+
+  // storage: per-day location, kept when the recipe changes or is cleared
+  const W = "2026-12-21";
+  await st28.setMeal(W, "Monday", "r-mon");
+  await st28.setDayLocation(W, "Monday", "Home");
+  await st28.setMeal(W, "Monday", "r-other");
+  let wk = await st28.getWeekPlan(W);
+  assert(wk.find((m) => m.day === "Monday")?.location === "Home" && wk.find((m) => m.day === "Monday")?.recipe_id === "r-other", "v28: changing the recipe keeps the day's location");
+  await st28.clearMeal(W, "Monday");
+  wk = await st28.getWeekPlan(W);
+  assert(wk.find((m) => m.day === "Monday")?.location === "Home" && !wk.find((m) => m.day === "Monday")?.recipe_id, "v28: clearing the recipe keeps the day's location");
+  await st28.setDayLocation(W, "Sunday", "Mariska's Mums");
+  wk = await st28.getWeekPlan(W);
+  assert(wk.find((m) => m.day === "Sunday")?.location === "Mariska's Mums", "v28: a day with only a location is saved");
+  await st28.setDayLocation(W, "Sunday", "");
+  wk = await st28.getWeekPlan(W);
+  assert(!wk.find((m) => m.day === "Sunday"), "v28: clearing the location on an empty day removes the row");
+  await st28.setDayLocation(W, "Monday", "Home");
+
+  // toggle persistence in settings
+  await st28.saveSettings({ plan_show_location: true, plan_locations: locs });
+  let set28 = await st28.getSettings();
+  assert(set28.plan_show_location === true && Array.isArray(set28.plan_locations), "v28: Show location toggle and recent locations saved in settings");
+  await st28.saveSettings({ units: "metric" });
+  set28 = await st28.getSettings();
+  assert(set28.plan_show_location === true, "v28: saving other settings keeps the toggle");
+
+  // backup round trip
+  const backup = await st28.exportAll();
+  assert(backup.meal_plans.some((m) => m.week_start === W && m.day === "Monday" && m.location === "Home"), "v28: backup export includes day locations");
+  await st28.setDayLocation(W, "Monday", "Somewhere else");
+  await st28.importAll(JSON.parse(JSON.stringify(backup)));
+  wk = await st28.getWeekPlan(W);
+  assert(wk.find((m) => m.day === "Monday")?.location === "Home" && (await st28.getSettings()).plan_show_location === true, "v28: backup import restores day locations and the toggle");
+
+  // sharing
+  assert(/location = planWeek\.cleanLocation\(meal\?\.location\)/.test(appSrc28) && /d\.location \? \{ location: d\.location \}/.test(appSrc28), "v28: shared plan payload carries day locations");
+  assert(/planWeek\.planDayLine\(PLAN_DAY_SHORT\[d\.day\], d\.title, d\.location\)/.test(appSrc28), "v28: shared plan message shows locations");
+  assert(/await storage\.setDayLocation\(sp\.weekStart, d\.day, d\.location\)/.test(appSrc28), "v28: saving a shared plan saves its locations");
+  assert(/location: planWeek\.cleanLocation\(d\.location\)/.test(appSrc28) && (appSrc28.match(/plan-day-location/g) || []).length >= 3, "v28: receiver sees each day's location");
+  assert(appSrc28.includes('id="plan-show-location"') && appSrc28.includes("Show location") && appSrc28.includes("Location (e.g. Home, Danny's Parents…)"), "v28: Show location toggle and Location box");
+
+  // update detection
+  assert(pw.parseAppVersion("// x\nself.APP_VERSION = 29;\n") === 29 && pw.parseAppVersion("nope") === null, "v28: reads the live APP_VERSION");
+  assert(!pw.updateAvailable({ online: false, hasWaiting: true, liveVersion: 99, currentVersion: 28 }), "v28: never reports an update while offline");
+  assert(!pw.updateAvailable({ online: true, hasWaiting: false, liveVersion: 28, currentVersion: 28 }), "v28: no update when already on the latest version");
+  assert(pw.updateAvailable({ online: true, hasWaiting: true, currentVersion: 28 }) && pw.updateAvailable({ online: true, liveVersion: 29, currentVersion: 28 }), "v28: update detected from a waiting worker or a newer live version");
+  assert(!pw.updateAvailable({ online: true, liveVersion: null, currentVersion: 28 }), "v28: unknown live version is not an update");
+  const t0 = 1_000_000_000;
+  assert(pw.shouldCheckForUpdate(0, t0) && !pw.shouldCheckForUpdate(t0, t0 + 10 * 60 * 1000) && pw.shouldCheckForUpdate(t0, t0 + 31 * 60 * 1000) && !pw.shouldCheckForUpdate(0, t0, false), "v28: update checks throttled to once every 30 minutes and skipped offline");
+  assert(appSrc28.includes("Update ready — tap Refresh for the latest version") && /data-action="update-refresh">Refresh</.test(appSrc28) && /data-action="update-dismiss"/.test(appSrc28), "v28: update banner, Refresh and dismiss");
+  assert(/postMessage\(\{ type: "SKIP_WAITING" \}\)/.test(appSrc28) && /cache: "no-store"/.test(appSrc28), "v28: Refresh tells the waiting worker to take over; version check bypasses caches");
+  const swSrc28 = readFileSync("sw.js", "utf8");
+  assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
+  assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 28, "app version is 28");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -1,0 +1,127 @@
+/**
+ * v28: Plan helpers — day locations, the current week, and the "update ready" check.
+ * Pure functions so they can be unit tested.
+ */
+
+const pad = (n) => String(n).padStart(2, "0");
+
+/** Local calendar date as YYYY-MM-DD (not UTC, so late evenings don't slip a day). */
+export function localIsoDate(date = new Date()) {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Monday of the week containing `date`, in local time. Weeks run Monday–Sunday. */
+export function mondayLocal(date = new Date()) {
+  const d = new Date(date);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return localIsoDate(d);
+}
+
+export function addDaysIso(iso, n) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return localIsoDate(d);
+}
+
+/** "This week", "Last week", "Next week", "In 3 weeks", "2 weeks ago". */
+export function weekRelation(week, current) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week || "") || !/^\d{4}-\d{2}-\d{2}$/.test(current || "")) return "";
+  const diff = Math.round((new Date(week + "T12:00:00") - new Date(current + "T12:00:00")) / (7 * 86400000));
+  if (diff === 0) return "This week";
+  if (diff === -1) return "Last week";
+  if (diff === 1) return "Next week";
+  return diff > 0 ? `In ${diff} weeks` : `${-diff} weeks ago`;
+}
+
+/**
+ * Should Plan jump to the new current week when the app comes back to the foreground?
+ * Only when the current week rolled over AND the user is looking at the week that was
+ * current before (not a week they browsed to on purpose).
+ */
+export function shouldAdvanceWeek({ openedWeek, nowWeek, viewingWeek, onPlan }) {
+  if (!onPlan) return false;
+  if (!openedWeek || !nowWeek || openedWeek === nowWeek) return false;
+  return viewingWeek === openedWeek;
+}
+
+/** On a fresh load, a Plan address that names a week is reset to this week. */
+export function planLoadHash(hash) {
+  const h = String(hash || "");
+  if (!/^#\/plan\?/.test(h)) return h;
+  const params = new URLSearchParams(h.slice(h.indexOf("?") + 1));
+  if (!params.has("week")) return h;
+  params.delete("week");
+  const rest = params.toString();
+  return "#/plan" + (rest ? "?" + rest : "");
+}
+
+/* ---- locations ---- */
+
+export const MAX_RECENT_LOCATIONS = 12;
+export const MAX_LOCATION_LENGTH = 60;
+
+export function cleanLocation(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_LOCATION_LENGTH);
+}
+
+const locKey = (s) => cleanLocation(s).toLowerCase();
+
+/**
+ * Remember a location. Each entry is { name, count, at }. Most used first, then most recent.
+ * Matching ignores case; the newest spelling is kept.
+ */
+export function rememberLocation(list, value, now = Date.now()) {
+  const name = cleanLocation(value);
+  const all = Array.isArray(list) ? list.filter((x) => x && cleanLocation(x.name)) : [];
+  if (!name) return sortLocations(all);
+  const k = locKey(name);
+  const prev = all.find((x) => locKey(x.name) === k);
+  const rest = all.filter((x) => locKey(x.name) !== k);
+  return sortLocations([{ name, count: (prev?.count || 0) + 1, at: now }, ...rest]).slice(0, MAX_RECENT_LOCATIONS);
+}
+
+export function sortLocations(list) {
+  return [...(list || [])].sort((a, b) => (b.count || 0) - (a.count || 0) || (b.at || 0) - (a.at || 0));
+}
+
+/** Suggestion names, leaving out the one already typed in this box. */
+export function locationSuggestions(list, current = "", limit = 6) {
+  const k = locKey(current);
+  return sortLocations((list || []).filter((x) => x && cleanLocation(x.name) && locKey(x.name) !== k))
+    .map((x) => cleanLocation(x.name))
+    .slice(0, limit);
+}
+
+/** "Sun: Roast chicken (Danny's Parents)" */
+export function planDayLine(shortDay, title, location) {
+  const loc = cleanLocation(location);
+  return `${shortDay}: ${title || "–"}${loc ? ` (${loc})` : ""}`;
+}
+
+/* ---- update check ---- */
+
+export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+
+export function shouldCheckForUpdate(lastCheck, now = Date.now(), online = true) {
+  if (!online) return false;
+  if (!lastCheck) return true;
+  return now - lastCheck >= UPDATE_CHECK_INTERVAL_MS;
+}
+
+/** Read APP_VERSION out of the js/version.js text. */
+export function parseAppVersion(text) {
+  const m = String(text || "").match(/APP_VERSION\s*=\s*(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Is a newer version ready? A waiting worker (installed while this page is controlled),
+ * or a live version.js with a higher APP_VERSION. Never when offline.
+ */
+export function updateAvailable({ online = true, hasWaiting = false, liveVersion = null, currentVersion = 0 } = {}) {
+  if (!online) return false;
+  if (hasWaiting) return true;
+  return Number.isFinite(liveVersion) && liveVersion > Number(currentVersion || 0);
+}

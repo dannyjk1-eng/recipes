@@ -994,3 +994,18 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .recipe-share-fallback { margin: 0.2rem 0 0.6rem; }
 .recipe-not-found p { margin: 0 0 0.6rem; }
 .recipe-not-found code { font-size: 0.9em; }
+
+/* ---- v28: Plan locations, week navigation, update banner ---- */
+.plan-location-toggle { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0 0.6rem; font-size: 0.9rem; }
+.plan-location-toggle input { width: 1.1rem; height: 1.1rem; }
+.plan-location { margin-top: 0.45rem; }
+.plan-location-input { width: 100%; box-sizing: border-box; font-size: 0.9rem; padding: 0.4rem 0.55rem; }
+.plan-location-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+.plan-location-chip { font-size: 0.78rem; padding: 0.2rem 0.6rem; max-width: 100%; overflow-wrap: anywhere; }
+.plan-day-location { margin-top: 0.25rem; font-size: 0.85rem; color: #3d5570; overflow-wrap: anywhere; }
+.plan-week-nav { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: -0.2rem 0 0.6rem; }
+.plan-week-rel { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.update-banner { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.7rem; padding: 0.5rem 0.6rem; border-radius: 10px; background: #fff3e0; border: 1px solid #e08a00; color: #5b3a00; font-size: 0.88rem; }
+.update-banner-text { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.update-banner .btn { flex: 0 0 auto; }
+.update-banner-close { flex: 0 0 auto; background: none; border: 0; font-size: 1.3rem; line-height: 1; color: #5b3a00; padding: 0.1rem 0.3rem; cursor: pointer; }

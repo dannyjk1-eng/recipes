@@ -1,4 +1,4 @@
-import { parseNumber, normaliseUnit, tempsToCelsius } from "./units.js";
+import { parseNumber, normaliseUnit, tempsToCelsius, isConvertible } from "./units.js";
 
 
 function withCelsiusMethod(recipe) {
@@ -10,17 +10,18 @@ function withCelsiusMethod(recipe) {
 const UNIT_WORDS = [
   "fluid ounces", "fluid ounce", "fl oz", "floz",
   "tablespoons", "tablespoon", "tbsp", "teaspoons", "teaspoon", "tsp",
-  "kilograms", "kilogram", "kg", "grams", "gram", "g",
+  "kilograms", "kilogram", "kgs", "kg", "grams", "gram", "gms", "gm", "g",
   "millilitres", "millilitres", "milliliters", "milliliter", "ml",
   "litres", "litre", "liters", "liter", "l",
-  "pounds", "pound", "lbs", "lb", "ounces", "ounce", "oz",
+  "pounds", "pound", "lbs", "lb", "ounces", "ounce", "ozs", "oz",
+  "fl ozs", "pts", // v31 plural abbreviations
   "pints", "pint", "pt", "cups", "cup",
   "cloves", "clove", "cans", "can", "tins", "tin", "packs", "pack",
   "slices", "slice", "bunches", "bunch", "handfuls", "handful",
   "pinches", "pinch", "dashes", "dash",
 ];
 
-const QTY = "(?:\\d+\\s+)?(?:\\d+\\s*\\/\\s*\\d+|[\\d.]+|[½¼¾⅓⅔⅛⅜⅝⅞])";
+const QTY = "(?:\\d+\\s+)?(?:\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½¼¾⅓⅔⅛⅜⅝⅞]|[\\d.]+|[½¼¾⅓⅔⅛⅜⅝⅞])";
 const MODIFIERS = "heaped|level|rounded|packed|scant|generous";
 
 const UK_NAME_SWAPS = [
@@ -236,7 +237,8 @@ export function parseIngredientLine(line) {
   const pulled = pullNotes(decoded);
   let work = pulled.text;
   const notes = [];
-  if (pulled.note) notes.push(pulled.note);
+  // v31: "8oz (225g) flour" – a bracketed amount in the other system is not a note.
+  if (pulled.note && !(isBareMeasure(pulled.note) && leadIsMeasure(decoded))) notes.push(pulled.note);
 
   const unitPattern = UNIT_WORDS.slice().sort((a, b) => b.length - a.length).map(esc).join("|");
   const rangeRe = new RegExp(
@@ -270,6 +272,16 @@ export function parseIngredientLine(line) {
     }
   }
 
+  // v31: a second amount in the other system, e.g. "225g / 8oz flour", is dropped from the name.
+  if (unit) {
+    const dual = name.match(/^(?:\/|or)\s*(?:\d+\s+)?(?:\d+\s*\/\s*\d+|[\d.,]+|[½¼¾⅓⅔⅛⅜⅝⅞])\s*([a-zA-Z]+(?:\s+oz)?)\b\s*(.*)$/i);
+    if (dual && isConvertible(dual[1]) && dual[2].trim()) {
+      const a = normaliseUnit(unit);
+      const b = normaliseUnit(dual[1]);
+      const fam = (u) => (["g", "kg", "oz", "lb"].includes(u) ? "w" : ["ml", "l", "fl oz", "pint"].includes(u) ? "v" : u);
+      if (fam(a) === fam(b) && a !== b) name = dual[2].trim();
+    }
+  }
   name = applyUkNames(name).replace(/[ ,;]+$/g, "").trim();
   if (!name) name = applyUkNames(work);
   return {
@@ -365,6 +377,16 @@ function tidyOcrLine(line) {
   let l = String(line).replace(/\s+/g, " ").trim();
   l = l.replace(/^(?:[^\w\d½¼¾⅓⅔]+|[a-z]\s+)(?=[\d½¼¾⅓⅔])/i, "");
   return l.trim();
+}
+
+function leadIsMeasure(text) {
+  const lead = String(text).match(new RegExp("^\\s*" + QTY + "\\s*([a-zA-Z]+(?:\\s+oz)?)?", "i"));
+  const leadUnit = lead && lead[1] ? normaliseUnit(lead[1]) : "";
+  return ["g", "kg", "oz", "lb", "ml", "l", "fl oz", "pint"].includes(leadUnit);
+}
+
+function isBareMeasure(note) {
+  return /^\s*(?:\d+\s+)?(?:\d+\s*\/\s*\d+|[\d.,]+|[½¼¾⅓⅔⅛⅜⅝⅞])\s*(?:kg|kgs|g|grams?|oz|ozs|ounces?|lbs?|pounds?|ml|l|litres?|fl\.? ?oz)\.?\s*$/i.test(String(note || ""));
 }
 
 function pullNotes(text) {

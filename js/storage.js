@@ -464,7 +464,7 @@ export async function deleteShopAlias(key) {
   return aliases;
 }
 
-export async function addItemsToList(items, sourceTitle) {
+export async function addItemsToList(items, sourceTitle, options = {}) {
   const list = await getActiveList();
   const start = list.items.length;
   const added = [];
@@ -481,6 +481,8 @@ export async function addItemsToList(items, sourceTitle) {
       source_recipe: sourceTitle || item.sourceTitle || "",
       sort_order: start + i,
       notes: item.notes || "",
+      // v31: items typed into the Shopping list Add box sit at the top, newest first.
+      ...(options.manual ? { manual: true, added_at: new Date(Date.now() + i).toISOString() } : {}),
       // v12 shopping-name fields, only present on items added from a recipe since v12.
       ...(item.shop_v === 12 ? {
         shop_v: 12,

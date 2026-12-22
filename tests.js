@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(30, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(31, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(30, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(31, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(30, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(31, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(30, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(31, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(30, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(31, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(30, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(31, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(30, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(31, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 30, "app version is 30");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 31, "app version is 31");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 30, "app version is 30");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 31, "app version is 31");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 30, "app version is 30");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 31, "app version is 31");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 30, "app version is 30");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 31, "app version is 31");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 30, "app version is 30");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 31, "app version is 31");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -2544,6 +2544,91 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/if \(wholeDay\) await storage\.setDayRecipes\(week, day, \[res\.id\]\);/.test(appSrc) && /await storage\.swapMealOnDay\(week, day, at, res\.id\);/.test(appSrc), "v30: accepting a suggestion on a multi-recipe day applies cleanly");
   assert(/class="plan-day\$\{list\.length \? " is-planned" : ""\}/.test(appSrc) && appSrc.includes("+ Add another") && /data-action="plan-swap"/.test(appSrc) && /data-action="plan-remove"/.test(appSrc), "v30: Plan shows blue days, + Add another, Swap and Remove");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v30: Built by DJK footer kept");
+}
+
+// ---- v31: unit conversions and manual shopping items at the top ----
+{
+  const u = await import("./js/units.js");
+  const ll = await import("./js/list-logic.js");
+  const pr = await import("./js/parse-recipe.js");
+  const st = storage;
+  const show = (q, unit, sys) => { const c = u.convertQuantity(q, unit, sys); return u.formatQuantity(c.quantity, c.unit); };
+
+  // small g -> oz
+  const small = [[5, "0.2 oz"], [7, "0.2 oz"], [10, "⅜ oz"], [15, "½ oz"], [25, "1 oz"], [100, "3½ oz"], [225, "8 oz"]];
+  for (const [g, want] of small) {
+    const got = show(g, "g", "imperial");
+    assert(got === want && !/^0 oz$/.test(got), `v31: ${g} g shows as ${want} in imperial`, got);
+  }
+  for (let g = 1; g <= 30; g++) assert(!/^0 (fl )?oz$/.test(show(g, "g", "imperial")) && !/^0 (fl )?oz$/.test(show(g, "ml", "imperial")), `v31: ${g} g / ml never shows as 0 oz`);
+  assert(show(1, "oz", "metric") === "28 g" && show(8, "oz", "metric") === "225 g" && show(16, "oz", "metric") === "455 g" && show(0.25, "oz", "metric") === "7 g" && show(0.5, "oz", "metric") === "14 g", "v31: oz to g rounding unchanged");
+  assert(!/^0 g$/.test(show(0.1, "oz", "metric")) && !/^0 g$/.test(show(0.01, "oz", "metric")), "v31: small oz never rounds to 0 g", show(0.01, "oz", "metric"));
+  assert(show(5, "ml", "imperial") === "0.2 fl oz", "v31: small ml keeps precision in fl oz", show(5, "ml", "imperial"));
+
+  // plural abbreviations
+  for (const [raw, want] of [["lbs", "lb"], ["ozs", "oz"], ["kgs", "kg"], ["gms", "g"], ["gs", "g"], ["mls", "ml"], ["fl ozs", "fl oz"], ["fl. oz.", "fl oz"], ["pts", "pint"], ["Lbs.", "lb"]]) {
+    assert(u.normaliseUnit(raw) === want, `v31: normaliseUnit(${raw}) = ${want}`, u.normaliseUnit(raw));
+  }
+  assert(show(2, "lbs", "metric") === "905 g" && show(8, "ozs", "metric") === "225 g" && show(1, "kgs", "imperial") === "2.2 lb", "v31: plural abbreviations convert", `${show(2, "lbs", "metric")} ${show(8, "ozs", "metric")}`);
+
+  // method text
+  const mt = (t, sys) => u.convertMethodText(t, sys);
+  assert(mt("Add 200g flour and 500ml water", "imperial") === "Add 7 oz flour and 17½ fl oz water", "v31: method 200g / 500ml convert to imperial", mt("Add 200g flour and 500ml water", "imperial"));
+  assert(mt("Add 10 fl oz milk", "metric") === "Add 284 ml milk", "v31: method 10 fl oz converts to ml", mt("Add 10 fl oz milk", "metric"));
+  assert(mt("Add 3½ oz butter", "metric") === "Add 99 g butter" && mt("Add 1/2 oz yeast", "metric") === "Add 14 g yeast" && mt("Add 3 1/2 oz cheese", "metric") === "Add 99 g cheese" && mt("Bake 1 1/2 lb beef", "metric") === "Bake 680 g beef", "v31: method fractions convert", [mt("Add 3½ oz butter", "metric"), mt("Add 1/2 oz yeast", "metric")].join(" | "));
+  assert(mt("Use 225g / 8oz flour", "metric") === "Use 225 g flour" && mt("Use 225g / 8oz flour", "imperial") === "Use 8 oz flour", "v31: dual 225g / 8oz collapses to one value", mt("Use 225g / 8oz flour", "metric"));
+  assert(mt("Use 8oz (225g) flour", "metric") === "Use 225 g flour" && mt("Use 8oz (225g) flour", "imperial") === "Use 8 oz flour", "v31: dual 8oz (225g) collapses to one value", mt("Use 8oz (225g) flour", "metric"));
+  assert(mt("Stir in 2kg potatoes", "imperial") === "Stir in 4.4 lb potatoes" && mt("Add 2 cups flour", "imperial") === "Add 2 cups flour", "v31: kg still converts and cups stay as written");
+
+  // ingredient parsing
+  const pi = (t) => { const r = pr.parseIngredientLine(t); return `${r.quantity}|${r.unit}|${r.name}|${r.note}`; };
+  assert(pi("3½ oz flour") === "3.5|oz|flour|", "v31: parse 3½ oz flour", pi("3½ oz flour"));
+  assert(pi("225g / 8oz flour") === "225|g|flour|", "v31: parse 225g / 8oz flour", pi("225g / 8oz flour"));
+  assert(pi("8oz (225g) flour") === "8|oz|flour|", "v31: parse 8oz (225g) flour", pi("8oz (225g) flour"));
+  assert(pi("2 lbs potatoes") === "2|lb|potatoes|" && pi("8 ozs butter") === "8|oz|butter|" && pi("2 kgs potatoes") === "2|kg|potatoes|", "v31: parse plural abbreviations");
+  assert(pi("1 tin (400g) tomatoes") === "1|tin|tomatoes|400g", "v31: tin size note kept", pi("1 tin (400g) tomatoes"));
+
+  // merging in base units
+  const m = (items, system = "metric") => ll.mergeListItems(items, { system }).map((r) => r.display + " " + r.name);
+  assert(m([{ name: "flour", quantity: 1.2, unit: "kg" }, { name: "flour", quantity: 500, unit: "g" }])[0] === "1.7 kg Flour", "v31: 1.2 kg + 500 g = 1.7 kg", m([{ name: "flour", quantity: 1.2, unit: "kg" }, { name: "flour", quantity: 500, unit: "g" }])[0]);
+  assert(m([{ name: "flour", quantity: 40, unit: "oz" }, { name: "flour", quantity: 8, unit: "oz" }])[0] === "1.36 kg Flour", "v31: 40 oz + 8 oz = 1.36 kg", m([{ name: "flour", quantity: 40, unit: "oz" }, { name: "flour", quantity: 8, unit: "oz" }])[0]);
+  assert(m([{ name: "flour", quantity: 40, unit: "oz" }, { name: "flour", quantity: 8, unit: "oz" }], "imperial")[0] === "3 lb Flour", "v31: 40 oz + 8 oz = 3 lb in imperial");
+  assert(m([{ name: "milk", quantity: 1.2, unit: "l" }, { name: "milk", quantity: 250, unit: "ml" }])[0] === "1.45 l Milk", "v31: 1.2 l + 250 ml = 1.45 l");
+  assert(m([{ name: "butter", quantity: 4, unit: "oz" }, { name: "butter", quantity: 4, unit: "oz" }])[0] === "225 g Butter", "v31: 4 oz + 4 oz = 225 g (summed in grams before rounding)", m([{ name: "butter", quantity: 4, unit: "oz" }, { name: "butter", quantity: 4, unit: "oz" }])[0]);
+  assert(m([{ name: "beef", quantity: 2, unit: "lbs" }, { name: "beef", quantity: 500, unit: "g" }])[0] === "1.41 kg Beef", "v31: 2 lbs + 500 g merge correctly", m([{ name: "beef", quantity: 2, unit: "lbs" }, { name: "beef", quantity: 500, unit: "g" }])[0]);
+
+  // manual shopping items at the top
+  await st.addItemsToList([{ name: "carrots", quantity: 3, unit: "", aisle: "fruit and veg" }, { name: "chicken", quantity: 500, unit: "g", aisle: "meat" }], "Test recipe");
+  await st.addItemsToList([{ name: "Bin bags", quantity: null, unit: "", aisle: "household" }], "", { manual: true });
+  await new Promise((r) => setTimeout(r, 5));
+  await st.addItemsToList([{ name: "Kitchen roll", quantity: null, unit: "", aisle: "household" }], "", { manual: true });
+  let list = await st.getActiveList();
+  const sections = () => ll.groupByAisle(ll.mergeListItems(list.items.map((i) => ({ ...i, sourceTitle: i.source_recipe })), { system: "metric" }));
+  let secs = sections();
+  assert(secs[0].aisle === "Added" && secs[0].items.map((i) => i.name).join("|") === "Kitchen roll|Bin bags", "v31: manual items at the top under Added, newest first", JSON.stringify(secs.map((s) => [s.aisle, s.items.map((i) => i.name)])));
+  assert(secs.slice(1).some((s) => s.items.some((i) => i.name === "Carrots")), "v31: recipe items stay in their aisle sections");
+  const backup = await st.exportAll();
+  assert(backup.shopping_list_items.some((i) => i.name === "Bin bags" && i.manual === true && i.added_at), "v31: backup keeps the manual flag and time");
+  // tick Kitchen roll -> ticked off
+  const kr = list.items.find((i) => i.name === "Kitchen roll");
+  await st.saveListItem({ ...kr, ticked: true });
+  list = await st.getActiveList();
+  secs = sections();
+  assert(secs[0].aisle === "Added" && secs[0].items.map((i) => i.name).join("|") === "Bin bags" && secs[secs.length - 1].aisle === "ticked off" && secs[secs.length - 1].items.some((i) => i.name === "Kitchen roll"), "v31: ticking a manual item moves it to ticked off");
+  // choose an aisle for Bin bags -> moves into that aisle
+  const bb = list.items.find((i) => i.name === "Bin bags");
+  const moved = { ...bb, aisle: "household" };
+  delete moved.manual;
+  await st.saveListItem(moved);
+  list = await st.getActiveList();
+  secs = sections();
+  assert(!secs.some((s) => s.aisle === "Added") && secs.some((s) => s.aisle === "household" && s.items.some((i) => i.name === "Bin bags")), "v31: choosing an aisle moves a manual item into that aisle", JSON.stringify(secs.map((s) => [s.aisle, s.items.map((i) => i.name)])));
+  await st.saveWeeklyTemplate();
+  await st.loadWeeklyTemplate();
+  list = await st.getActiveList();
+  assert(list.items.some((i) => i.name === "Kitchen roll"), "v31: Save / Load weekly still works with manual items");
+  assert(/addItemsToList\(\[parsed\], "", \{ manual: true \}\)/.test(readFileSync("js/app.js", "utf8")), "v31: Shopping list Add box marks items as manual");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v31: Built by DJK footer kept");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

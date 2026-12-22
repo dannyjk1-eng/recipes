@@ -1,4 +1,4 @@
-import { normaliseUnit, isConvertible, convertQuantity, formatQuantity, roundQty, METRIC } from "./units.js";
+import { normaliseUnit, isConvertible, convertQuantity, formatQuantity, roundQty, roundConverted, toBaseAmount, METRIC } from "./units.js";
 import { DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
 import { aliasKey, garlicBulbs, prepareListIngredients, shoppingAisle, shoppingName } from "./shop-name.js";
 
@@ -45,6 +45,9 @@ export function mergeListItems(items, options = {}) {
         shopKey: item.shop_v === 12 ? (item.shop_key || aliasKey(item.name)) : "",
         origins: origin ? [origin] : [],
         garlicCloves: Boolean(item.garlic_cloves),
+        manual: Boolean(item.manual),
+        addedAt: item.manual ? String(item.added_at || "") : "",
+        manualSort: item.manual ? Number(item.sort_order) || 0 : 0,
       });
     } else {
       existing.quantity = addQuantities(existing.quantity, existing.unit, converted.quantity, converted.unit);
@@ -55,6 +58,12 @@ export function mergeListItems(items, options = {}) {
       if (item.id) existing.ids.push(item.id);
       existing.ticked = existing.ticked && Boolean(item.ticked);
       if (item.shop_v === 12) existing.shopV = true;
+      if (item.manual) {
+        existing.manual = true;
+        const at = String(item.added_at || "");
+        if (at > (existing.addedAt || "")) existing.addedAt = at;
+        existing.manualSort = Math.max(existing.manualSort || 0, Number(item.sort_order) || 0);
+      }
     }
   }
   return Array.from(groups.values()).map((row) => {
@@ -72,6 +81,7 @@ export function mergeListItems(items, options = {}) {
       }
     }
     // Merge happens in metric; convert the total for display only.
+    if (quantity != null && ["g", "ml", "cm"].includes(unit)) quantity = roundConverted(Number(quantity), unit);
     const shown = convertQuantity(quantity, unit, system, name);
     let display = formatQuantity(shown.quantity, shown.unit, { approx: shown.approx });
     if (unit === "bulb" || unit === "bulbs") display = `${quantity} ${unit}`;
@@ -112,16 +122,22 @@ export function groupByAisle(mergedItems, aisleOrder = DEFAULT_AISLES) {
   const order = aisleOrder && aisleOrder.length ? aisleOrder : DEFAULT_AISLES;
   const buckets = new Map(order.map((a) => [a, []]));
   const ticked = [];
+  // v31: unticked items typed into the Add box go in an "Added" section at the very top, newest first.
+  const added = mergedItems
+    .filter((item) => item.manual && !item.ticked)
+    .sort((a, b) => String(b.addedAt || "").localeCompare(String(a.addedAt || "")) || (b.manualSort || 0) - (a.manualSort || 0));
   for (const item of mergedItems) {
     if (item.ticked) {
       ticked.push(item);
       continue;
     }
+    if (item.manual) continue;
     const aisle = order.includes(item.aisle) ? item.aisle : "other";
     if (!buckets.has(aisle)) buckets.set(aisle, []);
     buckets.get(aisle).push(item);
   }
   const sections = [];
+  if (added.length) sections.push({ aisle: "Added", items: added, manual: true });
   for (const aisle of [...order, ...[...buckets.keys()].filter((a) => !order.includes(a))]) {
     const items = buckets.get(aisle) || [];
     if (items.length) sections.push({ aisle, items });
@@ -165,11 +181,16 @@ function convertForMerge(item, system = METRIC) {
     const conv = convertQuantity(item.quantity, "cup", METRIC, item.name);
     // Unknown solids stay in the cup family so they are not mixed with liquids.
     if (conv.approx) return { quantity: item.quantity == null ? null : Number(item.quantity), unit: "cup", approx: true };
-    return conv;
+    // v31: cups converted to metric join the base g / ml totals exactly.
+    const base = toBaseAmount(conv.quantity, conv.unit);
+    return base || conv;
   }
   if (item.quantity == null || !isConvertible(unit)) {
     return { quantity: item.quantity == null ? null : Number(item.quantity), unit };
   }
+  // v31: merge in exact base units (g, ml, cm); the display unit is chosen once at the end.
+  const base = toBaseAmount(item.quantity, unit);
+  if (base) return base;
   return convertQuantity(item.quantity, unit, METRIC, item.name);
 }
 

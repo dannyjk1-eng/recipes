@@ -4831,7 +4831,11 @@ async function onChange(e) {
     const list = await storage.getActiveList();
     for (const id of ids) {
       const item = list.items.find((i) => i.id === id);
-      if (item) await storage.saveListItem({ ...item, aisle });
+      if (item) {
+        const next = { ...item, aisle };
+        delete next.manual; // v31: choosing an aisle moves an added item into that aisle section
+        await storage.saveListItem(next);
+      }
     }
     await refresh();
     render();
@@ -5003,7 +5007,7 @@ function onSubmit(e) {
     const value = form.extra.value.trim();
     if (!value) return;
     const parsed = parseIngredientLine(value);
-    storage.addItemsToList([parsed], "").then(async () => {
+    storage.addItemsToList([parsed], "", { manual: true }).then(async () => {
       form.extra.value = "";
       await refresh();
       render();

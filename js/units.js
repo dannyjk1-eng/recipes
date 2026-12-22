@@ -53,6 +53,10 @@ export function normaliseUnit(unit) {
   });
   const aliases = {
     gram: "g", grams: "g", kilogram: "kg", kilograms: "kg",
+    // v31: plural abbreviations
+    gs: "g", gm: "g", gms: "g", grms: "g", kgs: "kg", kilo: "kg", kilos: "kg",
+    mls: "ml", ls: "l", ozs: "oz", lb: "lb", lbs: "lb", pt: "pint", pts: "pint",
+    "fl ozs": "fl oz",
     millilitre: "ml", millilitres: "ml", milliliter: "ml", milliliters: "ml",
     litre: "l", litres: "l", liter: "l", liters: "l",
     ounce: "oz", ounces: "oz", pound: "lb", pounds: "lb",
@@ -71,7 +75,19 @@ export function normaliseUnit(unit) {
     bunch: "bunch", bunches: "bunch",
   };
   const key = String(unit).trim().toLowerCase().replace(/\./g, "");
-  return aliases[key] || aliases[u] || key;
+  if (aliases[key]) return aliases[key];
+  if (aliases[u]) return aliases[u];
+  // v31: a stripped plural that is itself a known unit ("kgs" -> "kg").
+  if (u !== key && (TO_METRIC[u] || COUNT_UNITS.has(u))) return u;
+  return key;
+}
+
+/** v31: exact amount in base units (g, ml or cm) before any display rounding, or null if not convertible. */
+export function toBaseAmount(quantity, unit) {
+  const u = normaliseUnit(unit);
+  const base = TO_METRIC[u];
+  if (!base || quantity == null || !Number.isFinite(Number(quantity))) return null;
+  return { quantity: Number(quantity) * base.factor, unit: base.unit };
 }
 
 export function isConvertible(unit) {
@@ -232,9 +248,18 @@ export function roundConverted(n, unit) {
   const sign = n < 0 ? -1 : 1;
   const abs = Math.abs(n);
   let out;
-  if (u === "oz" || u === "fl oz") out = Math.round(abs * 2) / 2;
+  // v31: small oz / fl oz keep precision so 5 g never becomes 0 oz.
+  if (u === "oz" || u === "fl oz") {
+    if (abs < 0.75) out = Math.round(abs * 10) / 10;
+    else if (abs < 4) out = Math.round(abs * 4) / 4;
+    else out = Math.round(abs * 2) / 2;
+    if (abs > 0 && out === 0) out = abs < 0.1 ? Math.round(abs * 100) / 100 || 0.01 : 0.1;
+  }
   else if (u === "lb" || u === "pint") out = Math.round(abs * 10) / 10;
-  else if (u === "g") out = abs > 100 ? Math.round(abs / 5) * 5 : Math.round(abs);
+  else if (u === "g") {
+    out = abs > 100 ? Math.round(abs / 5) * 5 : Math.round(abs);
+    if (abs > 0 && out === 0) out = abs < 1 ? Math.round(abs * 10) / 10 || 0.1 : 1; // v31: never 0 g
+  }
   else if (u === "ml") out = abs >= 10 ? Math.round(abs) : Math.round(abs * 10) / 10;
   else if (u === "kg" || u === "l") out = abs >= 10 ? Math.round(abs * 10) / 10 : Math.round(abs * 100) / 100;
   else if (u === "inch") out = abs >= 1 ? Math.round(abs * 2) / 2 : Math.round(abs * 10) / 10;
@@ -279,7 +304,8 @@ export function formatNumber(n) {
   const abs = Math.abs(n);
   const whole = Math.floor(abs + 1e-9);
   const frac = abs - whole;
-  if (frac < 0.04) return sign + String(whole);
+  if (frac < 0.04 && !(whole === 0 && abs > 0)) return sign + String(whole);
+  if (whole === 0 && abs > 0 && abs < 0.04) return sign + String(roundQty(abs)); // v31: tiny amounts never show as 0
   for (const [v, glyph] of fractions) {
     if (Math.abs(frac - v) < 0.04) {
       return sign + (whole ? String(whole) + glyph : glyph);
@@ -395,34 +421,71 @@ function formatConvertedLength(qty, unit, system) {
   return formatQuantity(conv.quantity, conv.unit);
 }
 
-function replaceMethodMeasures(text, system) {
-  // Weights and volumes written in the method, not spoons or cups.
-  const patterns = system === IMPERIAL
-    ? [
-        [/(\d+(?:\.\d+)?)\s*(kilograms?|kgs?)\b/gi, "kg"],
-        [/(\d+(?:\.\d+)?)\s*(grams?|grammes?)\b/gi, "g"],
-        [/(\d+(?:\.\d+)?)\s*\bg\b/g, "g"],
-        [/(\d+(?:\.\d+)?)\s*(litres?|liters?)\b/gi, "l"],
-        [/(\d+(?:\.\d+)?)\s*(millilitres?|milliliters?)\b/gi, "ml"],
-        [/(\d+(?:\.\d+)?)\s*\bml\b/g, "ml"],
-      ]
-    : [
-        [/(\d+(?:\.\d+)?)\s*(?:pounds|pound|lbs|lb)\b/gi, "lb"],
-        [/(\d+(?:\.\d+)?)\s*(?:ounces|ounce|ozs|oz)\b/gi, "oz"],
-        [/(\d+(?:\.\d+)?)\s*(?:fluid ounces|fluid ounce|fl\.?\s*oz)\b/gi, "fl oz"],
-        [/(\d+(?:\.\d+)?)\s*(?:pints|pint|pts|pt)\b/gi, "pint"],
-      ];
-  let s = text;
-  for (const [re, unit] of patterns) {
-    s = s.replace(re, (match, n) => {
-      const conv = convertQuantity(Number(n), unit, system);
-      if (normaliseUnit(conv.unit) === normaliseUnit(unit) && Number(conv.quantity) === Number(n)) return match;
-      return formatQuantity(conv.quantity, conv.unit);
-    });
-  }
-  return s;
+// v31: numbers in method text, including fractions: 3, 1.5, 1/2, 3 1/2, ½, 3½.
+const METHOD_NUM = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*[FRAC]|\\d+\\s*\\/\\s*\\d+|[FRAC]|\\d+(?:[.,]\\d+)?)".replace(/FRAC/g, "½¼¾⅓⅔⅛⅜⅝⅞");
+const METHOD_LOOKBEHIND = "(?<![\\w.,\\/½¼¾⅓⅔⅛⅜⅝⅞])";
+
+function methodQty(raw) {
+  const n = parseNumber(String(raw).replace(",", "."));
+  return n == null ? Number(raw) : n;
 }
 
+function methodUnitRegex(units) {
+  return new RegExp(METHOD_LOOKBEHIND + "(" + METHOD_NUM + ")\\s*(?:" + units + ")(?![a-z])", "gi");
+}
+
+function methodUnitOf(word) {
+  const w = String(word).toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+  if (/^(kilograms?|kgs?)$/.test(w)) return "kg";
+  if (/^(grammes?|grams?|gms?|g)$/.test(w)) return "g";
+  if (/^(litres?|liters?)$/.test(w)) return "l";
+  if (/^(millilitres?|milliliters?|ml)$/.test(w)) return "ml";
+  if (/^(pounds?|lbs?)$/.test(w)) return "lb";
+  if (/^(fluid ounces?|fl ?ozs?|flozs?)$/.test(w)) return "fl oz";
+  if (/^(ounces?|ozs?)$/.test(w)) return "oz";
+  if (/^(pints?|pts?)$/.test(w)) return "pint";
+  return normaliseUnit(w);
+}
+
+function methodFamily(u) {
+  if (["g", "kg", "oz", "lb"].includes(u)) return "weight";
+  if (["ml", "l", "fl oz", "pint"].includes(u)) return "volume";
+  return u;
+}
+
+function replaceMethodMeasures(text, system) {
+  // Weights and volumes written in the method, not spoons or cups.
+  const METRIC_UNITS = "kilograms?|kgs?|grammes?|grams?|gms?|g|litres?|liters?|millilitres?|milliliters?|ml";
+  const IMP_UNITS = "pounds|pound|lbs|lb|fluid ounces|fluid ounce|fl\\.?\\s*ozs?|flozs?|ounces|ounce|ozs|oz|pints|pint|pts|pt";
+  let s = text;
+  // v31: dual listings such as 225g / 8oz, 225g (8oz) or 8oz (225g) collapse to one value.
+  const dual = new RegExp(
+    METHOD_LOOKBEHIND + "(" + METHOD_NUM + ")\\s*(" + METRIC_UNITS + "|" + IMP_UNITS + ")(?![a-z])\\s*(?:\\/|\\(|\\[)\\s*(" + METHOD_NUM + ")\\s*(" + METRIC_UNITS + "|" + IMP_UNITS + ")(?![a-z])(?:\\s*(\\)|\\]))?",
+    "gi"
+  );
+  s = s.replace(dual, (match, n1, u1, n2, u2) => {
+    const a = methodUnitOf(u1);
+    const b = methodUnitOf(u2);
+    if (methodFamily(a) !== methodFamily(b)) return match;
+    const aMetric = ["g", "kg", "ml", "l"].includes(a);
+    const bMetric = ["g", "kg", "ml", "l"].includes(b);
+    if (aMetric === bMetric) return match;
+    const pick = system === IMPERIAL ? (aMetric ? [n2, u2] : [n1, u1]) : (aMetric ? [n1, u1] : [n2, u2]);
+    const unit = methodUnitOf(pick[1]);
+    const conv = convertQuantity(methodQty(pick[0]), unit, system);
+    return formatQuantity(conv.quantity, conv.unit);
+  });
+  const sourceUnits = system === IMPERIAL ? METRIC_UNITS : IMP_UNITS;
+  s = s.replace(methodUnitRegex(sourceUnits), (match, n) => {
+    const unitWord = match.slice(String(n).length).trim();
+    const unit = methodUnitOf(unitWord);
+    const qty = methodQty(n);
+    const conv = convertQuantity(qty, unit, system);
+    if (normaliseUnit(conv.unit) === unit && Number(conv.quantity) === qty) return match;
+    return formatQuantity(conv.quantity, conv.unit);
+  });
+  return s;
+}
 
 /** Compact unit list for the edit form. Imported units map here where possible. */
 export const UNIT_CHOICES = [

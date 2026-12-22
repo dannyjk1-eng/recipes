@@ -1040,3 +1040,28 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 .plan-pick-row select { flex: 1 1 10rem; min-width: 0; max-width: 100%; }
 .plan-add-another { }
 .shared-plan-recipes .plan-recipe-row { justify-content: flex-start; }
+
+/* ---- v32: source website links and Sync recipes ---- */
+.source-box { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0 0.6rem; padding: 0.45rem 0.65rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 0.9rem; max-width: 100%; }
+.source-box-label { font-weight: 600; color: var(--muted); }
+.source-link { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.recipe-card-wrap { position: relative; }
+.recipe-card-wrap > .recipe-card { padding-bottom: 2.1rem; }
+.card-source-link { position: absolute; left: 0.9rem; bottom: 0.55rem; max-width: calc(100% - 1.8rem); font-size: 0.8rem; color: var(--accent); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.1rem 0; }
+.recent-picked-card .recent-add-plan { margin-bottom: 1.4rem; }
+.share-fallback-bar { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.sync-share-fallback { margin: 0.2rem 0 0.6rem; }
+.sync-preview p { margin: 0 0 0.5rem; }
+.sync-counts { margin: 0 0 0.6rem; padding-left: 1.2rem; }
+.sync-counts li { margin: 0.15rem 0; }
+.sync-safe { font-weight: 600; color: var(--accent); }
+.sync-new-list { margin-top: 0.3rem; }
+.sync-new-list ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+.sync-none { margin: 0; font-weight: 600; align-self: center; }
+
+/* v32: Sync recipes sits on its own compact row under the topbar so the Recipes heading isn't squeezed at 360px. */
+.sync-row { display: flex; justify-content: flex-end; margin: 0 0 0.5rem; }
+.sync-row .sync-recipes-btn { min-height: 38px; }
+/* v32: let the "N saved" count drop under a long heading (Stocks & sauces) instead of cutting the heading with "…". */
+.recipes-topbar .recipes-title { flex-wrap: wrap; row-gap: 0; }
+.recipes-topbar .recipes-title h1 { max-width: 100%; }

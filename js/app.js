@@ -18,6 +18,7 @@ import * as groups from "./recipe-groups.js";
 import * as planReply from "./plan-reply.js";
 import * as addSection from "./add-section.js";
 import * as planWeek from "./plan-week.js";
+import * as librarySync from "./library-sync.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -281,6 +282,7 @@ window.addEventListener("hashchange", async () => {
   state.servings = null;
   state.flash = "";
   state.recipeShareFallback = "";
+  state.syncShareFallback = "";
   if (routeFromHash().view !== "recipes" && !/bundlez?=/.test(location.hash) && routeFromHash().view !== "import") state.recentNotice = null;
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
@@ -492,7 +494,7 @@ function render() {
 
 function viewHtml(route) {
   switch (route.view) {
-    case "recipes": return recipesView();
+    case "recipes": return route.id === "sync" ? librarySyncView() : recipesView();
     case "recipe": return recipeView(route.id);
     case "edit": return editView(route.id);
     case "add": return addView();
@@ -1091,7 +1093,7 @@ function recipesView() {
         }
         const tick = recentMap[r.id];
         if (tick) {
-          return `
+          return recipeCardWithSource(`
         <div class="card recipe-card recent-picked-card">
           <a class="recent-picked-link" href="#/recipe/${r.id}">
             ${recipeThumbHtml(r)}
@@ -1101,15 +1103,15 @@ function recipesView() {
           </a>
           <p class="recent-picked-badge"><span class="recent-tick" aria-hidden="true">✓</span> Picked by ${escapeHtml(String(tick.by || "").trim() || "your partner")}</p>
           <button type="button" class="btn btn-small btn-primary recent-add-plan" data-action="recent-add-to-plan" data-id="${escapeHtml(r.id)}">Add to plan</button>
-        </div>`;
+        </div>`, r);
         }
-        return `
+        return recipeCardWithSource(`
         <a class="card recipe-card" href="#/recipe/${r.id}" style="display:block;text-decoration:none;color:inherit">
           ${recipeThumbHtml(r)}
           <h2>${escapeHtml(r.title)}</h2>
           <div class="muted">${escapeHtml(recipeCardMeta(r))}</div>
           ${onTheGoCardExtras(r)}
-        </a>`;
+        </a>`, r);
       }).join("")
     : (section === "base"
       ? `<p class="empty">No stocks, sauces or spice mixes yet. Add your own combination and method, then link it from a meal.</p>`
@@ -1169,7 +1171,9 @@ function recipesView() {
         ${headerActions}
       </div>
     </header>
+    ${selectMode ? "" : `<div class="sync-row"><button type="button" class="btn btn-small sync-recipes-btn" data-action="sync-recipes" title="Send your recipes to someone so they can merge them">Sync recipes</button></div>`}
     ${flashHtml()}
+    ${syncFallbackHtml()}
     ${state.recentNotice && state.recentNotice.text ? `<div class="banner recent-notice" role="status"><p>${escapeHtml(state.recentNotice.text)}</p></div>` : ""}
     ${state.recentNotice && state.recentNotice.incomplete ? `<section class="card link-cutoff" role="alert"><p>To get every pick, copy Mariska's whole message and paste it here.</p><form data-cutoff-paste><textarea id="cutoff-paste-input" rows="3" placeholder="Paste the whole picks message here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Paste the whole picks message"></textarea><button type="submit" class="btn btn-primary">Read picks</button></form></section>` : ""}
     <input type="search" id="recipe-search" class="recipes-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
@@ -1267,6 +1271,172 @@ function componentIdsFromUses(uses) {
   return ids;
 }
 
+
+/* ---- v32: source website links ---- */
+function sourceBoxHtml(recipe, info) {
+  if (info && info.kind === "baby") return "";
+  const href = librarySync.sourceHref(recipe.source_url || recipe.sourceUrl);
+  const host = librarySync.sourceHost(href);
+  if (!href || !host) return "";
+  return `<div class="source-box"><span class="source-box-label">Source:</span> <a class="source-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)} <span aria-hidden="true">↗</span></a></div>`;
+}
+
+function cardSourceLinkHtml(recipe) {
+  const href = librarySync.sourceHref(recipe.source_url || recipe.sourceUrl);
+  const host = librarySync.sourceHost(href);
+  if (!href || !host) return "";
+  return `<a class="card-source-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" aria-label="Open source website ${escapeHtml(host)} for ${escapeHtml(recipe.title)}">${escapeHtml(host)} <span aria-hidden="true">↗</span></a>`;
+}
+
+function recipeCardWithSource(cardHtml, recipe) {
+  const link = cardSourceLinkHtml(recipe);
+  if (!link) return cardHtml;
+  return `<div class="recipe-card-wrap">${cardHtml}${link}</div>`;
+}
+
+
+/* ---- v32: one-tap "Sync recipes" merge link ---- */
+
+async function buildLibrarySyncShare() {
+  await refresh();
+  const payload = librarySync.buildLibrarySyncPayload(state.recipes, String(state.settings?.choose_from || "").trim());
+  const z = await swipe.encodeBundleZ(payload);
+  const longUrl = `${swipe.APP_BASE_URL}#/add?bundlez=${z}`;
+  const shortId = z.length <= librarySync.SHORT_MAX_Z ? await createShortLink(z) : "";
+  const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
+  const n = payload.recipes.length;
+  const text = `My recipes (${n}) — open this link in Recipe App to add any you don't have yet. Nothing on your phone gets deleted:\n${url}`;
+  return { payload, z, url, short: Boolean(shortId), text, count: n };
+}
+
+async function shareLibrarySync(btn) {
+  state.syncShareFallback = "";
+  if (btn) btn.disabled = true;
+  let built;
+  try {
+    built = await buildLibrarySyncShare();
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    state.flash = "Couldn't make the sync link. Try again.";
+    render();
+    return;
+  }
+  if (btn) btn.disabled = false;
+  if (!built.count) {
+    state.flash = "You have no recipes to sync yet.";
+    render();
+    return;
+  }
+  if (!built.short && built.z.length > librarySync.LONG_LINK_MAX) {
+    state.flash = navigator.onLine === false
+      ? "You're offline, so the sync link can't be made. Try again when you're online."
+      : "The sync link couldn't be made right now. Try again in a moment.";
+    render();
+    return;
+  }
+  const linkNote = built.short ? "" : " The short link couldn't be made, so the longer compressed link is included.";
+  if (canShareText()) {
+    try {
+      await navigator.share({ title: "Sync recipes", text: built.text });
+      state.flash = "Sync link ready to send." + linkNote;
+    } catch (err) {
+      if (err && err.name === "AbortError") { state.flash = ""; render(); return; }
+      state.syncShareFallback = built.text;
+      state.flash = "Send the sync link with one of these buttons." + linkNote;
+    }
+  } else {
+    let copied = false;
+    try { await navigator.clipboard.writeText(built.text); copied = true; } catch { copied = false; }
+    state.syncShareFallback = built.text;
+    state.flash = (copied ? "Sync message copied. You can also send it on WhatsApp." : "Send the sync link with one of these buttons.") + linkNote;
+  }
+  render();
+}
+
+function syncFallbackHtml() {
+  if (!state.syncShareFallback) return "";
+  return `<div class="share-fallback-bar sync-share-fallback">
+      <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.syncShareFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      <button type="button" class="btn" data-action="sync-share-copy">Copy message</button>
+    </div>`;
+}
+
+async function openLibrarySync(parsed) {
+  await refresh();
+  const incoming = parsed.recipes.filter((r) => r && typeof r === "object" && String(r.title || "").trim());
+  const plan = librarySync.planLibraryMerge(incoming, state.recipes);
+  state.librarySync = { recipes: incoming, from: String(parsed.from || "").trim().slice(0, 40), plan, merging: false };
+  await storage.clearPendingShare();
+  if (location.hash === "#/recipes/sync") render();
+  else go("/recipes/sync");
+  return true;
+}
+
+function librarySyncView() {
+  const ls = state.librarySync;
+  if (!ls) return `<header class="topbar"><h1>Sync shared recipes</h1></header><p class="empty">Open a Sync recipes link to see it here.</p><p><a class="btn" href="#/recipes">Go to Recipes</a></p>`;
+  const total = ls.plan.total;
+  const nNew = ls.plan.news.length;
+  const dup = ls.plan.duplicates.length;
+  const newList = ls.plan.news.length
+    ? `<details class="sync-new-list"><summary>See the ${nNew} new recipe${nNew === 1 ? "" : "s"}</summary><ul>${ls.plan.news.map((r) => `<li>${escapeHtml(r.title)}</li>`).join("")}</ul></details>`
+    : "";
+  return `
+    <header class="topbar"><div>
+      <h1>Sync shared recipes</h1>
+      ${ls.from ? `<div class="sub">From ${escapeHtml(ls.from)}</div>` : ""}
+    </div></header>
+    ${flashHtml()}
+    <section class="card sync-preview">
+      <p class="sync-total"><strong>${total}</strong> recipe${total === 1 ? "" : "s"} in this link</p>
+      <ul class="sync-counts">
+        <li><strong>${nNew}</strong> new — will be added</li>
+        <li><strong>${dup}</strong> already on this phone — will be skipped</li>
+      </ul>
+      <p class="sync-safe">Nothing on your phone will be deleted.</p>
+      ${newList}
+    </section>
+    <div class="toolbar">
+      ${nNew
+        ? `<button type="button" class="btn btn-primary" data-action="library-sync-merge" ${ls.merging ? "disabled" : ""}>Merge ${nNew} new recipe${nNew === 1 ? "" : "s"}</button>`
+        : `<p class="sync-none">All recipes are already on your phone.</p>`}
+      <a class="btn" href="#/recipes">${nNew ? "Cancel" : "Back to Recipes"}</a>
+    </div>`;
+}
+
+/** Add only the new recipes. Never deletes or changes anything already on this phone. */
+async function mergeLibrarySync() {
+  const ls = state.librarySync;
+  if (!ls || ls.merging) return;
+  ls.merging = true;
+  await refresh();
+  // Re-check against what is on the phone now, in case something changed since the preview.
+  const plan = librarySync.planLibraryMerge(ls.recipes, state.recipes);
+  const existingIds = new Set(state.recipes.map((r) => r.id));
+  let added = 0;
+  for (const r of plan.news) {
+    const draft = draftFromParsed(r, "sync");
+    const id = r.id && !existingIds.has(r.id) ? String(r.id) : undefined;
+    const saved = await storage.saveRecipe({
+      ...draft,
+      ...(id ? { id } : {}),
+      kind: r.kind || draft.kind || "meal",
+      ...(Array.isArray(r.componentIds) ? { componentIds: r.componentIds } : {}),
+      ...(Array.isArray(r.groupMethods) && Array.isArray(r.groupTypes) ? { groupMethods: r.groupMethods, groupTypes: r.groupTypes, groupTagsManual: Boolean(r.groupTagsManual) } : {}),
+    });
+    const sid = saved && typeof saved === "object" ? saved.id : saved;
+    if (sid) existingIds.add(sid);
+    added += 1;
+  }
+  const skipped = plan.total - added;
+  await refresh();
+  state.librarySync = null;
+  const msg = librarySync.mergeFlash(added, skipped);
+  if (location.hash === "#/recipes") render();
+  else go("/recipes");
+  setTimeout(() => { state.flash = msg; render(); }, 0);
+}
+
 function recipeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
   if (!recipe) return recipeNotFoundHtml();
@@ -1283,7 +1453,6 @@ function recipeView(id) {
   const subBits = [
     info.kind === "baby" ? (info.ageLabel || storage.babyStageLabel(info.stageId) || "Weaning recipe")
       : (info.kind === "base" ? storage.kindLabel(recipe) : ((recipe.tags || []).join(" · ") || "Untagged")),
-    recipe.source_url ? (info.kind === "baby" ? "" : "from a link") : "",
   ].filter(Boolean);
   const babySourceHtml = info.kind === "baby"
     ? `<p class="weaning-recipe-source">${recipe.source_url ? `Source: <a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener">${escapeHtml(recipe.source_url)}</a>` : "Source not recorded."}${info.checkedDate ? ` · Checked ${escapeHtml(info.checkedDate)}` : ""}</p>`
@@ -1329,6 +1498,7 @@ function recipeView(id) {
     ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
     <div class="recipe-top-share"><button type="button" class="btn btn-small" data-action="share-recipe">Share recipe</button></div>
+    ${sourceBoxHtml(recipe, info)}
     ${state.recipeShareFallback ? `<div class="choose-fallback recipe-share-fallback">
       <a class="btn" href="${escapeHtml(swipe.whatsappHref(state.recipeShareFallback))}" target="_blank" rel="noopener">Send on WhatsApp</a>
       <button type="button" class="btn" data-action="recipe-share-copy">Copy message</button>
@@ -3681,6 +3851,19 @@ async function handleAction(action, btn, e) {
     go("/recipes");
     return;
   }
+  if (action === "sync-recipes") {
+    await shareLibrarySync(btn);
+    return;
+  }
+  if (action === "sync-share-copy") {
+    try { await navigator.clipboard.writeText(state.syncShareFallback || ""); state.flash = "Sync message copied."; } catch { state.flash = "Could not copy. Press and hold the message to copy it."; }
+    render();
+    return;
+  }
+  if (action === "library-sync-merge") {
+    await mergeLibrarySync();
+    return;
+  }
   if (action === "share-recipe") {
     await shareRecipeShort(btn);
     return;
@@ -4472,6 +4655,9 @@ async function openBundlePayload(parsed, extra = {}) {
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.planShare === true) {
     await openSharedPlan(parsed);
     return true;
+  }
+  if (librarySync.isLibrarySync(parsed)) {
+    return openLibrarySync(parsed);
   }
   const list = bundleRecipeList(parsed);
   if (list) {

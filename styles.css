@@ -1065,3 +1065,23 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 /* v32: let the "N saved" count drop under a long heading (Stocks & sauces) instead of cutting the heading with "…". */
 .recipes-topbar .recipes-title { flex-wrap: wrap; row-gap: 0; }
 .recipes-topbar .recipes-title h1 { max-width: 100%; }
+
+/* v33: Saved items */
+.saved-items-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.saved-search { width: 100%; margin: 0 0 0.6rem; }
+.saved-new { margin-bottom: 0.4rem; }
+.saved-new input { min-width: 0; }
+.saved-note { margin: 0.1rem 0 0.4rem; font-size: 0.85rem; }
+.saved-actions { align-items: center; margin: 0.3rem 0 0.6rem; }
+.saved-count { font-size: 0.85rem; }
+.saved-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.saved-row {
+  display: flex; align-items: center; gap: 0.4rem;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px;
+  padding: 0.15rem 0.3rem 0.15rem 0.7rem; min-height: 48px;
+}
+.saved-row.is-selected { border-color: var(--accent); }
+.saved-pick { display: flex; align-items: center; gap: 0.65rem; flex: 1 1 auto; min-width: 0; margin: 0; color: inherit; font-size: 1rem; cursor: pointer; }
+.saved-pick input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
+.saved-name { overflow-wrap: anywhere; }
+.saved-remove { flex: 0 0 auto; }

@@ -4,6 +4,7 @@
  */
 
 import { autoGroupTags, needsAutoTags } from "./recipe-groups.js";
+import * as savedItems from "./saved-items.js";
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
 
 const DB_NAME = "djk-recipes";
@@ -493,7 +494,73 @@ export async function addItemsToList(items, sourceTitle, options = {}) {
     });
     added.push(row);
   }
+  // v33: remember everything added to the shopping list in Saved items.
+  try { await rememberSavedItems(added); } catch { /* Saved items must never block adding to the list */ }
   return added;
+}
+
+/* ---- v33: Saved items (stored in meta so backups include them) ---------- */
+
+async function readSaved() {
+  return savedItems.normaliseSaved(await getMeta(savedItems.SAVED_ITEMS_META, null));
+}
+
+async function writeSaved(saved) {
+  await setMeta(savedItems.SAVED_ITEMS_META, saved);
+  return saved;
+}
+
+async function savedOptions() {
+  const settings = await getSettings();
+  return { aliases: await getShopAliases(), skipWater: settings?.skip_water_ice !== false };
+}
+
+/** Remember list items / names in Saved items (automatic: removed items stay removed). */
+export async function rememberSavedItems(raws) {
+  const saved = await readSaved();
+  if (!saved.seeded) return saved; // first open seeds from recipes, list and weekly template
+  const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
+  const { saved: next, added } = savedItems.addCandidates(saved, candidates);
+  return added ? writeSaved(next) : saved;
+}
+
+/** Load Saved items, seeding once from saved recipes, the current list and the weekly template. */
+export async function getSavedItems() {
+  let saved = await readSaved();
+  if (saved.seeded) return saved;
+  const raws = [];
+  for (const r of await listRecipes()) for (const ing of r.ingredients || []) raws.push({ name: ing.name, aisle: ing.aisle });
+  for (const item of await getAll("shopping_list_items")) raws.push({ name: item.name, aisle: item.aisle });
+  const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
+  saved = savedItems.addCandidates(saved, candidates).saved;
+  saved.seeded = true;
+  return writeSaved(saved);
+}
+
+/** Manually save a new item to Saved items (brings back a removed item). */
+export async function saveSavedItem(name) {
+  const saved = await getSavedItems();
+  const candidates = savedItems.tidySavedCandidates([{ name }], await savedOptions());
+  if (!candidates.length) return { saved, added: 0, item: null };
+  const { saved: next, added } = savedItems.addCandidates(saved, candidates, { manual: true });
+  await writeSaved(next);
+  return { saved: next, added, item: candidates[0] };
+}
+
+export async function removeSavedItem(key) {
+  const saved = await getSavedItems();
+  return writeSaved(savedItems.removeSaved(saved, key));
+}
+
+/** Add chosen Saved items to the current shopping list at the top under Added. */
+export async function addSavedItemsToList(keys) {
+  const saved = await getSavedItems();
+  const want = new Set((keys || []).map((k) => String(k)));
+  const chosen = savedItems.sortSaved(saved.items.filter((i) => want.has(i.key)));
+  if (!chosen.length) return [];
+  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other" }));
+  // Newest first under Added: add in reverse so the first chosen ends up on top.
+  return addItemsToList(rows.reverse(), "", { manual: true });
 }
 
 export async function clearTickedItems() {

@@ -31,6 +31,7 @@ const ASSETS = [
   "./js/add-section.js",
   "./js/plan-week.js",
   "./js/library-sync.js",
+  "./js/saved-items.js",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",

@@ -19,6 +19,7 @@ import * as planReply from "./plan-reply.js";
 import * as addSection from "./add-section.js";
 import * as planWeek from "./plan-week.js";
 import * as librarySync from "./library-sync.js";
+import * as savedItems from "./saved-items.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -216,6 +217,7 @@ async function boot() {
   }
   await loadSuggestionBatches();
   state.settings = await storage.getSettings();
+  if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
   try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = { seeded: false, ids: [] }; }
   await rememberRecipesSegment();
   await refresh();
@@ -287,6 +289,8 @@ window.addEventListener("hashchange", async () => {
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
   await rememberRecipesSegment();
+  // v33: hash changes don't reload state, so load Saved items when its screen opens.
+  if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
   render();
 });
 
@@ -512,6 +516,7 @@ function viewHtml(route) {
     case "settings": return moreView();
     case "weaning": return weaningView(route);
     case "list":
+      return route.id === "saved" ? savedItemsView() : listView();
     default: return listView();
   }
 }
@@ -554,6 +559,76 @@ function skippedNote(skipped) {
   if (!skipped.length) return "";
   const names = [...new Set(skipped.map((i) => String(i.name || "").toLowerCase()))].join(", ");
   return ` Left off ${names} (change in More).`;
+}
+
+
+/* ---- v33: Saved items picker ------------------------------------------ */
+
+function savedPickState() {
+  if (!state.savedPick) state.savedPick = { query: "", selected: new Set(), note: "" };
+  return state.savedPick;
+}
+
+function savedRowsHtml(items, query, selected) {
+  const shown = savedItems.filterSaved(items, query);
+  if (!items.length) return `<p class="empty">No saved items yet. Save one above, or add something to your shopping list.</p>`;
+  if (!shown.length) return `<p class="empty">No saved items match “${escapeHtml(query)}”.</p>`;
+  return shown.map((it) => `
+      <div class="saved-row${selected.has(it.key) ? " is-selected" : ""}">
+        <label class="saved-pick">
+          <input type="checkbox" data-saved-key="${escapeHtml(it.key)}" ${selected.has(it.key) ? "checked" : ""}>
+          <span class="saved-name">${escapeHtml(it.name)}</span>
+        </label>
+        <button type="button" class="item-remove saved-remove" data-action="saved-remove" data-key="${escapeHtml(it.key)}" aria-label="Remove ${escapeHtml(it.name)} from Saved items"><span aria-hidden="true">×</span></button>
+      </div>`).join("");
+}
+
+function savedAddLabel(n) {
+  return n ? `Add selected (${n})` : "Add selected";
+}
+
+function savedItemsView() {
+  const pick = savedPickState();
+  const items = state.savedItems?.items || [];
+  const n = pick.selected.size;
+  return `
+    <header class="topbar saved-topbar">
+      <div>
+        <h1>Saved items</h1>
+        <div class="sub">${items.length} saved · tick items to add to your list</div>
+      </div>
+      <a class="btn btn-small" href="#/list">Back</a>
+    </header>
+    ${flashHtml()}
+    <input type="search" id="saved-search" class="saved-search" value="${escapeHtml(pick.query)}" placeholder="Search saved items" aria-label="Search saved items" autocomplete="off">
+    <form class="quick-add saved-new" data-form="saved-save">
+      <input type="text" name="item" placeholder="Save a new item, e.g. bin bags" aria-label="Save a new item" autocomplete="off">
+      <button class="btn" type="submit">Save</button>
+    </form>
+    ${pick.note ? `<p class="muted saved-note" role="status">${escapeHtml(pick.note)}</p>` : ""}
+    <div class="toolbar saved-actions">
+      <button type="button" class="btn btn-primary" data-action="saved-add-selected" ${n ? "" : "disabled"}>${savedAddLabel(n)}</button>
+      <span class="muted saved-count">${items.length} item${items.length === 1 ? "" : "s"}</span>
+    </div>
+    <div class="saved-list" id="saved-list">
+      ${savedRowsHtml(items, pick.query, pick.selected)}
+    </div>
+  `;
+}
+
+async function loadSavedItems() {
+  try { state.savedItems = await storage.getSavedItems(); } catch { state.savedItems = state.savedItems || savedItems.emptySaved(); }
+}
+
+function refreshSavedListDom() {
+  const pick = savedPickState();
+  const list = document.getElementById("saved-list");
+  if (list) list.innerHTML = savedRowsHtml(state.savedItems?.items || [], pick.query, pick.selected);
+  const btn = document.querySelector('[data-action="saved-add-selected"]');
+  if (btn) {
+    btn.textContent = savedAddLabel(pick.selected.size);
+    btn.disabled = pick.selected.size === 0;
+  }
 }
 
 function listView() {
@@ -602,6 +677,7 @@ function listView() {
       <button class="btn" data-action="clear-all"${merged.length ? "" : " disabled"}>Clear all</button>
       <button class="btn" data-action="save-weekly">Save as weekly</button>
       <button class="btn" data-action="load-weekly">Load weekly</button>
+      <a class="btn saved-items-btn" href="#/list/saved">Saved items</a>
     </div>
     ${body}
   `;
@@ -3700,6 +3776,30 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "saved-remove") {
+    const key = btn.getAttribute("data-key") || "";
+    state.savedItems = await storage.removeSavedItem(key);
+    const pick = savedPickState();
+    pick.selected.delete(key);
+    pick.note = "";
+    render();
+    return;
+  }
+  if (action === "saved-add-selected") {
+    const pick = savedPickState();
+    const keys = [...pick.selected];
+    if (!keys.length) return;
+    const added = await storage.addSavedItemsToList(keys);
+    pick.selected = new Set();
+    pick.query = "";
+    pick.note = "";
+    await refresh();
+    const msg = `Added ${added.length} saved item${added.length === 1 ? "" : "s"} to the top of your list.`;
+    go("/list");
+    // hashchange clears the flash, so show the message after the navigation.
+    setTimeout(() => { state.flash = msg; render(); }, 0);
+    return;
+  }
   if (action === "load-weekly") {
     const loaded = await storage.loadWeeklyTemplate();
     state.flash = loaded ? "Weekly list loaded." : "No weekly list has been saved yet.";
@@ -5011,6 +5111,15 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  if (e.target && e.target.matches("input[data-saved-key]")) {
+    const pick = savedPickState();
+    const key = e.target.getAttribute("data-saved-key");
+    if (e.target.checked) pick.selected.add(key);
+    else pick.selected.delete(key);
+    e.target.closest(".saved-row")?.classList.toggle("is-selected", e.target.checked);
+    refreshSavedListDom();
+    return;
+  }
   if (e.target && e.target.matches("select.item-aisle")) {
     const ids = (e.target.getAttribute("data-ids") || "").split(",").filter(Boolean);
     const aisle = e.target.value;
@@ -5199,6 +5308,20 @@ function onSubmit(e) {
       render();
     });
   }
+  if (kind === "saved-save") {
+    const value = form.item.value.trim();
+    if (!value) return;
+    storage.saveSavedItem(value).then(async (res) => {
+      const pick = savedPickState();
+      if (!res.item) pick.note = "That item isn't saved (water and ice are left off the list).";
+      else if (!res.added) pick.note = `${res.item.name} is already in Saved items.`;
+      else pick.note = `Saved ${res.item.name}.`;
+      state.savedItems = res.saved;
+      form.item.value = "";
+      render();
+    });
+    return;
+  }
   if (kind === "add-pantry") {
     const name = form.name.value.trim();
     if (!name) return;
@@ -5227,6 +5350,12 @@ function onLocationKeydown(e) {
 }
 
 function onInput(e) {
+  if (e.target && e.target.id === "saved-search") {
+    // v33: filter in place so the search box keeps focus and the typed text.
+    savedPickState().query = e.target.value;
+    refreshSavedListDom();
+    return;
+  }
   if (e.target && e.target.classList && e.target.classList.contains("plan-location-new")) {
     if (e.target.hasAttribute("data-edit")) state.planLocEditDraft = e.target.value;
     else if (state.planLocAdd) state.planLocAdd.draft = e.target.value;

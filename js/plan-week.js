@@ -208,3 +208,76 @@ export function locationDropdownOptions(saved, dayLocation) {
   }
   return { options, selected };
 }
+
+/* ---- v34: breakfast, lunch and dinner slots, and typed meals ---- */
+
+export const MEAL_SLOTS = ["breakfast", "lunch", "dinner"];
+export const SLOT_LABEL = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
+
+export function cleanMealText(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+function cleanEntry(e) {
+  if (!e || typeof e !== "object") return null;
+  if (e.t === "m") {
+    const text = cleanMealText(e.text);
+    return text ? { t: "m", text } : null;
+  }
+  if (e.t === "r" && typeof e.id === "string" && e.id) return { t: "r", id: e.id };
+  return null;
+}
+
+/**
+ * Read a day's slots. Older rows (recipe_id / recipe_ids, no slots) are all dinner.
+ * If an older app changed the dinner recipes afterwards, the legacy ids win for dinner recipes,
+ * and typed dinner meals are kept.
+ * @param {object|null} row
+ * @param {(row:object)=>string[]} legacyIds storage.dayRecipeIds
+ */
+export function readDaySlots(row, legacyIds) {
+  const out = { breakfast: [], lunch: [], dinner: [] };
+  if (!row) return out;
+  const legacy = legacyIds(row);
+  const raw = row.slots && typeof row.slots === "object" && !Array.isArray(row.slots) ? row.slots : null;
+  if (!raw) {
+    out.dinner = legacy.map((id) => ({ t: "r", id }));
+    return out;
+  }
+  for (const s of MEAL_SLOTS) out[s] = (Array.isArray(raw[s]) ? raw[s] : []).map(cleanEntry).filter(Boolean);
+  const dinnerIds = out.dinner.filter((e) => e.t === "r").map((e) => e.id);
+  if (legacy.join("|") !== dinnerIds.join("|")) {
+    const typed = out.dinner.filter((e) => e.t === "m");
+    out.dinner = [...legacy.map((id) => ({ t: "r", id })), ...typed];
+  }
+  return out;
+}
+
+/** Put slots on a row, mirroring dinner recipe ids into recipe_id / recipe_ids for older apps. */
+export function writeDaySlots(row, slots) {
+  const next = { ...row };
+  const clean = {};
+  for (const s of MEAL_SLOTS) clean[s] = (slots[s] || []).map(cleanEntry).filter(Boolean);
+  const dinnerIds = [...new Set(clean.dinner.filter((e) => e.t === "r").map((e) => e.id))];
+  next.recipe_id = dinnerIds[0] || "";
+  if (dinnerIds.length > 1) next.recipe_ids = dinnerIds;
+  else delete next.recipe_ids;
+  if (!dinnerIds.length) next.notes = "";
+  if (clean.breakfast.length || clean.lunch.length || clean.dinner.some((e) => e.t === "m")) next.slots = clean;
+  else delete next.slots;
+  return next;
+}
+
+export function slotHasEntries(slots) {
+  return MEAL_SLOTS.some((s) => (slots[s] || []).length);
+}
+
+/** All recipe ids on a day, across slots, in breakfast → lunch → dinner order. */
+export function slotRecipeIds(slots) {
+  return MEAL_SLOTS.flatMap((s) => (slots[s] || []).filter((e) => e.t === "r").map((e) => e.id));
+}
+
+export function entryLabel(e, titleOf) {
+  if (!e) return "";
+  return e.t === "m" ? e.text : (titleOf(e.id) || "");
+}

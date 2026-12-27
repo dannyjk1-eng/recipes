@@ -5,6 +5,7 @@
 
 import { autoGroupTags, needsAutoTags } from "./recipe-groups.js";
 import * as savedItems from "./saved-items.js";
+import { readDaySlots, writeDaySlots, slotHasEntries, cleanMealText, MEAL_SLOTS } from "./plan-week.js";
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
 
 const DB_NAME = "djk-recipes";
@@ -698,74 +699,55 @@ async function dayRow(weekStart, day) {
 /** v30: add a recipe to a day (appends). The same recipe isn't added twice to one day. */
 export async function addMealToDay(weekStart, day, recipeId) {
   if (!recipeId) return null;
-  const existing = await dayRow(weekStart, day);
-  const ids = dayRecipeIds(existing);
-  if (ids.includes(recipeId)) return existing;
-  const row = withDayRecipes({ ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" }, [...ids, recipeId]);
-  return put("meal_plans", row);
+  return addSlotEntry(weekStart, day, "dinner", { id: recipeId });
 }
 
 /** v30: swap the recipe at `index` on a day for another recipe. Other recipes on the day stay. */
 export async function swapMealOnDay(weekStart, day, index, recipeId) {
   const existing = await dayRow(weekStart, day);
-  const ids = dayRecipeIds(existing);
-  if (!existing || index < 0 || index >= ids.length || !recipeId) return existing;
-  const next = ids.map((id, i) => (i === index ? recipeId : id));
-  return put("meal_plans", withDayRecipes(existing, next));
+  if (!existing || !recipeId) return existing;
+  const slots = rowSlots(existing);
+  const positions = slots.dinner.map((e, i) => (e.t === "r" ? i : -1)).filter((i) => i >= 0);
+  if (index < 0 || index >= positions.length) return existing;
+  slots.dinner = slots.dinner.map((e, i) => (i === positions[index] ? { t: "r", id: recipeId } : e));
+  return saveDaySlots(weekStart, day, existing, slots);
 }
 
 /** v30: remove the recipe at `index` from a day. Keeps the others and the day's location. */
 export async function removeMealFromDay(weekStart, day, index) {
   const existing = await dayRow(weekStart, day);
   if (!existing) return null;
-  const ids = dayRecipeIds(existing);
-  const next = ids.filter((_, i) => i !== index);
-  if (!next.length && !existing.location) {
-    await remove("meal_plans", existing.id);
-    return null;
-  }
-  return put("meal_plans", withDayRecipes(existing, next));
+  const slots = rowSlots(existing);
+  const positions = slots.dinner.map((e, i) => (e.t === "r" ? i : -1)).filter((i) => i >= 0);
+  if (index < 0 || index >= positions.length) return existing;
+  slots.dinner = slots.dinner.filter((_, i) => i !== positions[index]);
+  return saveDaySlots(weekStart, day, existing, slots);
 }
 
 /** v30: replace a whole day's recipes (used when saving a shared plan). Keeps the location. */
 export async function setDayRecipes(weekStart, day, recipeIds) {
+  // v34: replaces the dinner recipes; breakfast, lunch and typed dinner meals stay.
   const existing = await dayRow(weekStart, day);
-  const ids = (recipeIds || []).filter(Boolean);
-  if (!existing && !ids.length) return null;
-  if (existing && !ids.length && !existing.location) {
-    await remove("meal_plans", existing.id);
-    return null;
-  }
-  return put("meal_plans", withDayRecipes({ ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" }, ids));
+  const slots = rowSlots(existing);
+  const ids = [...new Set((recipeIds || []).filter(Boolean))];
+  slots.dinner = [...ids.map((id) => ({ t: "r", id })), ...slots.dinner.filter((e) => e.t === "m")];
+  return saveDaySlots(weekStart, day, existing, slots);
 }
 
 export async function setMeal(weekStart, day, recipeId, notes) {
-  const all = await getAll("meal_plans");
-  const existing = all.find((m) => m.week_start === weekStart && m.day === day);
-  const row = {
-    ...(existing || {}), // v28: keeps a day's location when the recipe changes
-    id: existing?.id || newId(),
-    week_start: weekStart,
-    day,
-    recipe_id: recipeId,
-    notes: notes || "",
-  };
-  delete row.recipe_ids; // v30: setting the day's recipe replaces the whole day
-  return put("meal_plans", row);
+  // v34: sets the dinner recipes; breakfast, lunch and typed dinner meals stay.
+  const existing = await dayRow(weekStart, day);
+  const slots = rowSlots(existing);
+  slots.dinner = [...(recipeId ? [{ t: "r", id: recipeId }] : []), ...slots.dinner.filter((e) => e.t === "m")];
+  const row = await saveDaySlots(weekStart, day, existing, slots);
+  if (row && notes) return put("meal_plans", { ...row, notes });
+  return row;
 }
 
 export async function clearMeal(weekStart, day) {
-  const all = await getAll("meal_plans");
-  const existing = all.find((m) => m.week_start === weekStart && m.day === day);
+  const existing = await dayRow(weekStart, day);
   if (!existing) return;
-  if (existing.location) {
-    // v28: clearing the recipe keeps the day's location.
-    const row = { ...existing, recipe_id: "", notes: "" };
-    delete row.recipe_ids; // v30
-    await put("meal_plans", row);
-    return;
-  }
-  await remove("meal_plans", existing.id);
+  await saveDaySlots(weekStart, day, existing, { breakfast: [], lunch: [], dinner: [] });
 }
 
 export async function getAisleOrder(shop) {
@@ -1355,7 +1337,7 @@ export async function setDayLocation(weekStart, day, location) {
     if (!loc) return null;
     return put("meal_plans", { id: newId(), week_start: weekStart, day, recipe_id: "", notes: "", location: loc });
   }
-  if (!loc && !dayRecipeIds(existing).length) {
+  if (!loc && !slotHasEntries(rowSlots(existing))) {
     await remove("meal_plans", existing.id);
     return null;
   }
@@ -1363,4 +1345,76 @@ export async function setDayLocation(weekStart, day, location) {
   if (loc) row.location = loc;
   else delete row.location;
   return put("meal_plans", row);
+}
+
+
+/* ---- v34: breakfast / lunch / dinner slots and typed meals ---- */
+
+export function rowSlots(row) {
+  return readDaySlots(row, dayRecipeIds);
+}
+
+function rowHasAnything(row) {
+  return Boolean(row && (slotHasEntries(rowSlots(row)) || row.location));
+}
+
+async function saveDaySlots(weekStart, day, existing, slots) {
+  const base = { ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" };
+  const row = writeDaySlots(base, slots);
+  if (!rowHasAnything(row)) {
+    if (existing) await remove("meal_plans", existing.id);
+    return null;
+  }
+  return put("meal_plans", row);
+}
+
+const slotName = (slot) => (MEAL_SLOTS.includes(slot) ? slot : "dinner");
+
+function entryFrom(entry) {
+  if (!entry) return null;
+  if (entry.t === "m" || entry.text != null) {
+    const text = cleanMealText(entry.text);
+    return text ? { t: "m", text } : null;
+  }
+  return entry.id ? { t: "r", id: String(entry.id) } : null;
+}
+
+/** Add a recipe ({id}) or typed meal ({text}) to a slot. The same recipe isn't added twice to one slot. */
+export async function addSlotEntry(weekStart, day, slot, entry) {
+  const s = slotName(slot);
+  const e = entryFrom(entry);
+  if (!e) return null;
+  const existing = await dayRow(weekStart, day);
+  const slots = rowSlots(existing);
+  if (e.t === "r" && slots[s].some((x) => x.t === "r" && x.id === e.id)) return existing;
+  slots[s] = [...slots[s], e];
+  return saveDaySlots(weekStart, day, existing, slots);
+}
+
+/** Replace the entry at `index` in a slot with a recipe or typed meal. */
+export async function setSlotEntry(weekStart, day, slot, index, entry) {
+  const s = slotName(slot);
+  const existing = await dayRow(weekStart, day);
+  const slots = rowSlots(existing);
+  const e = entryFrom(entry);
+  if (!existing || !e || index < 0 || index >= slots[s].length) return existing;
+  slots[s] = slots[s].map((x, i) => (i === index ? e : x));
+  return saveDaySlots(weekStart, day, existing, slots);
+}
+
+export async function removeSlotEntry(weekStart, day, slot, index) {
+  const s = slotName(slot);
+  const existing = await dayRow(weekStart, day);
+  if (!existing) return null;
+  const slots = rowSlots(existing);
+  slots[s] = slots[s].filter((_, i) => i !== index);
+  return saveDaySlots(weekStart, day, existing, slots);
+}
+
+/** Replace a day's slots entirely (shared plan save). Keeps the location. */
+export async function setDaySlots(weekStart, day, slots) {
+  const existing = await dayRow(weekStart, day);
+  const clean = {};
+  for (const s of MEAL_SLOTS) clean[s] = (slots?.[s] || []).map(entryFrom).filter(Boolean);
+  return saveDaySlots(weekStart, day, existing, clean);
 }

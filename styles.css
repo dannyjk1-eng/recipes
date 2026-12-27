@@ -1085,3 +1085,23 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 .saved-pick input { width: 22px; height: 22px; min-height: 0; flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
 .saved-name { overflow-wrap: anywhere; }
 .saved-remove { flex: 0 0 auto; }
+
+/* v34: breakfast, lunch and dinner slots, typed meals */
+.plan-slots-toggle { margin-left: 0.6rem; }
+.plan-location-bar { flex-wrap: wrap; row-gap: 0.3rem; }
+.plan-slot { margin-top: 0.45rem; }
+.plan-slot-label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.plan-slot-picker { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.35rem; min-width: 0; }
+.plan-slot-picker select { width: 100%; min-width: 0; }
+.plan-slot-picker > .btn { align-self: flex-start; }
+.plan-typed-form { display: flex; gap: 0.35rem; align-items: center; min-width: 0; }
+.plan-typed-form input { flex: 1 1 auto; min-width: 0; width: auto; min-height: 40px; padding: 0.45rem 0.6rem; }
+.plan-typed-form .btn { flex: 0 0 auto; }
+.plan-typed-meal { font-style: italic; }
+.plan-slot-add-links { display: flex; gap: 0.9rem; margin-top: 0.4rem; flex-wrap: wrap; }
+.plan-slot-open { font-size: 0.85rem; padding: 0.2rem 0; }
+.plan-slot-tag { display: inline-block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-right: 0.3rem; }
+.plan-single-add { gap: 0.35rem; }
+.shared-plan-slots .plan-slot:first-child { margin-top: 0.3rem; }
+.shared-plan-slot-row { flex-wrap: wrap; }
+.shared-plan-slot-row .shared-plan-recipe-inline { flex: 1 1 100%; margin-top: 0.15rem; }

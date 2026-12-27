@@ -2380,7 +2380,7 @@ function picksCardHtml() {
   const pick = currentWeeklyPick();
   if (!pick) return "";
   const recipes = pickRecipes(pick);
-  const planned = new Set((state._meals || []).flatMap((m) => storage.dayRecipeIds(m)));
+  const planned = new Set((state._meals || []).flatMap((m) => planWeek.slotRecipeIds(storage.rowSlots(m))));
   const items = recipes.map((r) => `<li class="picks-item">
         <a class="picks-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a>
         ${planned.has(r.id)
@@ -2505,14 +2505,35 @@ async function buildPlanShare(week, includeShopping) {
   const meals = await storage.getWeekPlan(week);
   const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
   const recipes = [];
+  const idxOf = (recipe) => { let idx = recipes.findIndex((r) => r.id === recipe.id); if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; } return idx; };
+  const recipeOf = (id) => state.recipes.find((r) => r.id === id) || null;
   const days = DAYS.map((day) => {
     const meal = byDay[day];
-    const list = dayRecipes(meal);
+    const slots = storage.rowSlots(meal);
     const location = planWeek.cleanLocation(meal?.location);
-    if (!list.length) return { day, title: "", location, more: [] };
-    const idxOf = (recipe) => { let idx = recipes.findIndex((r) => r.id === recipe.id); if (idx < 0) { recipes.push(recipe); idx = recipes.length - 1; } return idx; };
-    const [first, ...rest] = list;
-    return { day, title: first.title, r: idxOf(first), location, more: rest.map((r) => ({ title: r.title, r: idxOf(r) })) };
+    // Dinner recipes stay in title/more so older apps still read the plan.
+    const dinnerRecipes = slots.dinner.filter((e) => e.t === "r").map((e) => recipeOf(e.id)).filter(Boolean);
+    const [first, ...rest] = dinnerRecipes;
+    const shared = {};
+    let usesSlots = false;
+    for (const slot of planWeek.MEAL_SLOTS) {
+      shared[slot] = slots[slot].map((e) => {
+        if (e.t === "m") return { m: e.text };
+        const r = recipeOf(e.id);
+        return r ? { title: r.title, r: idxOf(r) } : null;
+      }).filter(Boolean);
+      if (slot !== "dinner" && shared[slot].length) usesSlots = true;
+      if (slots[slot].some((e) => e.t === "m")) usesSlots = true;
+    }
+    return {
+      day,
+      title: first ? first.title : "",
+      r: first ? idxOf(first) : -1,
+      location,
+      more: rest.map((r) => ({ title: r.title, r: idxOf(r) })),
+      slots: usesSlots || shared.breakfast.length || shared.lunch.length ? shared : null,
+      labels: Object.fromEntries(planWeek.MEAL_SLOTS.map((slot) => [slot, slots[slot].map(slotEntryLabel).filter(Boolean)])),
+    };
   });
   const shopping = includeShopping ? await planShoppingLines(week) : [];
   const from = String(state.settings?.choose_from || "Danny").trim() || "Danny";
@@ -2523,7 +2544,7 @@ async function buildPlanShare(week, includeShopping) {
     planId,
     weekStart: week,
     from,
-    days: days.map((d) => ({ ...(d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" }), ...(d.more && d.more.length ? { more: d.more } : {}), ...(d.location ? { location: d.location } : {}) })),
+    days: days.map((d) => ({ ...(d.title ? { day: d.day, title: d.title, r: d.r } : { day: d.day, title: "" }), ...(d.more && d.more.length ? { more: d.more } : {}), ...(d.location ? { location: d.location } : {}), ...(d.slots ? { slots: d.slots, v34: 1 } : {}) })),
     recipes: recipes.map(planRecipeForBundle),
     ...(shopping.length ? { shopping } : {}),
   };
@@ -2532,13 +2553,22 @@ async function buildPlanShare(week, includeShopping) {
   const shortId = await createShortLink(z);
   const url = shortId ? swipe.shortLinkFor(swipe.APP_BASE_URL, shortId) : longUrl;
   const lines = [`Weekly meal plan from ${from}`, `${swipe.weekLabel(week)}`, ""];
-  for (const d of days) lines.push(planWeek.planDayLine(PLAN_DAY_SHORT[d.day], [d.title, ...(d.more || []).map((m) => m.title)].filter(Boolean).join(" + "), d.location));
+  for (const d of days) {
+    const short = PLAN_DAY_SHORT[d.day];
+    if (d.slots) {
+      const parts = planWeek.MEAL_SLOTS.filter((slot) => d.labels[slot].length).map((slot) => `${planWeek.SLOT_LABEL[slot]}: ${d.labels[slot].join(" + ")}`);
+      lines.push(planWeek.planDayLine(short, parts.join("; "), d.location));
+    } else {
+      lines.push(planWeek.planDayLine(short, [d.title, ...(d.more || []).map((m) => m.title)].filter(Boolean).join(" + "), d.location));
+    }
+  }
   if (shopping.length) {
     lines.push("", "Shopping list:");
     for (const s of shopping) lines.push(`- ${s}`);
   }
   lines.push("", "Open the plan with the full recipes:", url);
-  return { payload, planId, days, text: lines.join("\n"), url, short: Boolean(shortId), planned: days.filter((d) => d.title || d.location).length };
+  const planned = days.filter((d) => d.title || d.location || d.slots).length;
+  return { payload, planId, days, text: lines.join("\n"), url, short: Boolean(shortId), planned };
 }
 
 async function shareWeeklyPlan(week) {
@@ -2680,7 +2710,7 @@ function planReviewHtml(viewWeek) {
         <button type="button" class="btn" data-action="plan-reply-seen" data-week="${escapeHtml(week)}">OK</button>
       </section>`;
   }
-  const current = !otherWeek ? Object.fromEntries((state._meals || []).map((m) => [m.day, dayTitles(m)])) : null;
+  const current = !otherWeek ? Object.fromEntries((state._meals || []).map((m) => [m.day, dinnerTitles(m)])) : null;
   const rows = (rec.changes || []).map((c) => {
     const known = c.action === "swap" ? planReply.findExistingRecipe(c.recipe || { title: c.toTitle }, state.recipes, similar.findSimilar) : null;
     const extra = [];
@@ -2733,7 +2763,10 @@ async function decidePlanChange(week, day, decision) {
       else await storage.setMeal(week, day, res.id);
       msg = `${day}: ${res.title}${res.added ? " (added to Recipes)" : ""}.`;
     } else {
-      await storage.clearMeal(week, day);
+      // v34: clear the dinner the suggestion was about; breakfast and lunch stay.
+      const meal = (await storage.getWeekPlan(week)).find((m) => m.day === day);
+      const slots = storage.rowSlots(meal);
+      await storage.setDaySlots(week, day, { ...slots, dinner: [] });
       msg = `${day} cleared.`;
     }
   } else {
@@ -2759,12 +2792,13 @@ function sharedPlanEditDayHtml(sp, d, i) {
   const e = sp.edits[d.day] || {};
   const changed = replyEditChanged(e);
   const swapped = e.action === "swap" ? state.recipes.find((r) => r.id === e.recipeId) : null;
-  const allTitles = sharedDayTitles(d);
+  const allTitles = sharedDayAllTitles(d);
   const shownTitle = e.action === "swap" && swapped ? swapped.title : e.action === "clear" ? "" : allTitles;
+  const slotted = sharedSlotsUsed(d) && !e.action;
   return `
-      <div class="plan-day shared-plan-day${changed ? " is-changed" : shownTitle ? " is-planned" : ""}" data-day="${escapeHtml(d.day)}">
+      <div class="plan-day shared-plan-day${changed ? " is-changed" : shownTitle || sharedDayHasMeals(d) ? " is-planned" : ""}" data-day="${escapeHtml(d.day)}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}${changed ? ` <span class="changed-tag">Changed</span>` : ""}</strong>
-        ${sharedDayTitlesHtml(d, shownTitle, e.action)}
+        ${slotted ? sharedSlotsHtml(d) : sharedDayTitlesHtml(d, shownTitle, e.action)}
         ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
         ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(allTitles || "nothing")}</div>` : ""}
         <div class="toolbar">
@@ -2772,7 +2806,7 @@ function sharedPlanEditDayHtml(sp, d, i) {
             <option value="">${d.title ? "Swap for one of my recipes" : "Add one of my recipes"}</option>
             ${planPickerRecipes(swapped).map((r) => `<option value="${r.id}" ${swapped && swapped.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
           </select>
-          ${d.title && e.action !== "clear" ? `<button type="button" class="btn" data-action="reply-clear" data-day="${escapeHtml(d.day)}">Clear</button>` : ""}
+          ${sharedDayHasMeals(d) && e.action !== "clear" ? `<button type="button" class="btn" data-action="reply-clear" data-day="${escapeHtml(d.day)}">Clear</button>` : ""}
           ${changed ? `<button type="button" class="btn" data-action="reply-undo" data-day="${escapeHtml(d.day)}">Undo</button>` : ""}
         </div>
         <input type="text" class="reply-note" data-day="${escapeHtml(d.day)}" maxlength="140" value="${escapeHtml(e.note || "")}" placeholder="Add a note for ${escapeHtml(d.day)}" aria-label="Note for ${escapeHtml(d.day)}">
@@ -2814,7 +2848,8 @@ async function sendPlanReply(status) {
     edits[day] = { action: e.action === "swap" && r ? "swap" : e.action === "clear" ? "clear" : "", recipe: r ? planRecipeForBundle(r) : null, note: e.note || "" };
   }
   // v30: a day with several recipes is named by all of them in the reply ("Chilli + Rice").
-  const replyDays = sp.days.map((d) => ({ ...d, title: sharedDayTitles(d) }));
+  // v34: the day's dinner (recipes and typed meals) is what a suggestion refers to.
+  const replyDays = sp.days.map((d) => ({ ...d, title: d.hasSlots && d.slots ? d.slots.dinner.map((x) => x.title).filter(Boolean).join(" + ") : sharedDayTitles(d) }));
   const payload = planReply.buildReplyPayload({ planId: sp.planId, weekStart: sp.weekStart, from: sp.from, by: replyName(), days: replyDays, edits, status });
   if (status !== "approved" && !payload.changes.length) {
     state.flash = "Make a change first: swap or clear a day, or add a note.";
@@ -2865,7 +2900,24 @@ async function openSharedPlan(parsed) {
       return m.title || mr ? { title: String(m.title || mr.title || ""), recipe: mr } : null;
     }).filter(Boolean);
     const title = String(d.title || "");
-    return { day, title, recipe, more: title || recipe ? more : [], location: planWeek.cleanLocation(d.location) };
+    // v34: breakfast / lunch / dinner with typed meals. Older links have no slots: everything is dinner.
+    let slots = null;
+    if (d.slots && typeof d.slots === "object" && !Array.isArray(d.slots)) {
+      slots = {};
+      for (const slot of planWeek.MEAL_SLOTS) {
+        slots[slot] = (Array.isArray(d.slots[slot]) ? d.slots[slot] : []).map((m) => {
+          if (!m || typeof m !== "object") return null;
+          if (typeof m.m === "string") { const text = planWeek.cleanMealText(m.m); return text ? { title: text, recipe: null, typed: true } : null; }
+          const mi = Number.isInteger(m.r) ? m.r : recipes.findIndex((r) => titleKey(r.title) === titleKey(m.title));
+          const mr = mi >= 0 ? recipes[mi] || null : null;
+          return m.title || mr ? { title: String(m.title || mr.title || ""), recipe: mr, typed: false } : null;
+        }).filter(Boolean);
+      }
+    } else {
+      const dinner = title || recipe ? [{ title: title || recipe.title || "", recipe, typed: false }, ...more.map((m) => ({ ...m, typed: false }))] : [];
+      slots = { breakfast: [], lunch: [], dinner };
+    }
+    return { day, title, recipe, more: title || recipe ? more : [], location: planWeek.cleanLocation(d.location), slots, hasSlots: Boolean(d.slots) };
   });
   state.sharedPlan = {
     planId: String(parsed.planId || ""),
@@ -2892,11 +2944,11 @@ function sharedPlanView() {
   if (!sp) return `<header class="topbar"><h1>Shared plan</h1></header><p class="empty">Open a shared weekly plan link to see it here.</p><p><a class="btn" href="#/plan">Go to Plan</a></p>`;
   const editing = sp.mode === "edit";
   const rows = editing ? sp.days.map((d, i) => sharedPlanEditDayHtml(sp, d, i)).join("") : sp.days.map((d, i) => `
-      <div class="plan-day shared-plan-day${d.title ? " is-planned" : ""}">
+      <div class="plan-day shared-plan-day${sharedDayHasMeals(d) ? " is-planned" : ""}">
         <strong>${escapeHtml(d.day)} · ${escapeHtml(formatDateUK(addDays(sp.weekStart, i)))}</strong>
-        ${sharedDayTitlesHtml(d, d.title, "")}
+        ${sharedSlotsUsed(d) ? sharedSlotsHtml(d, { withRecipes: true }) : sharedDayTitlesHtml(d, d.title, "")}
         ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
-        ${sharedDayRecipes(d).filter((x) => x.recipe).map((x) => `<details class="shared-plan-recipe"><summary>See recipe${(d.more || []).length ? ": " + escapeHtml(x.title) : ""}</summary>
+        ${sharedSlotsUsed(d) ? "" : sharedAllRecipes(d).filter((x) => x.recipe).map((x) => `<details class="shared-plan-recipe"><summary>See recipe${(d.more || []).length || (d.hasSlots && sharedAllRecipes(d).length > 1) ? ": " + escapeHtml(x.title) : ""}</summary>
           <p class="muted">Serves ${escapeHtml(String(x.recipe.servings || 4))}</p>
           <h3>Ingredients</h3>
           <ul>${(x.recipe.ingredients || []).map((ing) => `<li>${escapeHtml([ing.quantity ?? "", ing.unit || "", ing.name || ""].join(" ").replace(/\s+/g, " ").trim())}</li>`).join("")}</ul>
@@ -2941,9 +2993,26 @@ async function saveSharedPlan() {
       await storage.setDayLocation(sp.weekStart, d.day, d.location);
       located += 1;
     }
+    if (d.hasSlots && d.slots) {
+      // v34: save every slot, typed meals included (replaces that day).
+      const slots = {};
+      let n = 0;
+      for (const slot of planWeek.MEAL_SLOTS) {
+        slots[slot] = d.slots[slot].map((x) => {
+          if (x.typed) return { t: "m", text: x.title };
+          const id = x.recipe ? idFor.get(x.recipe) : null;
+          return id ? { t: "r", id } : null;
+        }).filter(Boolean);
+        n += slots[slot].length;
+      }
+      if (!n) continue;
+      await storage.setDaySlots(sp.weekStart, d.day, slots);
+      planned += n;
+      continue;
+    }
     const ids = sharedDayRecipes(d).map((x) => (x.recipe ? idFor.get(x.recipe) : null)).filter(Boolean);
     if (!ids.length) continue;
-    // v30: save every recipe on the day (replaces that day, as before).
+    // v30: save every recipe on the day (replaces that day, as before). Older links only carry dinner.
     await storage.setDayRecipes(sp.weekStart, d.day, ids);
     planned += ids.length;
   }
@@ -2971,16 +3040,63 @@ async function saveSharedPlan() {
 /* ---- v30: several recipes per day on Plan ---- */
 /** Recipes planned on a day row, in order (older rows have a single recipe_id). */
 function dayRecipes(meal) {
-  return storage.dayRecipeIds(meal).map((id) => state.recipes.find((r) => r.id === id)).filter(Boolean);
+  // v34: recipes from breakfast, lunch and dinner (typed meals are labels only).
+  return planWeek.slotRecipeIds(storage.rowSlots(meal)).map((id) => state.recipes.find((r) => r.id === id)).filter(Boolean);
+}
+function dayHasAnything(meal) {
+  return Boolean(meal && planWeek.slotHasEntries(storage.rowSlots(meal)));
 }
 function dayTitles(meal) {
   return dayRecipes(meal).map((r) => r.title).join(" + ");
+}
+/** v34: dinner titles only, matching what shared plans and replies call the day's meal. */
+function dinnerTitles(meal) {
+  return storage.rowSlots(meal).dinner.filter((e) => e.t === "r").map((e) => (state.recipes.find((r) => r.id === e.id) || {}).title || "").filter(Boolean).join(" + ");
 }
 /** Recipes on a shared-plan day: [{ title, recipe }]. */
 function sharedDayRecipes(d) {
   if (!d || !(d.title || d.recipe)) return [];
   return [{ title: d.title || (d.recipe && d.recipe.title) || "", recipe: d.recipe || null }, ...(d.more || [])];
 }
+function sharedSlotsUsed(d) {
+  return Boolean(d && d.slots && (d.hasSlots || d.slots.breakfast.length || d.slots.lunch.length));
+}
+function sharedDayHasMeals(d) {
+  if (!d) return false;
+  if (d.slots && planWeek.MEAL_SLOTS.some((slot) => d.slots[slot].length)) return true;
+  return Boolean(d.title);
+}
+function sharedRecipeDetailsHtml(x, label) {
+  return `<details class="shared-plan-recipe shared-plan-recipe-inline"><summary>See recipe${label ? ": " + escapeHtml(x.title) : ""}</summary>
+              <p class="muted">Serves ${escapeHtml(String(x.recipe.servings || 4))}</p>
+              <h3>Ingredients</h3>
+              <ul>${(x.recipe.ingredients || []).map((ing) => `<li>${escapeHtml([ing.quantity ?? "", ing.unit || "", ing.name || ""].join(" ").replace(/\s+/g, " ").trim())}</li>`).join("")}</ul>
+              <h3>Method</h3>
+              <div class="shared-plan-method">${escapeHtml(Array.isArray(x.recipe.method) ? x.recipe.method.join("\n") : String(x.recipe.method || "")).replace(/\n/g, "<br>")}</div>
+            </details>`;
+}
+
+/** v34: slots on a received plan; each recipe's "See recipe" sits directly under that recipe, inside its slot. */
+function sharedSlotsHtml(d, { withRecipes = false } = {}) {
+  if (!sharedSlotsUsed(d)) return "";
+  const many = sharedAllRecipes(d).filter((x) => x.recipe).length > 1;
+  return `<div class="shared-plan-slots">${planWeek.MEAL_SLOTS.filter((slot) => d.slots[slot].length).map((slot) => `
+          <div class="plan-slot plan-slot-${slot}"><div class="plan-slot-label">${planWeek.SLOT_LABEL[slot]}</div>
+            <ul class="plan-day-recipes shared-plan-recipes">${d.slots[slot].map((x) => `<li class="plan-recipe-row shared-plan-slot-row"><span class="plan-recipe-title${x.typed ? " plan-typed-meal" : ""}">${escapeHtml(x.title)}</span>${withRecipes && !x.typed && x.recipe ? sharedRecipeDetailsHtml(x, many) : ""}</li>`).join("")}</ul>
+          </div>`).join("")}</div>`;
+}
+function sharedAllRecipes(d) {
+  if (d && d.slots && d.hasSlots) return planWeek.MEAL_SLOTS.flatMap((slot) => d.slots[slot]).filter((x) => !x.typed);
+  return sharedDayRecipes(d);
+}
+function sharedDayAllTitles(d) {
+  if (d && d.slots && d.hasSlots) {
+    const parts = planWeek.MEAL_SLOTS.filter((slot) => d.slots[slot].length).map((slot) => `${planWeek.SLOT_LABEL[slot]}: ${d.slots[slot].map((x) => x.title).join(" + ")}`);
+    return parts.join("; ");
+  }
+  return sharedDayTitles(d);
+}
+
 function sharedDayTitles(d) {
   return sharedDayRecipes(d).map((x) => x.title).filter(Boolean).join(" + ");
 }
@@ -3100,59 +3216,153 @@ function planWeekHeaderHtml(week) {
     </div>`;
 }
 
+/* ---- v34: meal slots and typed meals on Plan ---- */
+
+function mealSlotsOn() {
+  return state.settings?.plan_meal_slots !== false;
+}
+
+function slotOf(value) {
+  return planWeek.MEAL_SLOTS.includes(value) ? value : "dinner";
+}
+
+function slotEntryLabel(e) {
+  if (e.t === "m") return e.text;
+  const r = state.recipes.find((x) => x.id === e.id);
+  return r ? r.title : "";
+}
+
+/** Recipe picker plus a box to type your own meal, for one slot. */
+function slotPickerHtml(day, slot, label, { cancel = true, index = null, value = "" } = {}) {
+  const dd = escapeHtml(day);
+  const ss = escapeHtml(slot);
+  const idx = index == null ? "" : ` data-index="${index}"`;
+  return `<div class="plan-slot-picker">
+          <select data-action="plan-slot-pick" data-day="${dd}" data-slot="${ss}"${idx} aria-label="${escapeHtml(label)}">
+            <option value="">${escapeHtml(label)}</option>
+            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
+          </select>
+          <form class="plan-typed-form" data-form="plan-typed" data-day="${dd}" data-slot="${ss}"${idx}>
+            <input type="text" name="meal" maxlength="80" value="${escapeHtml(value)}" placeholder="Or type your own meal" aria-label="Type a meal for ${dd} ${escapeHtml(planWeek.SLOT_LABEL[slot])}" autocomplete="off">
+            <button type="submit" class="btn btn-small btn-primary">${index == null ? "Add" : "Save"}</button>
+          </form>
+          ${cancel ? `<button type="button" class="btn btn-small" data-action="plan-pick-cancel" data-day="${dd}">Cancel</button>` : ""}
+        </div>`;
+}
+
+function slotEntriesHtml(day, slot, entries, pick) {
+  const dd = escapeHtml(day);
+  const ss = escapeHtml(slot);
+  if (!entries.length) return "";
+  return `<ul class="plan-day-recipes">${entries.map((e, idx) => {
+    const label = slotEntryLabel(e);
+    if (!label) return "";
+    const editing = pick && pick.slot === slot && pick.mode === "edit" && pick.index === idx;
+    const swapping = pick && pick.slot === slot && pick.mode === "swap" && pick.index === idx;
+    const title = e.t === "m"
+      ? `<span class="plan-recipe-title plan-typed-meal">${escapeHtml(label)}</span>`
+      : `<a class="plan-recipe-title" href="#/recipe/${escapeHtml(e.id)}">${escapeHtml(label)}</a>`;
+    const btns = e.t === "m"
+      ? `<button type="button" class="btn btn-small" data-action="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Edit ${escapeHtml(label)} on ${dd}">Edit</button>`
+      : `<button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Swap ${escapeHtml(label)} on ${dd}">Swap</button>`;
+    return `
+          <li class="plan-recipe-row">
+            ${title}
+            <span class="plan-recipe-btns">
+              ${btns}
+              <button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Remove ${escapeHtml(label)} from ${dd}">×</button>
+            </span>
+          </li>
+          ${swapping ? `<li class="plan-pick-row">${slotPickerHtml(day, slot, "Swap for…", { index: idx })}</li>` : ""}
+          ${editing ? `<li class="plan-pick-row"><form class="plan-typed-form" data-form="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}"><input type="text" name="meal" maxlength="80" value="${escapeHtml(label)}" aria-label="Edit meal" autocomplete="off"><button type="submit" class="btn btn-small btn-primary">Save</button><button type="button" class="btn btn-small" data-action="plan-pick-cancel">Cancel</button></form></li>` : ""}`;
+  }).join("")}
+        </ul>`;
+}
+
+function slotAddHtml(day, slot, entries, pick) {
+  if (pick && pick.slot === slot && pick.mode === "add") {
+    return `<div class="plan-pick-row">${slotPickerHtml(day, slot, "Add another recipe…")}</div>`;
+  }
+  if (!entries.length) {
+    return slotPickerHtml(day, slot, "Choose a recipe", { cancel: false });
+  }
+  return `<div class="toolbar"><button type="button" class="btn btn-small plan-add-another" data-action="plan-add-another" data-day="${escapeHtml(day)}" data-slot="${escapeHtml(slot)}">+ Add another</button></div>`;
+}
+
 function planView(params) {
   const week = params.get("week") || mondayIso();
   const meals = state._meals || [];
   const showLocations = Boolean(state.settings?.plan_show_location);
+  const slotsOn = mealSlotsOn();
   const byDay = Object.fromEntries(meals.map((m) => [m.day, m]));
   const replyRec = (state.planReplies || {})[week] || null;
   const who = (replyRec && replyRec.by) || partnerName();
   const days = DAYS.map((day, i) => {
     const meal = byDay[day];
-    const list = dayRecipes(meal);
+    const slots = storage.rowSlots(meal);
     const date = formatDateUK(addDays(week, i));
     const pend = replyRec ? planReply.pendingChanges(replyRec).find((c) => c.day === day) : null;
     const location = planWeek.cleanLocation(meal?.location);
     const note = replyRec && replyRec.notes ? replyRec.notes[day] : "";
-    const pick = state.planPick && state.planPick.day === day ? state.planPick : null;
+    const pick = state.planPick && state.planPick.day === day ? { ...state.planPick, slot: slotOf(state.planPick.slot) } : null;
     const dd = escapeHtml(day);
-    let body;
-    if (!list.length) {
-      body = `
-        <div><span class='muted'>No recipe</span></div>`;
-    } else {
-      body = `
-        <ul class="plan-day-recipes">${list.map((r, idx) => `
-          <li class="plan-recipe-row">
-            <a class="plan-recipe-title" href="#/recipe/${escapeHtml(r.id)}">${escapeHtml(r.title)}</a>
-            <span class="plan-recipe-btns">
-              <button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-index="${idx}" aria-label="Swap ${escapeHtml(r.title)} on ${dd}">Swap</button>
-              <button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-index="${idx}" aria-label="Remove ${escapeHtml(r.title)} from ${dd}">×</button>
-            </span>
-          </li>
-          ${pick && pick.mode === "swap" && pick.index === idx ? `<li class="plan-pick-row toolbar">${planPickerHtml(day, "Swap for…")}</li>` : ""}`).join("")}
-        </ul>`;
-    }
-    let picker = "";
-    if (!list.length) {
-      picker = `<div class="toolbar">
-          <select data-action="set-meal" data-day="${dd}" aria-label="Recipe for ${dd}">
-            <option value="">Choose a recipe</option>
-            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
-          </select>
+    const planned = planWeek.slotHasEntries(slots);
+    let body = "";
+    if (slotsOn) {
+      for (const slot of planWeek.MEAL_SLOTS) {
+        const entries = slots[slot];
+        const opened = state.planSlotOpen && state.planSlotOpen[`${day}:${slot}`];
+        const picking = pick && pick.slot === slot;
+        if (slot !== "dinner" && !entries.length && !opened && !picking) continue;
+        body += `
+        <div class="plan-slot plan-slot-${slot}" data-slot="${slot}">
+          <div class="plan-slot-label">${planWeek.SLOT_LABEL[slot]}</div>
+          ${slotEntriesHtml(day, slot, entries, pick)}
+          ${slotAddHtml(day, slot, entries, pick)}
         </div>`;
-    } else if (pick && pick.mode === "add") {
-      picker = `<div class="toolbar plan-pick-row">${planPickerHtml(day, "Add another recipe…")}</div>`;
+      }
+      const hidden = ["breakfast", "lunch"].filter((slot) => !slots[slot].length && !(state.planSlotOpen && state.planSlotOpen[`${day}:${slot}`]) && !(pick && pick.slot === slot));
+      if (hidden.length) {
+        body += `<div class="plan-slot-add-links">${hidden.map((slot) => `<button type="button" class="link-btn plan-slot-open" data-action="plan-slot-open" data-day="${dd}" data-slot="${slot}">+ ${planWeek.SLOT_LABEL[slot]}</button>`).join("")}</div>`;
+      }
     } else {
-      picker = `<div class="toolbar"><button type="button" class="btn btn-small plan-add-another" data-action="plan-add-another" data-day="${dd}">+ Add another</button></div>`;
+      // Single view: every meal of the day together, with its slot label when it isn't dinner.
+      const flat = [];
+      for (const slot of planWeek.MEAL_SLOTS) slots[slot].forEach((e, idx) => flat.push({ slot, e, idx }));
+      if (flat.length) {
+        body += `<ul class="plan-day-recipes">${flat.map(({ slot, e, idx }) => {
+          const label = slotEntryLabel(e);
+          if (!label) return "";
+          const ss = slot;
+          const editing = pick && pick.slot === slot && pick.mode === "edit" && pick.index === idx;
+          const swapping = pick && pick.slot === slot && pick.mode === "swap" && pick.index === idx;
+          const tag = slot !== "dinner" || slots.breakfast.length || slots.lunch.length ? `<span class="plan-slot-tag">${planWeek.SLOT_LABEL[slot]}</span> ` : "";
+          const title = e.t === "m" ? `<span class="plan-recipe-title plan-typed-meal">${escapeHtml(label)}</span>` : `<a class="plan-recipe-title" href="#/recipe/${escapeHtml(e.id)}">${escapeHtml(label)}</a>`;
+          const btn = e.t === "m"
+            ? `<button type="button" class="btn btn-small" data-action="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Edit ${escapeHtml(label)} on ${dd}">Edit</button>`
+            : `<button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Swap ${escapeHtml(label)} on ${dd}">Swap</button>`;
+          return `
+          <li class="plan-recipe-row">${tag}${title}<span class="plan-recipe-btns">${btn}<button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Remove ${escapeHtml(label)} from ${dd}">×</button></span></li>
+          ${swapping ? `<li class="plan-pick-row">${slotPickerHtml(day, slot, "Swap for…", { index: idx })}</li>` : ""}
+          ${editing ? `<li class="plan-pick-row"><form class="plan-typed-form" data-form="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}"><input type="text" name="meal" maxlength="80" value="${escapeHtml(label)}" aria-label="Edit meal" autocomplete="off"><button type="submit" class="btn btn-small btn-primary">Save</button><button type="button" class="btn btn-small" data-action="plan-pick-cancel">Cancel</button></form></li>` : ""}`;
+        }).join("")}</ul>`;
+      } else {
+        body += `<div><span class='muted'>No recipe</span></div>`;
+      }
+      if (pick && pick.mode === "add") {
+        body += `<div class="plan-pick-row">${slotPickerHtml(day, pick.slot, "Add another recipe…")}</div>`;
+      } else if (!flat.length) {
+        body += slotPickerHtml(day, "dinner", "Choose a recipe", { cancel: false });
+      } else {
+        body += `<div class="toolbar plan-single-add">${planWeek.MEAL_SLOTS.filter((slot) => slot === "dinner" || slots[slot].length || slots.breakfast.length || slots.lunch.length).map((slot) => `<button type="button" class="btn btn-small plan-add-another" data-action="plan-add-another" data-day="${dd}" data-slot="${slot}">+ ${slot === "dinner" && !(slots.breakfast.length || slots.lunch.length) ? "Add another" : planWeek.SLOT_LABEL[slot]}</button>`).join("")}</div>`;
+      }
     }
     return `
-      <div class="plan-day${list.length ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${dd}">
+      <div class="plan-day${planned ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${dd}">
         <strong>${dd} · ${escapeHtml(date)}</strong>${body}
         ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
         ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
         ${showLocations ? planLocationHtml(day, location) : (!showLocations && location ? `<div class="plan-day-location">📍 ${escapeHtml(location)}</div>` : "")}
-        ${picker}
       </div>`;
   }).join("");
   return `
@@ -3173,6 +3383,7 @@ function planView(params) {
     ${planWeekHeaderHtml(week)}
     <div class="plan-location-bar">
       <label class="plan-location-toggle"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> Show location</label>
+      <label class="plan-location-toggle plan-slots-toggle"><input type="checkbox" id="plan-meal-slots" ${slotsOn ? "checked" : ""}> Breakfast, lunch &amp; dinner</label>
       ${showLocations ? `<button type="button" class="plan-location-edit-link" data-action="plan-location-edit">${state.planLocEdit ? "Close list" : "Edit list"}</button>` : ""}
     </div>
     ${showLocations && state.planLocEdit ? planLocationEditHtml() : ""}
@@ -3554,7 +3765,7 @@ async function handleAction(action, btn, e) {
     const id = btn.getAttribute("data-id");
     const week = mondayIso();
     const meals = await storage.getWeekPlan(week);
-    const taken = new Set(meals.filter((m) => storage.dayRecipeIds(m).length).map((m) => m.day));
+    const taken = new Set(meals.filter((m) => dayHasAnything(m)).map((m) => m.day));
     const day = DAYS.find((d) => !taken.has(d));
     const recipe = state.recipes.find((r) => r.id === id);
     if (!day) {
@@ -3575,7 +3786,7 @@ async function handleAction(action, btn, e) {
     const id = btn.getAttribute("data-id");
     const week = currentRoute().params.get("week") || mondayIso();
     const meals = await storage.getWeekPlan(week);
-    const taken = new Set(meals.filter((m) => storage.dayRecipeIds(m).length).map((m) => m.day));
+    const taken = new Set(meals.filter((m) => dayHasAnything(m)).map((m) => m.day));
     const day = DAYS.find((d) => !taken.has(d));
     const recipe = state.recipes.find((r) => r.id === id);
     if (!day) {
@@ -4391,13 +4602,23 @@ async function handleAction(action, btn, e) {
     go("/plan?week=" + mondayIso(new Date(next + "T00:00:00")));
     return;
   }
+  if (action === "plan-slot-open") {
+    state.planSlotOpen = { ...(state.planSlotOpen || {}), [`${btn.getAttribute("data-day")}:${slotOf(btn.getAttribute("data-slot"))}`]: true };
+    render();
+    return;
+  }
+  if (action === "plan-typed-edit") {
+    state.planPick = { day: btn.getAttribute("data-day"), slot: slotOf(btn.getAttribute("data-slot")), mode: "edit", index: Number(btn.getAttribute("data-index")) };
+    render();
+    return;
+  }
   if (action === "plan-add-another") {
-    state.planPick = { day: btn.getAttribute("data-day"), mode: "add", index: -1 };
+    state.planPick = { day: btn.getAttribute("data-day"), slot: slotOf(btn.getAttribute("data-slot")), mode: "add", index: -1 };
     render();
     return;
   }
   if (action === "plan-swap") {
-    state.planPick = { day: btn.getAttribute("data-day"), mode: "swap", index: Number(btn.getAttribute("data-index")) };
+    state.planPick = { day: btn.getAttribute("data-day"), slot: slotOf(btn.getAttribute("data-slot")), mode: "swap", index: Number(btn.getAttribute("data-index")) };
     render();
     return;
   }
@@ -4408,7 +4629,8 @@ async function handleAction(action, btn, e) {
   }
   if (action === "plan-remove") {
     const week = currentRoute().params.get("week") || mondayIso();
-    await storage.removeMealFromDay(week, btn.getAttribute("data-day"), Number(btn.getAttribute("data-index")));
+    if (btn.hasAttribute("data-slot")) await storage.removeSlotEntry(week, btn.getAttribute("data-day"), slotOf(btn.getAttribute("data-slot")), Number(btn.getAttribute("data-index")));
+    else await storage.removeMealFromDay(week, btn.getAttribute("data-day"), Number(btn.getAttribute("data-index")));
     state.planPick = null;
     await noteManualPlanEdit(week);
     state._meals = await storage.getWeekPlan(week);
@@ -5261,6 +5483,31 @@ async function onChange(e) {
     render();
     return;
   }
+  if (e.target.id === "plan-meal-slots") {
+    await storage.saveSettings({ plan_meal_slots: e.target.checked });
+    state.planPick = null;
+    await refresh();
+    render();
+    return;
+  }
+  if (e.target.getAttribute("data-action") === "plan-slot-pick") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = e.target.getAttribute("data-day");
+    const slot = slotOf(e.target.getAttribute("data-slot"));
+    const recipeId = e.target.value;
+    const pick = state.planPick;
+    if (recipeId) {
+      if (e.target.hasAttribute("data-index") && pick && pick.mode === "swap") await storage.setSlotEntry(week, day, slot, Number(e.target.getAttribute("data-index")), { id: recipeId });
+      else await storage.addSlotEntry(week, day, slot, { id: recipeId });
+      await noteManualPlanEdit(week);
+      await clearRecentPickForPlan(recipeId);
+      await refresh();
+    }
+    state.planPick = null;
+    state._meals = await storage.getWeekPlan(week);
+    render();
+    return;
+  }
   if (e.target.getAttribute("data-action") === "plan-pick") {
     const week = currentRoute().params.get("week") || mondayIso();
     const day = e.target.getAttribute("data-day");
@@ -5298,6 +5545,25 @@ function onSubmit(e) {
   if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
   if (form.hasAttribute("data-cutoff-paste")) { void openPastedCutOffMessage(); return; } // v22
   const kind = form.getAttribute("data-form");
+  if (kind === "plan-typed" || kind === "plan-typed-edit") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = form.getAttribute("data-day");
+    const slot = slotOf(form.getAttribute("data-slot"));
+    const text = planWeek.cleanMealText(form.meal.value);
+    const pick = state.planPick;
+    void (async () => {
+      if (text) {
+        if (kind === "plan-typed-edit") await storage.setSlotEntry(week, day, slot, Number(form.getAttribute("data-index")), { text });
+        else if (form.hasAttribute("data-index") && pick && pick.mode === "swap") await storage.setSlotEntry(week, day, slot, Number(form.getAttribute("data-index")), { text });
+        else await storage.addSlotEntry(week, day, slot, { text });
+        await noteManualPlanEdit(week);
+      }
+      state.planPick = null;
+      state._meals = await storage.getWeekPlan(week);
+      render();
+    })();
+    return;
+  }
   if (kind === "quick-add") {
     const value = form.extra.value.trim();
     if (!value) return;

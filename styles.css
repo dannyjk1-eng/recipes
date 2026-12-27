@@ -1105,3 +1105,7 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 .shared-plan-slots .plan-slot:first-child { margin-top: 0.3rem; }
 .shared-plan-slot-row { flex-wrap: wrap; }
 .shared-plan-slot-row .shared-plan-recipe-inline { flex: 1 1 100%; margin-top: 0.15rem; }
+
+/* v35: Remove link beside Breakfast and Lunch headings on Plan */
+.plan-slot-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.plan-slot-remove { font-size: 0.78rem; padding: 0.1rem 0; }

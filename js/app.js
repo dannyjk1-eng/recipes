@@ -3311,17 +3311,17 @@ function planView(params) {
     if (slotsOn) {
       for (const slot of planWeek.MEAL_SLOTS) {
         const entries = slots[slot];
-        const opened = state.planSlotOpen && state.planSlotOpen[`${day}:${slot}`];
+        const opened = state.planSlotOpen && state.planSlotOpen[`${week}:${day}:${slot}`];
         const picking = pick && pick.slot === slot;
         if (slot !== "dinner" && !entries.length && !opened && !picking) continue;
         body += `
         <div class="plan-slot plan-slot-${slot}" data-slot="${slot}">
-          <div class="plan-slot-label">${planWeek.SLOT_LABEL[slot]}</div>
+          <div class="plan-slot-head"><div class="plan-slot-label">${planWeek.SLOT_LABEL[slot]}</div>${slot !== "dinner" ? `<button type="button" class="link-btn plan-slot-remove" data-action="plan-slot-remove" data-day="${dd}" data-slot="${slot}" aria-label="Remove ${planWeek.SLOT_LABEL[slot].toLowerCase()} from ${dd}">Remove</button>` : ""}</div>
           ${slotEntriesHtml(day, slot, entries, pick)}
           ${slotAddHtml(day, slot, entries, pick)}
         </div>`;
       }
-      const hidden = ["breakfast", "lunch"].filter((slot) => !slots[slot].length && !(state.planSlotOpen && state.planSlotOpen[`${day}:${slot}`]) && !(pick && pick.slot === slot));
+      const hidden = ["breakfast", "lunch"].filter((slot) => !slots[slot].length && !(state.planSlotOpen && state.planSlotOpen[`${week}:${day}:${slot}`]) && !(pick && pick.slot === slot));
       if (hidden.length) {
         body += `<div class="plan-slot-add-links">${hidden.map((slot) => `<button type="button" class="link-btn plan-slot-open" data-action="plan-slot-open" data-day="${dd}" data-slot="${slot}">+ ${planWeek.SLOT_LABEL[slot]}</button>`).join("")}</div>`;
       }
@@ -4603,7 +4603,28 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "plan-slot-open") {
-    state.planSlotOpen = { ...(state.planSlotOpen || {}), [`${btn.getAttribute("data-day")}:${slotOf(btn.getAttribute("data-slot"))}`]: true };
+    const openWeek = currentRoute().params.get("week") || mondayIso();
+    state.planSlotOpen = { ...(state.planSlotOpen || {}), [`${openWeek}:${btn.getAttribute("data-day")}:${slotOf(btn.getAttribute("data-slot"))}`]: true };
+    render();
+    return;
+  }
+  if (action === "plan-slot-remove") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = btn.getAttribute("data-day");
+    const slot = slotOf(btn.getAttribute("data-slot"));
+    if (slot === "dinner") return;
+    const meal = (await storage.getWeekPlan(week)).find((m) => m.day === day);
+    const slots = storage.rowSlots(meal);
+    const n = slots[slot].length;
+    const label = planWeek.SLOT_LABEL[slot].toLowerCase();
+    if (n && !window.confirm(`Remove ${label} from ${day}? ${n === 1 ? "The meal in it" : `All ${n} meals in it`} will be removed.`)) return;
+    if (n) {
+      await storage.setDaySlots(week, day, { ...slots, [slot]: [] });
+      await noteManualPlanEdit(week);
+    }
+    if (state.planSlotOpen) delete state.planSlotOpen[`${week}:${day}:${slot}`];
+    if (state.planPick && state.planPick.day === day && slotOf(state.planPick.slot) === slot) state.planPick = null;
+    state._meals = await storage.getWeekPlan(week);
     render();
     return;
   }
@@ -4629,7 +4650,16 @@ async function handleAction(action, btn, e) {
   }
   if (action === "plan-remove") {
     const week = currentRoute().params.get("week") || mondayIso();
-    if (btn.hasAttribute("data-slot")) await storage.removeSlotEntry(week, btn.getAttribute("data-day"), slotOf(btn.getAttribute("data-slot")), Number(btn.getAttribute("data-index")));
+    if (btn.hasAttribute("data-slot")) {
+      const rmDay = btn.getAttribute("data-day");
+      const rmSlot = slotOf(btn.getAttribute("data-slot"));
+      await storage.removeSlotEntry(week, rmDay, rmSlot, Number(btn.getAttribute("data-index")));
+      // v35: removing the last breakfast or lunch meal closes that slot again.
+      if (rmSlot !== "dinner" && state.planSlotOpen) {
+        const after = (await storage.getWeekPlan(week)).find((m) => m.day === rmDay);
+        if (!storage.rowSlots(after)[rmSlot].length) delete state.planSlotOpen[`${week}:${rmDay}:${rmSlot}`];
+      }
+    }
     else await storage.removeMealFromDay(week, btn.getAttribute("data-day"), Number(btn.getAttribute("data-index")));
     state.planPick = null;
     await noteManualPlanEdit(week);

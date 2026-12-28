@@ -19,6 +19,7 @@ import * as planReply from "./plan-reply.js";
 import * as addSection from "./add-section.js";
 import * as planWeek from "./plan-week.js";
 import * as librarySync from "./library-sync.js";
+import * as freezer from "./freezer.js";
 import * as savedItems from "./saved-items.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
@@ -82,7 +83,9 @@ function isBabyContext() {
 
 function navKey(view) {
   if (["list"].includes(view)) return "list";
-  if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "weaning";
+  if (view === "freezer") return "freezer";
+  // v36: Weaning moved off the bottom bar; it is reached from More.
+  if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "more";
   if (view === "picks") return "choose";
   if (view === "choose") return "choose";
   if (["recipes", "recipe", "add", "import", "edit", "hellofresh"].includes(view)) return "recipes";
@@ -218,6 +221,7 @@ async function boot() {
   await loadSuggestionBatches();
   state.settings = await storage.getSettings();
   if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
+  if (["freezer", "list"].includes(currentRoute().view)) await loadFreezer();
   try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = { seeded: false, ids: [] }; }
   await rememberRecipesSegment();
   await refresh();
@@ -291,6 +295,7 @@ window.addEventListener("hashchange", async () => {
   await rememberRecipesSegment();
   // v33: hash changes don't reload state, so load Saved items when its screen opens.
   if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
+  if (["freezer", "list"].includes(currentRoute().view)) await loadFreezer();
   render();
 });
 
@@ -515,6 +520,7 @@ function viewHtml(route) {
     case "more":
     case "settings": return moreView();
     case "weaning": return weaningView(route);
+    case "freezer": return freezerView();
     case "list":
       return route.id === "saved" ? savedItemsView() : listView();
     default: return listView();
@@ -631,6 +637,138 @@ function refreshSavedListDom() {
   }
 }
 
+/* ---- v36: Freezer inventory ------------------------------------------ */
+
+async function loadFreezer() {
+  try { state.freezer = await storage.getFreezer(); } catch { state.freezer = state.freezer || freezer.emptyFreezer(); }
+}
+
+function freezerState() {
+  return state.freezer || freezer.emptyFreezer();
+}
+
+function freezerBadgeHtml(item) {
+  const match = freezer.freezerMatch(item.name, freezerState().items);
+  if (!match) return "";
+  return `<a class="freezer-badge" href="#/freezer">${escapeHtml(freezer.freezerBadgeText(match))}</a>`;
+}
+
+function freezerFilter() {
+  if (!state.freezerFilter) state.freezerFilter = { query: "", category: "all" };
+  return state.freezerFilter;
+}
+
+function freezerItemHtml(it, today) {
+  const old = freezer.isOld(it.frozen_date, today);
+  const id = escapeHtml(it.id);
+  return `
+      <div class="freezer-item${old ? " is-old" : ""}" data-id="${id}">
+        <div class="freezer-item-main">
+          <div class="freezer-item-name">${escapeHtml(it.name)}${it.note ? ` <span class="freezer-item-note">· ${escapeHtml(it.note)}</span>` : ""}</div>
+          <div class="freezer-item-meta"><span class="freezer-cat">${escapeHtml(freezer.categoryLabel(it.category))}</span> <span>${escapeHtml(freezer.shortUkDate(it.frozen_date, today))} · ${escapeHtml(freezer.ageText(it.frozen_date, today))}</span>${old ? ` <span class="freezer-old-tag">3+ months</span>` : ""}</div>
+        </div>
+        <div class="freezer-item-side">
+          <div class="freezer-count" role="group" aria-label="Count for ${escapeHtml(it.name)}">
+            <button type="button" class="freezer-step" data-action="freezer-minus" data-id="${id}" aria-label="Take one ${escapeHtml(it.name)} out">−</button>
+            <span class="freezer-count-num">${it.count}</span>
+            <button type="button" class="freezer-step" data-action="freezer-plus" data-id="${id}" aria-label="Add one ${escapeHtml(it.name)}">+</button>
+          </div>
+          <button type="button" class="btn btn-small freezer-takeout" data-action="freezer-takeout" data-id="${id}">Take out</button>
+        </div>
+      </div>`;
+}
+
+function freezerListHtml() {
+  const fz = freezerState();
+  const f = freezerFilter();
+  const today = freezer.localToday();
+  const shown = freezer.filterItems(fz.items, f.query, f.category);
+  if (!fz.items.length) return `<p class="empty">Nothing in the freezer yet. Add something above.</p>`;
+  if (!shown.length) return `<p class="empty">No freezer items match.</p>`;
+  return `<div class="freezer-list">${shown.map((it) => freezerItemHtml(it, today)).join("")}</div>`;
+}
+
+function freezerTakenDate(iso, today) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return freezer.shortUkDate(freezer.localToday(d), today);
+}
+
+function freezerHistoryHtml() {
+  const fz = freezerState();
+  const today = freezer.localToday();
+  const open = state.freezerHistoryOpen ? " open" : "";
+  const rows = fz.history.length ? fz.history.map((h) => `
+        <div class="freezer-history-row">
+          <div class="freezer-item-main">
+            <div class="freezer-item-name">${escapeHtml(h.name)}${h.note ? ` <span class="freezer-item-note">· ${escapeHtml(h.note)}</span>` : ""}</div>
+            <div class="freezer-item-meta">${h.count} taken out · ${escapeHtml(freezerTakenDate(h.taken_out_at, today))}</div>
+          </div>
+          <div class="freezer-history-btns">
+            <button type="button" class="btn btn-small" data-action="freezer-putback" data-id="${escapeHtml(h.id)}">Put back</button>
+            <button type="button" class="btn btn-small" data-action="freezer-add-to-list" data-id="${escapeHtml(h.id)}">Add to list</button>
+          </div>
+        </div>`).join("") : `<p class="empty">Nothing taken out yet.</p>`;
+  return `<details class="card freezer-history"${open}>
+      <summary>Recently taken out (${fz.history.length})</summary>
+      ${rows}
+      ${fz.history.length ? `<div class="toolbar"><button type="button" class="btn btn-small" data-action="freezer-clear-history">Clear history</button></div>` : ""}
+    </details>`;
+}
+
+function freezerView() {
+  const fz = freezerState();
+  const f = freezerFilter();
+  const today = freezer.localToday();
+  const used = new Set(fz.items.map((i) => i.category));
+  const cats = freezer.CATEGORIES.filter((c) => used.has(c.value) || c.value === f.category);
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Freezer</h1>
+        <div class="sub">${fz.items.length} item${fz.items.length === 1 ? "" : "s"} in the freezer</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    <form class="card freezer-form" data-form="freezer-add">
+      <h2 class="freezer-form-title">Food in</h2>
+      <label for="freezer-name">Item</label>
+      <input type="text" id="freezer-name" name="name" maxlength="80" required placeholder="Beef mince, chicken thighs, chilli…" autocomplete="off">
+      <div class="freezer-form-row">
+        <div class="freezer-form-count">
+          <label for="freezer-count">Count</label>
+          <input type="number" id="freezer-count" name="count" min="1" max="99" step="1" value="1" inputmode="numeric">
+        </div>
+        <div class="freezer-form-note">
+          <label for="freezer-note">Amount or note</label>
+          <input type="text" id="freezer-note" name="note" maxlength="40" placeholder="500 g, 2 portions…" autocomplete="off">
+        </div>
+      </div>
+      <div class="freezer-form-row">
+        <div>
+          <label for="freezer-category">Category</label>
+          <select id="freezer-category" name="category">
+            ${freezer.CATEGORIES.map((c) => `<option value="${c.value}" ${c.value === "other" ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label for="freezer-date">Date frozen</label>
+          <input type="date" id="freezer-date" name="frozen" value="${today}">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-big freezer-add-btn">Add to freezer</button>
+    </form>
+    <h2 class="freezer-section-title">What's in there</h2>
+    <input type="search" id="freezer-search" class="freezer-search" value="${escapeHtml(f.query)}" placeholder="Search the freezer" aria-label="Search the freezer" autocomplete="off">
+    <div class="chip-scroll freezer-cats" role="group" aria-label="Filter by category">
+      <button type="button" class="chip${f.category === "all" ? " active" : ""}" data-action="freezer-cat" data-cat="all">All</button>
+      ${cats.map((c) => `<button type="button" class="chip${f.category === c.value ? " active" : ""}" data-action="freezer-cat" data-cat="${c.value}">${escapeHtml(c.label)}</button>`).join("")}
+    </div>
+    <div id="freezer-list">${freezerListHtml()}</div>
+    ${freezerHistoryHtml()}
+  `;
+}
+
 function listView() {
   const system = state.settings?.units || METRIC;
   const items = (state.list?.items || []).map((item) => ({
@@ -692,6 +830,7 @@ function itemRow(item) {
       <div class="item-main">
         <button class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}" style="background:none;border:0;padding:0;text-align:left">${escapeHtml(item.name)}</button>
         <div class="item-qty">${escapeHtml(item.display || "")}</div>
+        ${item.ticked ? "" : freezerBadgeHtml(item)}
         ${item.shopV && item.originText
           ? `<div class="item-source item-origin">${escapeHtml(item.originText)}</div>`
           : item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
@@ -3424,7 +3563,7 @@ function moreView() {
     ${flashHtml()}
     <a class="card weaning-nav-card" href="#/weaning/recipes">
       <h2>Baby &amp; weaning</h2>
-      <div class="muted">Guide and NHS weaning recipes — also on the Weaning tab.</div>
+      <div class="muted">Guide and NHS weaning recipes.</div>
     </a>
     <a class="card weaning-nav-card" href="#/favourites">
       <h2>Favourites</h2>
@@ -4009,6 +4148,47 @@ async function handleAction(action, btn, e) {
     go("/list");
     // hashchange clears the flash, so show the message after the navigation.
     setTimeout(() => { state.flash = msg; render(); }, 0);
+    return;
+  }
+  if (action === "freezer-plus" || action === "freezer-minus") {
+    const res = await storage.changeFreezerCount(btn.getAttribute("data-id"), action === "freezer-plus" ? 1 : -1);
+    state.freezer = res.state;
+    if (res.moved) { state.flash = `${res.moved.name} moved to Recently taken out.`; state.freezerHistoryOpen = true; }
+    render();
+    return;
+  }
+  if (action === "freezer-takeout") {
+    const res = await storage.takeOutFreezerItem(btn.getAttribute("data-id"));
+    state.freezer = res.state;
+    if (res.moved) { state.flash = `${res.moved.name} moved to Recently taken out.`; state.freezerHistoryOpen = true; }
+    render();
+    return;
+  }
+  if (action === "freezer-putback") {
+    const res = await storage.putBackFreezerItem(btn.getAttribute("data-id"));
+    state.freezer = res.state;
+    if (res.item) state.flash = `${res.item.name} put back in the freezer.`;
+    render();
+    return;
+  }
+  if (action === "freezer-add-to-list") {
+    const h = freezerState().history.find((x) => x.id === btn.getAttribute("data-id"));
+    if (!h) return;
+    await storage.addItemsToList([{ name: h.name, quantity: null, unit: "", aisle: guessAisle(h.name) }], "", { manual: true });
+    await refresh();
+    state.flash = `Added ${h.name} to the list.`;
+    render();
+    return;
+  }
+  if (action === "freezer-clear-history") {
+    if (!window.confirm("Clear the Recently taken out history? Items in the freezer stay.")) return;
+    state.freezer = await storage.clearFreezerHistory();
+    render();
+    return;
+  }
+  if (action === "freezer-cat") {
+    freezerFilter().category = btn.getAttribute("data-cat") || "all";
+    render();
     return;
   }
   if (action === "load-weekly") {
@@ -5594,6 +5774,17 @@ function onSubmit(e) {
     })();
     return;
   }
+  if (kind === "freezer-add") {
+    const name = form.name.value.trim();
+    if (!name) return;
+    void (async () => {
+      const res = await storage.addFreezerItem({ name, count: form.count.value, note: form.note.value, category: form.category.value, frozen_date: form.frozen.value });
+      state.freezer = res.state;
+      if (res.item) state.flash = `${res.item.name} added to the freezer.`;
+      render();
+    })();
+    return;
+  }
   if (kind === "quick-add") {
     const value = form.extra.value.trim();
     if (!value) return;
@@ -5646,6 +5837,13 @@ function onLocationKeydown(e) {
 }
 
 function onInput(e) {
+  if (e.target && e.target.id === "freezer-search") {
+    // v36: filter in place so the search box keeps focus and the typed text.
+    freezerFilter().query = e.target.value;
+    const list = document.getElementById("freezer-list");
+    if (list) list.innerHTML = freezerListHtml();
+    return;
+  }
   if (e.target && e.target.id === "saved-search") {
     // v33: filter in place so the search box keeps focus and the typed text.
     savedPickState().query = e.target.value;
@@ -6518,4 +6716,5 @@ document.addEventListener("toggle", (e) => {
   if (el.classList.contains("van-week-compact")) state.vanWeekOpen = el.open;
   if (el.classList.contains("choose-message")) state.chooseMessageOpen = el.open;
   if (el.classList.contains("suggestions-section")) state.suggestionsOpen = el.open;
+  if (el.classList.contains("freezer-history")) state.freezerHistoryOpen = el.open;
 }, true);

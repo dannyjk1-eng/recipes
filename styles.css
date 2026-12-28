@@ -1109,3 +1109,48 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 /* v35: Remove link beside Breakfast and Lunch headings on Plan */
 .plan-slot-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
 .plan-slot-remove { font-size: 0.78rem; padding: 0.1rem 0; }
+
+/* v36: Freezer */
+.freezer-form { padding: 0.8rem 0.9rem 0.9rem; }
+.freezer-form-title, .freezer-section-title { margin: 0 0 0.3rem; font-size: 1.05rem; }
+.freezer-section-title { margin-top: 1rem; }
+.freezer-form label { margin: 0.45rem 0 0.2rem; }
+.freezer-form-row { display: flex; gap: 0.5rem; }
+.freezer-form-row > div { flex: 1 1 0; min-width: 0; }
+.freezer-form-row .freezer-form-count { flex: 0 0 5.2rem; }
+.freezer-form input, .freezer-form select { width: 100%; min-width: 0; box-sizing: border-box; }
+.freezer-add-btn { width: 100%; margin-top: 0.8rem; }
+.freezer-search { width: 100%; box-sizing: border-box; margin: 0.2rem 0 0.5rem; }
+.freezer-cats { margin-bottom: 0.5rem; }
+.freezer-list { display: flex; flex-direction: column; gap: 0.45rem; }
+.freezer-item, .freezer-history-row {
+  display: flex; align-items: center; gap: 0.5rem;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px;
+  padding: 0.55rem 0.6rem 0.55rem 0.75rem;
+}
+.freezer-item.is-old { background: #fdf3dc; border-color: #e2b95a; }
+.freezer-item-main { flex: 1 1 auto; min-width: 0; }
+.freezer-item-name { font-weight: 650; overflow-wrap: anywhere; }
+.freezer-item-note { font-weight: 400; color: var(--muted); }
+.freezer-item-meta { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; display: flex; flex-wrap: wrap; gap: 0.15rem 0.4rem; align-items: center; }
+.freezer-cat { display: inline-block; font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: rgba(0,0,0,0.06); color: inherit; }
+.freezer-old-tag { font-size: 0.72rem; font-weight: 650; color: #8a5a00; }
+.freezer-item-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.freezer-count { display: flex; align-items: center; gap: 0.25rem; }
+.freezer-step { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 1.15rem; line-height: 1; color: inherit; }
+.freezer-count-num { min-width: 1.4rem; text-align: center; font-weight: 650; }
+.freezer-takeout { white-space: nowrap; }
+.freezer-history { margin-top: 1rem; padding: 0.7rem 0.8rem; }
+.freezer-history summary { font-weight: 650; cursor: pointer; }
+.freezer-history-row { margin-top: 0.5rem; flex-wrap: wrap; }
+.freezer-history-btns { display: flex; gap: 0.35rem; flex: 0 0 auto; }
+.freezer-badge {
+  display: inline-block; margin: 0.2rem 0 0.1rem; padding: 0.1rem 0.5rem; border-radius: 999px;
+  background: #e1f1f4; color: #155e6b; border: 1px solid #b5dbe2; font-size: 0.78rem; font-weight: 600; text-decoration: none;
+}
+.freezer-cats { flex-wrap: wrap; overflow-x: visible; row-gap: 0.35rem; }
+.freezer-form input[type="date"] { font-size: 0.9rem; padding-left: 0.5rem; padding-right: 0.3rem; }
+.freezer-form { padding-top: 0.6rem; padding-bottom: 0.7rem; }
+.freezer-form label { margin-top: 0.3rem; }
+.freezer-add-btn { margin-top: 0.6rem; min-height: 44px; }
+.freezer-section-title { margin-top: 0.8rem; }

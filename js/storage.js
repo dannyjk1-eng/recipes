@@ -5,6 +5,7 @@
 
 import { autoGroupTags, needsAutoTags } from "./recipe-groups.js";
 import * as savedItems from "./saved-items.js";
+import * as freezer from "./freezer.js";
 import { readDaySlots, writeDaySlots, slotHasEntries, cleanMealText, MEAL_SLOTS } from "./plan-week.js";
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
 
@@ -1417,4 +1418,41 @@ export async function setDaySlots(weekStart, day, slots) {
   const clean = {};
   for (const s of MEAL_SLOTS) clean[s] = (slots?.[s] || []).map(entryFrom).filter(Boolean);
   return saveDaySlots(weekStart, day, existing, clean);
+}
+
+
+/* ---- v36: Freezer inventory (stored in meta so backups include it) ---- */
+
+export async function getFreezer() {
+  return freezer.normaliseFreezer(await getMeta(freezer.FREEZER_META, null));
+}
+
+async function writeFreezer(state) {
+  await setMeta(freezer.FREEZER_META, state);
+  return state;
+}
+
+export async function addFreezerItem(input) {
+  const { state, item } = freezer.addItem(await getFreezer(), input);
+  if (item) await writeFreezer(state);
+  return { state, item };
+}
+
+export async function changeFreezerCount(id, delta) {
+  const { state, moved } = freezer.changeCount(await getFreezer(), id, delta);
+  return { state: await writeFreezer(state), moved };
+}
+
+export async function takeOutFreezerItem(id) {
+  const { state, moved } = freezer.takeOut(await getFreezer(), id);
+  return { state: await writeFreezer(state), moved };
+}
+
+export async function putBackFreezerItem(historyId) {
+  const { state, item } = freezer.putBack(await getFreezer(), historyId);
+  return { state: await writeFreezer(state), item };
+}
+
+export async function clearFreezerHistory() {
+  return writeFreezer(freezer.clearHistory(await getFreezer()));
 }

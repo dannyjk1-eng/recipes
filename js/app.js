@@ -20,6 +20,7 @@ import * as addSection from "./add-section.js";
 import * as planWeek from "./plan-week.js";
 import * as librarySync from "./library-sync.js";
 import * as freezer from "./freezer.js";
+import * as planSearch from "./plan-search.js";
 import * as savedItems from "./saved-items.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
@@ -2574,7 +2575,8 @@ function planFilter() {
 }
 
 function planPickerRecipes(current) {
-  const f = planFilter();
+  const route = currentRoute();
+  const f = route.view === "plan" && route.id === "shared" ? planFilter() : { q: "", gm: "", gt: "" };
   let list = state.recipes.filter((r) => groups.matchesGroups(r, f.gm, f.gt) && groups.matchesSearch(r, f.q));
   if (current && !list.some((r) => r.id === current.id)) list = [current, ...list];
   return list;
@@ -3371,22 +3373,270 @@ function slotEntryLabel(e) {
   return r ? r.title : "";
 }
 
-/** Recipe picker plus a box to type your own meal, for one slot. */
+/* ---- v37: one type-to-search box for every Plan picker ---- */
+let planSearchSeq = 0;
+let planSearchBusy = false;
+
 function slotPickerHtml(day, slot, label, { cancel = true, index = null, value = "" } = {}) {
   const dd = escapeHtml(day);
   const ss = escapeHtml(slot);
   const idx = index == null ? "" : ` data-index="${index}"`;
-  return `<div class="plan-slot-picker">
-          <select data-action="plan-slot-pick" data-day="${dd}" data-slot="${ss}"${idx} aria-label="${escapeHtml(label)}">
-            <option value="">${escapeHtml(label)}</option>
-            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
-          </select>
-          <form class="plan-typed-form" data-form="plan-typed" data-day="${dd}" data-slot="${ss}"${idx}>
-            <input type="text" name="meal" maxlength="80" value="${escapeHtml(value)}" placeholder="Or type your own meal" aria-label="Type a meal for ${dd} ${escapeHtml(planWeek.SLOT_LABEL[slot])}" autocomplete="off">
-            <button type="submit" class="btn btn-small btn-primary">${index == null ? "Add" : "Save"}</button>
+  const id = "plan-search-" + (++planSearchSeq);
+  const what = index == null ? `Search recipes or type a meal for ${dd} ${planWeek.SLOT_LABEL[slot] || ""}` : `Search recipes or type a meal to swap ${dd} ${planWeek.SLOT_LABEL[slot] || ""}`;
+  return `<div class="plan-slot-picker plan-search" data-plan-search data-day="${dd}" data-slot="${ss}"${idx}>
+          <form class="plan-search-form" data-form="plan-search" data-day="${dd}" data-slot="${ss}"${idx}>
+            <input type="text" class="plan-search-input" name="meal" maxlength="80" value="${escapeHtml(value)}" placeholder="Search recipes or type a meal" aria-label="${escapeHtml(what.trim())}" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}">
           </form>
+          <div class="plan-suggestions" id="${id}" role="listbox" aria-label="Recipe suggestions" hidden></div>
           ${cancel ? `<button type="button" class="btn btn-small" data-action="plan-pick-cancel" data-day="${dd}">Cancel</button>` : ""}
         </div>`;
+}
+
+function planSearchPool() {
+  return planPickerRecipes(null);
+}
+
+function planSearchFavourites() {
+  try {
+    return storage.summariseSwipeResults(state.swipeResults || [], state.recipes || [])
+      .filter((r) => r.recipeId && r.yes > 0)
+      .sort((a, b) => b.yes - a.yes || b.pct - a.pct || String(a.title).localeCompare(String(b.title)))
+      .map((r) => r.recipeId);
+  } catch { return []; }
+}
+
+function updatePlanSearch(box) {
+  if (!box || !box.isConnected) return;
+  const input = box.querySelector(".plan-search-input");
+  const list = box.querySelector(".plan-suggestions");
+  if (!input || !list) return;
+  const pool = planSearchPool();
+  const text = input.value;
+  let items;
+  let heading = "";
+  if (text.trim()) {
+    items = planSearch.searchPlanRecipes(pool, text);
+  } else {
+    const rows = state._planSearchRows || state._meals || [];
+    const recent = planSearch.recentPlannedIds(rows, storage.rowSlots, mondayIso());
+    const short = planSearch.planShortcuts(pool, recent, planSearchFavourites());
+    items = short.items;
+    heading = short.heading;
+  }
+  let html = "";
+  if (heading && items.length) html += `<div class="plan-suggest-heading" role="presentation">${escapeHtml(heading)}</div>`;
+  items.forEach((it, i) => {
+    if (!text.trim() && it.source === "favourite" && i > 0 && items[i - 1].source === "recent") {
+      html += `<div class="plan-suggest-heading" role="presentation">Favourites</div>`;
+    }
+    html += `<button type="button" class="plan-suggestion" role="option" aria-selected="false" tabindex="-1" id="${list.id}-r${i}" data-action="plan-search-recipe" data-id="${escapeHtml(it.recipe.id)}">
+        <span class="plan-suggest-title">${escapeHtml(it.recipe.title)}</span>
+        <span class="plan-suggest-detail">${escapeHtml(it.detail || "")}</span>
+      </button>`;
+  });
+  if (text.trim()) {
+    if (!items.length) html += `<div class="plan-suggest-hint" role="presentation">No matching recipes.</div>`;
+    html += `<button type="button" class="plan-suggestion plan-suggest-typed" role="option" aria-selected="false" tabindex="-1" id="${list.id}-typed" data-action="plan-search-typed">
+        <span class="plan-suggest-title">${escapeHtml(planSearch.typedMealLabel(text))}</span>
+      </button>`;
+  } else if (!items.length) {
+    html += `<div class="plan-suggest-hint" role="presentation">Type a meal name to add it.</div>`;
+  }
+  list.innerHTML = html;
+  list.hidden = false;
+  list.scrollTop = 0;
+  input.setAttribute("aria-expanded", "true");
+  input.removeAttribute("aria-activedescendant");
+  sizePlanSearchList(box);
+}
+
+function closePlanSearch(box) {
+  if (!box) return;
+  const input = box.querySelector(".plan-search-input");
+  const list = box.querySelector(".plan-suggestions");
+  if (list) list.hidden = true;
+  if (input) {
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+}
+
+function closeAllPlanSearches(except = null) {
+  document.querySelectorAll("[data-plan-search]").forEach((box) => { if (box !== except) closePlanSearch(box); });
+}
+
+function planSearchBounds() {
+  const vv = window.visualViewport;
+  const top = vv ? vv.offsetTop : 0;
+  let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const nav = document.querySelector(".tabbar");
+  if (nav) {
+    const n = nav.getBoundingClientRect();
+    if (n.height && n.top > top && n.top < bottom) bottom = n.top;
+  }
+  return { top: top + 10, bottom: bottom - 10 };
+}
+
+function sizePlanSearchList(box) {
+  const input = box.querySelector(".plan-search-input");
+  const list = box.querySelector(".plan-suggestions");
+  if (!input || !list || list.hidden) return;
+  const { top, bottom } = planSearchBounds();
+  const cancel = box.querySelector('[data-action="plan-pick-cancel"]');
+  const cancelH = cancel ? cancel.getBoundingClientRect().height + 8 : 0;
+  const available = bottom - top - input.getBoundingClientRect().height - cancelH - 16;
+  list.style.maxHeight = `${Math.max(140, Math.floor(available))}px`;
+}
+
+/** v37: like the location fix, keep the box and its suggestions clear of the bottom bar and keyboard. */
+function scrollPlanSearchIntoView(box) {
+  if (!box || !box.isConnected) return;
+  const input = box.querySelector(".plan-search-input");
+  const list = box.querySelector(".plan-suggestions");
+  if (!input || !list || list.hidden || document.activeElement !== input) return;
+  sizePlanSearchList(box);
+  const { top, bottom } = planSearchBounds();
+  const r = input.getBoundingClientRect();
+  const end = box.getBoundingClientRect().bottom;
+  if (r.top < top) {
+    window.scrollBy(0, r.top - top);
+  } else if (end > bottom) {
+    const delta = Math.min(end - bottom, r.top - top);
+    if (delta > 0) window.scrollBy(0, delta);
+  }
+}
+
+async function openPlanSearch(input, { scroll = false } = {}) {
+  const box = input.closest("[data-plan-search]");
+  if (!box) return;
+  closeAllPlanSearches(box);
+  updatePlanSearch(box);
+  if (scroll) {
+    scrollPlanSearchIntoView(box);
+    setTimeout(() => scrollPlanSearchIntoView(box), 300);
+  }
+  try {
+    const rows = await storage.getAll("meal_plans");
+    state._planSearchRows = rows;
+    const list = box.querySelector(".plan-suggestions");
+    if (box.isConnected && list && !list.hidden && !input.value.trim() && document.activeElement === input && !input.getAttribute("aria-activedescendant")) {
+      updatePlanSearch(box);
+      if (scroll) scrollPlanSearchIntoView(box);
+    }
+  } catch (err) {
+    console.warn("Recent plans could not be loaded.", err);
+  }
+}
+
+async function commitPlanSearch(box, choice) {
+  if (!box || !choice || planSearchBusy) return;
+  planSearchBusy = true;
+  try {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = box.getAttribute("data-day");
+    const slot = slotOf(box.getAttribute("data-slot"));
+    const pick = state.planPick;
+    const swapping = box.hasAttribute("data-index") && pick && pick.mode === "swap";
+    const entry = choice.type === "recipe" ? { id: choice.id } : { text: planWeek.cleanMealText(choice.text) };
+    closePlanSearch(box);
+    const input = box.querySelector(".plan-search-input");
+    if (input) input.blur();
+    if (swapping) await storage.setSlotEntry(week, day, slot, Number(box.getAttribute("data-index")), entry);
+    else await storage.addSlotEntry(week, day, slot, entry);
+    await noteManualPlanEdit(week);
+    if (choice.type === "recipe") {
+      await clearRecentPickForPlan(choice.id);
+      await refresh();
+    }
+    state.planPick = null;
+    state._meals = await storage.getWeekPlan(week);
+    try { state._planSearchRows = await storage.getAll("meal_plans"); } catch { state._planSearchRows = null; }
+    render();
+  } finally {
+    planSearchBusy = false;
+  }
+}
+
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t && t.classList && t.classList.contains("plan-search-input")) void openPlanSearch(t, { scroll: true });
+});
+
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const inside = t.closest("[data-plan-search]");
+  if (inside && t.classList.contains("plan-search-input")) {
+    const list = inside.querySelector(".plan-suggestions");
+    if (list && list.hidden) void openPlanSearch(t, { scroll: true });
+    return;
+  }
+  if (!inside) closeAllPlanSearches();
+}, true);
+
+document.addEventListener("mousedown", (e) => {
+  // Keep the keyboard and focus in the search box until a suggestion is chosen.
+  if (e.target && e.target.closest && e.target.closest(".plan-suggestions")) e.preventDefault();
+});
+
+document.addEventListener("focusout", (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("plan-search-input")) return;
+  const box = t.closest("[data-plan-search]");
+  const next = e.relatedTarget;
+  if (next && box && !box.contains(next)) closePlanSearch(box);
+});
+
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("plan-search-input")) return;
+  const box = t.closest("[data-plan-search]");
+  if (!box) return;
+  closeAllPlanSearches(box);
+  updatePlanSearch(box);
+  scrollPlanSearchIntoView(box);
+});
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains("plan-search-input")) return;
+  const box = t.closest("[data-plan-search]");
+  if (!box) return;
+  const list = box.querySelector(".plan-suggestions");
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (list.hidden) { void openPlanSearch(t); return; }
+    const opts = [...list.querySelectorAll(".plan-suggestion")];
+    if (!opts.length) return;
+    let i = opts.findIndex((o) => o.id === t.getAttribute("aria-activedescendant"));
+    if (e.key === "ArrowDown") i = i + 1 >= opts.length ? 0 : i + 1;
+    else i = i <= 0 ? opts.length - 1 : i - 1;
+    opts.forEach((o, n) => {
+      o.classList.toggle("is-active", n === i);
+      o.setAttribute("aria-selected", n === i ? "true" : "false");
+    });
+    t.setAttribute("aria-activedescendant", opts[i].id);
+    const o = opts[i];
+    if (o.offsetTop < list.scrollTop) list.scrollTop = o.offsetTop;
+    else if (o.offsetTop + o.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = o.offsetTop + o.offsetHeight - list.clientHeight;
+  } else if (e.key === "Enter") {
+    if (e.isComposing) return;
+    e.preventDefault();
+    const active = !list.hidden && t.getAttribute("aria-activedescendant");
+    const opt = active ? document.getElementById(active) : null;
+    if (opt) opt.click();
+    else void commitPlanSearch(box, planSearch.resolvePlanEntry(planSearchPool(), t.value));
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closePlanSearch(box);
+  }
+});
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", () => {
+    const t = document.activeElement;
+    if (t && t.classList && t.classList.contains("plan-search-input")) scrollPlanSearchIntoView(t.closest("[data-plan-search]"));
+  });
 }
 
 function slotEntriesHtml(day, slot, entries, pick) {
@@ -3526,7 +3776,6 @@ function planView(params) {
       ${showLocations ? `<button type="button" class="plan-location-edit-link" data-action="plan-location-edit">${state.planLocEdit ? "Close list" : "Edit list"}</button>` : ""}
     </div>
     ${showLocations && state.planLocEdit ? planLocationEditHtml() : ""}
-    ${planFilterHtml()}
     <div class="plan-grid">${days}</div>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="plan-to-list">Add this week to the list</button>
@@ -4823,7 +5072,20 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "plan-search-recipe") {
+    const box = btn.closest("[data-plan-search]");
+    const id = btn.getAttribute("data-id");
+    if (id) await commitPlanSearch(box, { type: "recipe", id });
+    return;
+  }
+  if (action === "plan-search-typed") {
+    const box = btn.closest("[data-plan-search]");
+    const input = box && box.querySelector(".plan-search-input");
+    if (input) await commitPlanSearch(box, planSearch.resolvePlanEntry(planSearchPool(), input.value, { forceTyped: true }));
+    return;
+  }
   if (action === "plan-pick-cancel") {
+    closeAllPlanSearches();
     state.planPick = null;
     render();
     return;
@@ -5755,6 +6017,11 @@ function onSubmit(e) {
   if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
   if (form.hasAttribute("data-cutoff-paste")) { void openPastedCutOffMessage(); return; } // v22
   const kind = form.getAttribute("data-form");
+  if (kind === "plan-search") {
+    const box = form.closest("[data-plan-search]");
+    void commitPlanSearch(box, planSearch.resolvePlanEntry(planSearchPool(), form.meal.value)).catch((err) => { state.flash = String(err.message || err); render(); });
+    return;
+  }
   if (kind === "plan-typed" || kind === "plan-typed-edit") {
     const week = currentRoute().params.get("week") || mondayIso();
     const day = form.getAttribute("data-day");

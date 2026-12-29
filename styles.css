@@ -1154,3 +1154,19 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 .freezer-form label { margin-top: 0.3rem; }
 .freezer-add-btn { margin-top: 0.6rem; min-height: 44px; }
 .freezer-section-title { margin-top: 0.8rem; }
+
+/* v37: type-to-search recipe picker on Plan */
+.plan-search { width: 100%; max-width: 100%; margin-top: 0.35rem; }
+.plan-search-form { width: 100%; min-width: 0; margin: 0; }
+.plan-search .plan-search-input { width: 100%; min-width: 0; min-height: 46px; padding: 0.55rem 0.7rem; font-size: 16px; background: #fff; }
+.plan-search .plan-suggestions { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 3px 10px rgba(0,0,0,0.06); }
+.plan-search .plan-suggestions[hidden] { display: none; }
+.plan-suggest-heading { padding: 0.45rem 0.75rem 0.2rem; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.plan-suggestion { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.1rem; width: 100%; min-width: 0; min-height: 48px; padding: 0.45rem 0.75rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.plan-suggestion:last-child { border-bottom: 0; }
+.plan-suggestion:active, .plan-suggestion.is-active { background: var(--accent-soft); }
+.plan-suggest-title { display: block; width: 100%; font-size: 0.98rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.plan-suggest-detail { display: block; width: 100%; font-size: 0.8rem; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
+.plan-suggest-typed { background: var(--paper); color: var(--accent); }
+.plan-suggest-typed .plan-suggest-title { font-weight: 500; }
+.plan-suggest-hint { padding: 0.6rem 0.75rem; color: var(--muted); font-size: 0.88rem; }

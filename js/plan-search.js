@@ -231,3 +231,25 @@ export function planShortcuts(recipes, recentIds = [], favouriteIds = [], limit 
   }
   return { heading: items[0].source === "recent" ? "Recent" : "Favourites", items };
 }
+
+/** v38: track the on-screen keyboard. Only a return to full height after shrinking counts as dismissal. */
+export function keyboardState(height, width = 0) {
+  return { base: height, open: false, width };
+}
+
+export function trackKeyboard(prev, { height, innerHeight = height, width = 0, scale = 1 }) {
+  if (!prev) return { state: keyboardState(Math.max(height, innerHeight), width), dismissed: false };
+  if (scale > 1.01) return { state: prev, dismissed: false };
+  if (prev.width && width && Math.abs(width - prev.width) > 80) {
+    return { state: keyboardState(Math.max(height, innerHeight), width), dismissed: false };
+  }
+  if (!prev.open) {
+    const base = Math.max(prev.base || 0, height, innerHeight);
+    if (base - height > 120) return { state: { base, open: true, width: width || prev.width }, dismissed: false };
+    return { state: { base, open: false, width: width || prev.width }, dismissed: false };
+  }
+  if (height >= prev.base - 80) {
+    return { state: { base: Math.max(prev.base, height), open: false, width: width || prev.width }, dismissed: true };
+  }
+  return { state: prev, dismissed: false };
+}

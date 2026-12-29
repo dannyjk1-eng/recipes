@@ -3388,7 +3388,6 @@ function slotPickerHtml(day, slot, label, { cancel = true, index = null, value =
             <input type="text" class="plan-search-input" name="meal" maxlength="80" value="${escapeHtml(value)}" placeholder="Search recipes or type a meal" aria-label="${escapeHtml(what.trim())}" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}">
           </form>
           <div class="plan-suggestions" id="${id}" role="listbox" aria-label="Recipe suggestions" hidden></div>
-          ${cancel ? `<button type="button" class="btn btn-small" data-action="plan-pick-cancel" data-day="${dd}">Cancel</button>` : ""}
         </div>`;
 }
 
@@ -3557,21 +3556,162 @@ async function commitPlanSearch(box, choice) {
   }
 }
 
+/* ---- v38: tapping away, leaving the box or hiding the keyboard discards the unfinished search ---- */
+let planSuggestionPress = null;
+let planPointerInput = null;
+let planKeyboard = window.visualViewport ? planSearch.keyboardState(Math.max(window.visualViewport.height, window.innerHeight), window.innerWidth) : null;
+
+function planSearchOwnsPick(box, pick = state.planPick) {
+  if (!box || !pick || (pick.mode !== "swap" && pick.mode !== "add")) return false;
+  if (box.getAttribute("data-day") !== pick.day) return false;
+  if (slotOf(box.getAttribute("data-slot")) !== slotOf(pick.slot)) return false;
+  if (pick.mode === "swap") return box.hasAttribute("data-index") && Number(box.getAttribute("data-index")) === pick.index;
+  return !box.hasAttribute("data-index");
+}
+
+function planFocusSelector(el) {
+  if (!el || el === document.body || el === document.documentElement) return null;
+  if (el.classList && el.classList.contains("plan-search-input")) {
+    const box = el.closest("[data-plan-search]");
+    if (!box) return null;
+    return `[data-plan-search][data-day="${CSS.escape(box.getAttribute("data-day"))}"][data-slot="${CSS.escape(box.getAttribute("data-slot"))}"] .plan-search-input`;
+  }
+  if (el.id) return "#" + CSS.escape(el.id);
+  return null;
+}
+
+function collapsePlanSearch(box, expectedPick = state.planPick) {
+  if (!box || planSearchBusy) return;
+  const input = box.querySelector(".plan-search-input");
+  closePlanSearch(box);
+  if (input) {
+    input.value = "";
+    if (document.activeElement === input) input.blur();
+  }
+  if (state.planPick && state.planPick === expectedPick && planSearchOwnsPick(box, expectedPick)) {
+    const active = document.activeElement;
+    const selector = active !== input ? planFocusSelector(active) : null;
+    const activeValue = selector && active ? active.value : undefined;
+    const y = window.scrollY;
+    state.planPick = null;
+    render();
+    window.scrollTo(0, y);
+    if (selector) {
+      const again = document.querySelector(selector);
+      if (again && again !== document.activeElement) {
+        if (typeof activeValue === "string" && "value" in again && again.matches("input[type='text'], input[type='search'], textarea")) again.value = activeValue;
+        again.focus({ preventScroll: true });
+      }
+    }
+  }
+}
+
+function suggestionPressActive(box) {
+  return Boolean(planSuggestionPress && (!box || planSuggestionPress === box));
+}
+
+function schedulePlanSearchCollapse(box, delay = 0) {
+  if (!box || planSearchBusy) return;
+  const pick = state.planPick;
+  const run = (attempt = 0) => {
+    if (planSearchBusy) return;
+    const current = box.isConnected ? box : [...document.querySelectorAll("[data-plan-search]")].find((b) =>
+      b.getAttribute("data-day") === box.getAttribute("data-day") && b.getAttribute("data-slot") === box.getAttribute("data-slot"));
+    if (suggestionPressActive(box) && attempt < 8) {
+      setTimeout(() => run(attempt + 1), 80);
+      return;
+    }
+    if (suggestionPressActive(box)) planSuggestionPress = null;
+    if (!current) {
+      // A background render may have removed the box; only fold away the same Swap / Add another.
+      if (!box.isConnected && pick && state.planPick === pick && planSearchOwnsPick(box, pick)) {
+        if (currentRoute().view === "plan" && currentRoute().id !== "shared") { state.planPick = null; render(); }
+      }
+      return;
+    }
+    const input = current.querySelector(".plan-search-input");
+    if (input && document.activeElement === input) {
+      if (current.dataset.planDismiss === "1") collapsePlanSearch(current, pick);
+      else if (!box.isConnected && state.planPick === pick && planSearchOwnsPick(current, pick)) collapsePlanSearch(current, pick);
+      // Otherwise the user selected this box again; leave it open.
+    } else {
+      collapsePlanSearch(current, pick);
+    }
+    current.removeAttribute("data-plan-dismiss");
+  };
+  setTimeout(() => run(), delay);
+}
+
+function dismissPlanSearchNow(box) {
+  if (!box || planSearchBusy) return;
+  const input = box.querySelector(".plan-search-input");
+  box.dataset.planDismiss = "1";
+  if (input && document.activeElement === input) input.blur();
+  collapsePlanSearch(box, state.planPick);
+  box.removeAttribute("data-plan-dismiss");
+}
+
 document.addEventListener("focusin", (e) => {
   const t = e.target;
-  if (t && t.classList && t.classList.contains("plan-search-input")) void openPlanSearch(t, { scroll: true });
+  if (t && t.classList && t.classList.contains("plan-search-input")) {
+    const box = t.closest("[data-plan-search]");
+    if (box) box.removeAttribute("data-plan-dismiss");
+    void openPlanSearch(t, { scroll: true });
+  }
 });
+
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  const list = t && t.closest ? t.closest(".plan-search .plan-suggestions") : null;
+  if (list) planSuggestionPress = list.closest("[data-plan-search]");
+  else planSuggestionPress = null;
+  planPointerInput = t && t.classList && t.classList.contains("plan-search-input") ? t : null;
+}, true);
+document.addEventListener("pointercancel", () => { planPointerInput = null; }, true);
+
+function releasePlanSuggestionPress() {
+  if (!planSuggestionPress) return;
+  const pressed = planSuggestionPress;
+  setTimeout(() => { if (planSuggestionPress === pressed) planSuggestionPress = null; }, 350);
+}
+document.addEventListener("pointerup", releasePlanSuggestionPress, true);
+document.addEventListener("pointercancel", () => { planSuggestionPress = null; }, true);
 
 document.addEventListener("click", (e) => {
   const t = e.target;
   if (!t || !t.closest) return;
-  const inside = t.closest("[data-plan-search]");
+  if (planSearchBusy) return;
+  let inside = t.closest("[data-plan-search]");
+  const started = planPointerInput;
+  planPointerInput = null;
+  // Closing the previous list can shift the page, so the click lands outside the box that was tapped.
+  if (started && started.isConnected && inside !== started.closest("[data-plan-search]")) {
+    inside = started.closest("[data-plan-search]");
+    started.removeAttribute("data-plan-dismiss");
+    inside.removeAttribute("data-plan-dismiss");
+    if (document.activeElement !== started) started.focus({ preventScroll: true });
+    e.stopPropagation();
+  }
   if (inside && t.classList.contains("plan-search-input")) {
     const list = inside.querySelector(".plan-suggestions");
-    if (list && list.hidden) void openPlanSearch(t, { scroll: true });
-    return;
+    if (list && list.hidden) {
+      t.value = "";
+      if (document.activeElement !== t) t.focus({ preventScroll: true });
+      else void openPlanSearch(t, { scroll: true });
+    }
   }
-  if (!inside) closeAllPlanSearches();
+  document.querySelectorAll("[data-plan-search]").forEach((box) => {
+    if (box === inside) return;
+    const input = box.querySelector(".plan-search-input");
+    const list = box.querySelector(".plan-suggestions");
+    const active = (list && !list.hidden) || (input && (input.value || document.activeElement === input)) || planSearchOwnsPick(box);
+    if (!active) return;
+    if (input && document.activeElement === input) input.blur();
+    closePlanSearch(box);
+    if (input) input.value = "";
+    // Let the tapped control handle its own click before re-rendering.
+    schedulePlanSearchCollapse(box, 0);
+  });
 }, true);
 
 document.addEventListener("mousedown", (e) => {
@@ -3582,9 +3722,12 @@ document.addEventListener("mousedown", (e) => {
 document.addEventListener("focusout", (e) => {
   const t = e.target;
   if (!t || !t.classList || !t.classList.contains("plan-search-input")) return;
+  if (planSearchBusy) return;
   const box = t.closest("[data-plan-search]");
+  if (!box) return;
   const next = e.relatedTarget;
-  if (next && box && !box.contains(next)) closePlanSearch(box);
+  if (next && box.contains(next) && next.closest(".plan-suggestions")) return;
+  schedulePlanSearchCollapse(box, 120);
 });
 
 document.addEventListener("input", (e) => {
@@ -3628,16 +3771,43 @@ document.addEventListener("keydown", (e) => {
     else void commitPlanSearch(box, planSearch.resolvePlanEntry(planSearchPool(), t.value));
   } else if (e.key === "Escape") {
     e.preventDefault();
-    closePlanSearch(box);
+    dismissPlanSearchNow(box);
   }
 });
 
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", () => {
-    const t = document.activeElement;
-    if (t && t.classList && t.classList.contains("plan-search-input")) scrollPlanSearchIntoView(t.closest("[data-plan-search]"));
+function onPlanSearchViewportResize() {
+  const vv = window.visualViewport;
+  const t = document.activeElement;
+  const focused = Boolean(t && t.classList && t.classList.contains("plan-search-input"));
+  const change = planSearch.trackKeyboard(planKeyboard, {
+    height: vv ? vv.height : window.innerHeight,
+    innerHeight: window.innerHeight,
+    width: window.innerWidth,
+    scale: vv ? vv.scale : 1,
   });
+  planKeyboard = change.state;
+  if (!focused) return;
+  const box = t.closest("[data-plan-search]");
+  if (change.dismissed) {
+    // Give a tap on a suggestion time to finish before treating the hidden keyboard as done.
+    setTimeout(() => {
+      if (planSearchBusy || !box || !box.isConnected) return;
+      if (planKeyboard && planKeyboard.open) return;
+      if (document.activeElement !== t) return;
+      const finish = () => {
+        if (planSearchBusy || !box.isConnected || document.activeElement !== t) return;
+        if (planKeyboard && planKeyboard.open) return;
+        dismissPlanSearchNow(box);
+      };
+      if (suggestionPressActive(box)) setTimeout(finish, 400);
+      else finish();
+    }, 150);
+    return;
+  }
+  scrollPlanSearchIntoView(box);
 }
+if (window.visualViewport) window.visualViewport.addEventListener("resize", onPlanSearchViewportResize);
+window.addEventListener("resize", onPlanSearchViewportResize);
 
 function slotEntriesHtml(day, slot, entries, pick) {
   const dd = escapeHtml(day);

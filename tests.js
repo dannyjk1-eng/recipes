@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(37, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(38, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(37, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(38, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(37, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(38, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(37, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(38, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(37, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(38, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(37, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(38, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(37, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(38, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 37, "app version is 37");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 37, "app version is 37");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 37, "app version is 37");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 37, "app version is 37");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 37, "app version is 37");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3136,6 +3136,46 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(readFileSync("sw.js", "utf8").includes('"./js/plan-search.js"'), "v37: plan-search.js precached");
   assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v37: no IndexedDB version bump");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v37: Built by DJK footer kept");
+}
+
+// ---- v38: Plan search box collapses when done ----
+{
+  const ps = await import("./js/plan-search.js");
+  section("v38: Plan search collapses");
+  const appSrc = readFileSync("js/app.js", "utf8");
+  const picker = appSrc.slice(appSrc.indexOf("function slotPickerHtml("), appSrc.indexOf("function planSearchPool("));
+  assert(picker.includes("Search recipes or type a meal") && !picker.includes("Cancel"), "v38: Plan search picker has no Cancel button");
+  assert(appSrc.includes('data-form="plan-typed-edit"') && appSrc.includes('data-action="plan-pick-cancel">Cancel</button>'), "v38: editing a typed meal keeps its own Cancel");
+
+  let r = { state: ps.keyboardState(800, 360), dismissed: false };
+  r = ps.trackKeyboard(r.state, { height: 800, innerHeight: 800, width: 360 });
+  assert(!r.dismissed && !r.state.open, "v38: unchanged viewport is not a keyboard dismissal");
+  r = ps.trackKeyboard(r.state, { height: 740, innerHeight: 800, width: 360 });
+  assert(!r.dismissed && !r.state.open, "v38: small browser bar change is ignored");
+  r = ps.trackKeyboard(r.state, { height: 480, innerHeight: 800, width: 360 });
+  assert(!r.dismissed && r.state.open, "v38: opening keyboard does not dismiss");
+  r = ps.trackKeyboard(r.state, { height: 470, innerHeight: 800, width: 360 });
+  assert(!r.dismissed && r.state.open, "v38: keyboard staying open does not dismiss");
+  r = ps.trackKeyboard(r.state, { height: 790, innerHeight: 800, width: 360 });
+  assert(r.dismissed && !r.state.open, "v38: keyboard hiding dismisses once");
+  r = ps.trackKeyboard(r.state, { height: 800, innerHeight: 800, width: 360 });
+  assert(!r.dismissed, "v38: second resize after dismissal does nothing");
+
+  let both = ps.trackKeyboard(ps.keyboardState(800, 360), { height: 480, innerHeight: 480, width: 360 });
+  assert(both.state.open && !both.dismissed, "v38: detects keyboard when layout viewport also shrinks");
+  both = ps.trackKeyboard(both.state, { height: 800, innerHeight: 800, width: 360 });
+  assert(both.dismissed, "v38: detects dismissal when layout viewport also shrinks");
+  const rotated = ps.trackKeyboard({ base: 800, open: true, width: 360 }, { height: 360, innerHeight: 360, width: 800 });
+  assert(!rotated.dismissed, "v38: rotating the screen does not count as dismissal");
+
+  const collapse = appSrc.slice(appSrc.indexOf("function collapsePlanSearch("), appSrc.indexOf("function suggestionPressActive("));
+  assert(collapse.includes('input.value = ""') && collapse.includes("state.planPick = null") && !/storage\.|addSlotEntry|setSlotEntry/.test(collapse), "v38: collapsing clears text and saves nothing");
+  assert(/e\.key === "Escape"\) \{\s*e\.preventDefault\(\);\s*dismissPlanSearchNow\(box\)/.test(appSrc), "v38: Escape collapses the search box");
+  assert(appSrc.includes("function onPlanSearchViewportResize()") && appSrc.includes('window.visualViewport.addEventListener("resize", onPlanSearchViewportResize)'), "v38: viewport resize listens for keyboard dismissal");
+  const commit = appSrc.slice(appSrc.indexOf("async function commitPlanSearch("), appSrc.indexOf("/* ---- v38: tapping away"));
+  assert(commit.indexOf("planSearchBusy = true") < commit.indexOf("input.blur()") && collapse.includes("if (!box || planSearchBusy) return;"), "v38: committing a choice is not interrupted by collapsing");
+  assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v38: no IndexedDB version bump");
+  assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v38: Built by DJK footer kept");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

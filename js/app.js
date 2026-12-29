@@ -83,15 +83,13 @@ function isBabyContext() {
 }
 
 function navKey(view) {
-  if (["list"].includes(view)) return "list";
-  if (view === "freezer") return "freezer";
+  if (["list", "shop-names"].includes(view)) return "list";
+  if (["stock", "freezer", "pantry"].includes(view)) return "stock";
   // v36: Weaning moved off the bottom bar; it is reached from More.
   if (view === "weaning" || ((view === "recipe" || view === "edit") && isBabyContext())) return "more";
-  if (view === "picks") return "choose";
-  if (view === "choose") return "choose";
+  if (["picks", "choose", "favourites"].includes(view)) return "choose";
   if (["recipes", "recipe", "add", "import", "edit", "hellofresh"].includes(view)) return "recipes";
   if (view === "plan") return "plan";
-  if (view === "pantry" || view === "shop-names") return "more";
   return "more";
 }
 
@@ -220,9 +218,10 @@ async function boot() {
     console.warn("The Choose list was not seeded.", err);
   }
   await loadSuggestionBatches();
+  try { await storage.migrateWeeklyTemplateToRegulars(); } catch (err) { console.warn("Weekly list migration skipped.", err); }
   state.settings = await storage.getSettings();
   if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
-  if (["freezer", "list"].includes(currentRoute().view)) await loadFreezer();
+  if (["stock", "freezer", "list"].includes(currentRoute().view)) await loadFreezer();
   try { state.chooseList = await storage.getChooseShortlist(); } catch { state.chooseList = { seeded: false, ids: [] }; }
   await rememberRecipesSegment();
   await refresh();
@@ -294,9 +293,14 @@ window.addEventListener("hashchange", async () => {
   state.editingCommentId = null;
   if (await openBundleFromUrl()) return;
   await rememberRecipesSegment();
+  state.listMenuOpen = false;
+  state.planSettingsOpen = false;
+  state.editingListItem = null;
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  state.toast = null;
   // v33: hash changes don't reload state, so load Saved items when its screen opens.
   if (currentRoute().view === "list" && currentRoute().id === "saved") await loadSavedItems();
-  if (["freezer", "list"].includes(currentRoute().view)) await loadFreezer();
+  if (["stock", "freezer", "list"].includes(currentRoute().view)) await loadFreezer();
   render();
 });
 
@@ -516,14 +520,16 @@ function viewHtml(route) {
     case "picks": return picksHistoryView();
     case "favourites": return favouritesView();
     case "choose": return route.id === "add" ? chooseAddView() : route.id === "compare" ? compareView() : route.id === "suggestion" ? suggestionView(route.extra) : chooseView();
-    case "pantry": return pantryView();
+    case "stock": return stockView(route.id === "cupboard" ? "cupboard" : "freezer");
+    case "pantry": return stockView("cupboard");
+    case "freezer": return stockView("freezer");
     case "shop-names": return shopNamesView();
+    case "help": return helpView();
     case "more":
     case "settings": return moreView();
     case "weaning": return weaningView(route);
-    case "freezer": return freezerView();
     case "list":
-      return route.id === "saved" ? savedItemsView() : listView();
+      return route.id === "saved" ? savedItemsView() : route.id === "aisles" ? editAislesView() : listView();
     default: return listView();
   }
 }
@@ -565,20 +571,22 @@ async function forShoppingList(items) {
 function skippedNote(skipped) {
   if (!skipped.length) return "";
   const names = [...new Set(skipped.map((i) => String(i.name || "").toLowerCase()))].join(", ");
-  return ` Left off ${names} (change in More).`;
+  return ` Left off ${names} (change in ⋯ on List).`;
 }
 
 
-/* ---- v33: Saved items picker ------------------------------------------ */
+/* ---- v33/v39: Saved items & Regulars picker ----------------------------- */
 
 function savedPickState() {
-  if (!state.savedPick) state.savedPick = { query: "", selected: new Set(), note: "" };
+  if (!state.savedPick) state.savedPick = { query: "", tab: "all", selected: new Set(), note: "" };
   return state.savedPick;
 }
 
-function savedRowsHtml(items, query, selected) {
-  const shown = savedItems.filterSaved(items, query);
+function savedRowsHtml(items, query, selected, tab = "all") {
+  const regularsOnly = tab === "regulars";
+  const shown = savedItems.filterSaved(items, query, { regularsOnly });
   if (!items.length) return `<p class="empty">No saved items yet. Save one above, or add something to your shopping list.</p>`;
+  if (regularsOnly && !items.some((i) => i.regular)) return `<p class="empty">No regulars starred yet. Tap ☆ on items you buy most weeks, and New shop will offer them in one tap.</p>`;
   if (!shown.length) return `<p class="empty">No saved items match “${escapeHtml(query)}”.</p>`;
   return shown.map((it) => `
       <div class="saved-row${selected.has(it.key) ? " is-selected" : ""}">
@@ -586,6 +594,7 @@ function savedRowsHtml(items, query, selected) {
           <input type="checkbox" data-saved-key="${escapeHtml(it.key)}" ${selected.has(it.key) ? "checked" : ""}>
           <span class="saved-name">${escapeHtml(it.name)}</span>
         </label>
+        <button type="button" class="saved-star${it.regular ? " is-regular" : ""}" data-action="saved-toggle-regular" data-key="${escapeHtml(it.key)}" aria-pressed="${it.regular ? "true" : "false"}" aria-label="${it.regular ? "Remove" : "Star"} ${escapeHtml(it.name)} as a regular">${it.regular ? "★" : "☆"}</button>
         <button type="button" class="item-remove saved-remove" data-action="saved-remove" data-key="${escapeHtml(it.key)}" aria-label="Remove ${escapeHtml(it.name)} from Saved items"><span aria-hidden="true">×</span></button>
       </div>`).join("");
 }
@@ -597,16 +606,21 @@ function savedAddLabel(n) {
 function savedItemsView() {
   const pick = savedPickState();
   const items = state.savedItems?.items || [];
+  const regCount = items.filter((i) => i.regular).length;
   const n = pick.selected.size;
   return `
     <header class="topbar saved-topbar">
       <div>
         <h1>Saved items</h1>
-        <div class="sub">${items.length} saved · tick items to add to your list</div>
+        <div class="sub">${items.length} saved · ${regCount} regular${regCount === 1 ? "" : "s"}</div>
       </div>
       <a class="btn btn-small" href="#/list">Back</a>
     </header>
     ${flashHtml()}
+    <div class="chip-scroll saved-tabs" role="group" aria-label="Filter saved items">
+      <button type="button" class="chip${pick.tab === "regulars" ? " active" : ""}" data-action="saved-tab" data-tab="regulars" aria-pressed="${pick.tab === "regulars"}">Regulars (${regCount})</button>
+      <button type="button" class="chip${pick.tab !== "regulars" ? " active" : ""}" data-action="saved-tab" data-tab="all" aria-pressed="${pick.tab !== "regulars"}">All (${items.length})</button>
+    </div>
     <input type="search" id="saved-search" class="saved-search" value="${escapeHtml(pick.query)}" placeholder="Search saved items" aria-label="Search saved items" autocomplete="off">
     <form class="quick-add saved-new" data-form="saved-save">
       <input type="text" name="item" placeholder="Save a new item, e.g. bin bags" aria-label="Save a new item" autocomplete="off">
@@ -615,10 +629,10 @@ function savedItemsView() {
     ${pick.note ? `<p class="muted saved-note" role="status">${escapeHtml(pick.note)}</p>` : ""}
     <div class="toolbar saved-actions">
       <button type="button" class="btn btn-primary" data-action="saved-add-selected" ${n ? "" : "disabled"}>${savedAddLabel(n)}</button>
-      <span class="muted saved-count">${items.length} item${items.length === 1 ? "" : "s"}</span>
+      <span class="muted saved-count">Tap ☆ to star weekly regulars</span>
     </div>
     <div class="saved-list" id="saved-list">
-      ${savedRowsHtml(items, pick.query, pick.selected)}
+      ${savedRowsHtml(items, pick.query, pick.selected, pick.tab)}
     </div>
   `;
 }
@@ -630,7 +644,7 @@ async function loadSavedItems() {
 function refreshSavedListDom() {
   const pick = savedPickState();
   const list = document.getElementById("saved-list");
-  if (list) list.innerHTML = savedRowsHtml(state.savedItems?.items || [], pick.query, pick.selected);
+  if (list) list.innerHTML = savedRowsHtml(state.savedItems?.items || [], pick.query, pick.selected, pick.tab);
   const btn = document.querySelector('[data-action="saved-add-selected"]');
   if (btn) {
     btn.textContent = savedAddLabel(pick.selected.size);
@@ -638,7 +652,7 @@ function refreshSavedListDom() {
   }
 }
 
-/* ---- v36: Freezer inventory ------------------------------------------ */
+/* ---- v36/v39: Stock (Freezer + Cupboard) ------------------------------- */
 
 async function loadFreezer() {
   try { state.freezer = await storage.getFreezer(); } catch { state.freezer = state.freezer || freezer.emptyFreezer(); }
@@ -651,7 +665,15 @@ function freezerState() {
 function freezerBadgeHtml(item) {
   const match = freezer.freezerMatch(item.name, freezerState().items);
   if (!match) return "";
-  return `<a class="freezer-badge" href="#/freezer">${escapeHtml(freezer.freezerBadgeText(match))}</a>`;
+  return `<a class="freezer-badge" href="#/stock">${escapeHtml(freezer.freezerBadgeText(match))}</a>`;
+}
+
+function cupboardBadgeHtml(item) {
+  const pantry = state.pantry || [];
+  if (!pantry.length) return "";
+  const hit = pantry.some((p) => p && freezer.namesMatch(item.name, p.name));
+  if (!hit) return "";
+  return `<a class="cupboard-badge" href="#/stock/cupboard">In cupboard</a>`;
 }
 
 function freezerFilter() {
@@ -717,20 +739,13 @@ function freezerHistoryHtml() {
     </details>`;
 }
 
-function freezerView() {
+function freezerBodyHtml() {
   const fz = freezerState();
   const f = freezerFilter();
   const today = freezer.localToday();
   const used = new Set(fz.items.map((i) => i.category));
   const cats = freezer.CATEGORIES.filter((c) => used.has(c.value) || c.value === f.category);
   return `
-    <header class="topbar">
-      <div>
-        <h1>Freezer</h1>
-        <div class="sub">${fz.items.length} item${fz.items.length === 1 ? "" : "s"} in the freezer</div>
-      </div>
-    </header>
-    ${flashHtml()}
     <form class="card freezer-form" data-form="freezer-add">
       <h2 class="freezer-form-title">Food in</h2>
       <label for="freezer-name">Item</label>
@@ -770,6 +785,174 @@ function freezerView() {
   `;
 }
 
+function cupboardBodyHtml() {
+  const rows = (state.pantry || []).map((p) => `
+    <div class="item cupboard-item">
+      <div class="item-main">
+        <div class="item-line"><span class="item-name-static">${escapeHtml(p.name)}</span>${p.quantity != null || p.unit ? ` <span class="item-qty">${escapeHtml(formatQuantity(p.quantity, p.unit))}</span>` : ""}</div>
+      </div>
+      <button type="button" class="btn btn-small btn-quiet" data-action="delete-pantry" data-id="${p.id}">Remove</button>
+    </div>`).join("") || `<p class="empty">Nothing in the cupboard yet. Add staples you usually have, and they will start unticked when you add a recipe to your list.</p>`;
+  return `
+    <p class="hint">Staples you keep in the cupboard. They start unticked when you add a recipe to your list, and show an “In cupboard” badge on the list.</p>
+    <form class="quick-add" data-form="add-pantry">
+      <input type="text" name="name" placeholder="Flour, onions, stock cubes…" aria-label="Cupboard item" required autocomplete="off">
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+    ${rows}
+  `;
+}
+
+function stockView(tab = "freezer") {
+  const fzCount = freezerState().items.length;
+  const cupCount = (state.pantry || []).length;
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Stock</h1>
+        <div class="sub">${fzCount} in freezer · ${cupCount} in cupboard</div>
+      </div>
+    </header>
+    ${flashHtml()}
+    <div class="seg-bar stock-seg" role="tablist" aria-label="Stock section">
+      <a class="seg-btn${tab === "freezer" ? " active" : ""}" href="#/stock" role="tab" aria-selected="${tab === "freezer"}">Freezer (${fzCount})</a>
+      <a class="seg-btn${tab === "cupboard" ? " active" : ""}" href="#/stock/cupboard" role="tab" aria-selected="${tab === "cupboard"}">Cupboard (${cupCount})</a>
+    </div>
+    ${tab === "cupboard" ? cupboardBodyHtml() : freezerBodyHtml()}
+  `;
+}
+
+/* ---- v39: First-visit tips, List menu, Regulars prompt, Edit aisles ---- */
+
+function firstVisitTipHtml(key, text) {
+  if (state.settings?.[`tip_${key}_seen`]) return "";
+  return `<div class="tip-bar" role="status">
+      <span class="tip-text">${escapeHtml(text)}</span>
+      <button type="button" class="link-btn tip-dismiss" data-action="dismiss-tip" data-tip="${escapeHtml(key)}">Got it</button>
+    </div>`;
+}
+
+function currentShopLabel() {
+  const shop = state.settings?.preferred_shop || "tesco";
+  return (SHOPS.find((s) => s.id === shop) || {}).label || shop;
+}
+
+function listMenuHtml(hasItems) {
+  if (!state.listMenuOpen) return "";
+  const shop = state.settings?.preferred_shop || "tesco";
+  return `
+    <section class="card list-menu-panel" aria-label="List options">
+      <div class="list-menu-head">
+        <h2>List options</h2>
+        <button type="button" class="btn btn-small" data-action="list-menu-toggle">Done</button>
+      </div>
+      <label for="shop">Usual shop</label>
+      <select id="shop">
+        ${SHOPS.map((s) => `<option value="${s.id}" ${shop === s.id ? "selected" : ""}>${s.label}</option>`).join("")}
+      </select>
+      <div class="list-menu-row">
+        <a class="btn" href="#/list/aisles">Edit aisles for ${escapeHtml(currentShopLabel())}</a>
+        <a class="btn" href="#/shop-names">Shopping names</a>
+      </div>
+      <div class="list-menu-units">
+        <span class="list-menu-label">Units</span>
+        ${unitsToggleHtml()}
+      </div>
+      <label class="ingredient-line list-menu-check">
+        <input type="checkbox" id="receipt-reminder" ${state.settings?.receipt_reminder ? "checked" : ""}>
+        <span>Remind me to photograph the receipt after a shop</span>
+      </label>
+      <label class="ingredient-line list-menu-check">
+        <input type="checkbox" id="skip-water-ice" ${state.settings?.skip_water_ice === false ? "" : "checked"}>
+        <span>Leave plain water and ice off the shopping list</span>
+      </label>
+      <div class="toolbar list-menu-danger">
+        <button type="button" class="btn btn-danger" data-action="clear-all"${hasItems ? "" : " disabled"}>Clear all items</button>
+      </div>
+    </section>`;
+}
+
+function regularsPromptHtml(activeMerged) {
+  if (!state.regularsPrompt) return "";
+  const regs = savedItems.regularItems(state.savedItems?.items || []);
+  const onListKeys = new Set((activeMerged || []).filter((i) => !i.ticked).map((i) => aliasKey(i.name)));
+  const selected = state.regularsPrompt.selected || new Set();
+  if (!regs.length) {
+    return `<section class="card regulars-panel" aria-label="Add your regulars">
+      <h2>Add your regulars?</h2>
+      <p class="muted">You haven’t starred any regulars yet. Tap ☆ next to weekly staples in Saved items so you can add them here in one tap.</p>
+      <div class="toolbar">
+        <a class="btn btn-primary" href="#/list/saved">Star regulars</a>
+        <button type="button" class="btn" data-action="regulars-dismiss">Not now</button>
+      </div>
+    </section>`;
+  }
+  const rows = regs.map((r) => {
+    const already = onListKeys.has(r.key);
+    const checked = selected.has(r.key);
+    return `<label class="regular-pick${already ? " is-already" : ""}">
+        <input type="checkbox" data-regular-key="${escapeHtml(r.key)}" ${checked ? "checked" : ""}>
+        <span class="regular-name">${escapeHtml(r.name)}</span>
+        ${already ? `<span class="muted regular-already">already on list</span>` : ""}
+      </label>`;
+  }).join("");
+  const n = selected.size;
+  return `<section class="card regulars-panel" aria-label="Add your regulars">
+    <h2>Add your regulars?</h2>
+    <p class="muted">Tick the weekly items you need for this shop.</p>
+    <div class="regulars-list">${rows}</div>
+    <div class="toolbar">
+      <button type="button" class="btn btn-primary" data-action="regulars-add"${n ? "" : " disabled"}>${n ? `Add selected (${n})` : "Add selected"}</button>
+      <button type="button" class="btn" data-action="regulars-dismiss">Not now</button>
+    </div>
+  </section>`;
+}
+
+function editAislesView() {
+  const shop = state.settings?.preferred_shop || "tesco";
+  const shopLabel = currentShopLabel();
+  const aisles = state._aisles || DEFAULT_AISLES;
+  const aisleRows = aisles.map((a, i) => {
+    const locked = isOtherAisle(a);
+    return `
+    <div class="item aisle-row" draggable="true" data-aisle-index="${i}">
+      <span class="aisle-drag" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+      <div class="item-main"><div class="item-name-static">${escapeHtml(displayAisleName(a))}</div></div>
+      <div class="aisle-btns">
+        <button type="button" class="btn btn-small" data-action="aisle-up" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${escapeHtml(displayAisleName(a))} up">↑</button>
+        <button type="button" class="btn btn-small" data-action="aisle-down" data-i="${i}" ${i === aisles.length - 1 ? "disabled" : ""} aria-label="Move ${escapeHtml(displayAisleName(a))} down">↓</button>
+        ${locked ? "" : `<button type="button" class="btn btn-small" data-action="rename-aisle" data-aisle="${escapeHtml(a)}">Rename</button>
+        <button type="button" class="btn btn-small btn-danger" data-action="remove-aisle" data-aisle="${escapeHtml(a)}">×</button>`}
+      </div>
+    </div>`;
+  }).join("");
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Edit aisles</h1>
+        <div class="sub">Order for ${escapeHtml(shopLabel)}</div>
+      </div>
+      <a class="btn btn-small" href="#/list">Done</a>
+    </header>
+    ${flashHtml()}
+    <div class="card aisle-shop-card">
+      <label for="shop">Supermarket</label>
+      <select id="shop">
+        ${SHOPS.map((s) => `<option value="${s.id}" ${shop === s.id ? "selected" : ""}>${s.label}</option>`).join("")}
+      </select>
+    </div>
+    <p class="hint">Drag or use ↑ and ↓ to match how you walk round ${escapeHtml(shopLabel)}. Each supermarket keeps its own order.</p>
+    <div class="aisle-editor-list" id="aisle-editor-list">${aisleRows}</div>
+    <div class="quick-add aisle-add">
+      <input type="text" id="new-aisle" placeholder="New aisle name" aria-label="New aisle section" maxlength="40" autocomplete="off">
+      <button type="button" class="btn btn-primary" data-action="add-aisle">Add</button>
+    </div>
+    <div class="toolbar">
+      <button type="button" class="btn" data-action="reset-aisles">Reset to default aisles</button>
+    </div>
+  `;
+}
+
 function listView() {
   const system = state.settings?.units || METRIC;
   const items = (state.list?.items || []).map((item) => ({
@@ -777,12 +960,12 @@ function listView() {
     sourceTitle: item.source_recipe,
   }));
   const merged = mergeListItems(items, { system, aliases: state._shopAliases || {} });
-  // After merge, restore ticked if all source ids ticked — mergeListItems already uses ticked.
-  // Re-apply ticked from originals by key is already done.
   const sectionsPromiseNote = !navigator.onLine ? `<p class="offline-note">Saved on this device. It will sync when you are back online.</p>` : "";
-  // aisle order is async; render with default then we'll refresh if custom. Use cached if present.
   const order = state._aisles || DEFAULT_AISLES;
   const sections = groupByAisle(merged, order);
+  const trolley = sections.find((sec) => sec.ticked) || null;
+  const activeSections = sections.filter((sec) => !sec.ticked);
+  const untickedCount = merged.filter((i) => !i.ticked).length;
   const reminder = state.settings?.receipt_reminder && state._showReceiptReminder
     ? `<div class="banner" data-banner="receipt">
         <p>Photograph your receipt when you get home so the next estimate is more accurate. Share it into this app, or send it to Recipe Bot.</p>
@@ -790,60 +973,101 @@ function listView() {
           <button class="btn" data-action="dismiss-receipt">Dismiss</button>
         </div>
       </div>` : "";
-  const body = sections.length
-    ? sections.map((sec) => `
+  const activeBody = activeSections.length
+    ? activeSections.map((sec) => `
         <h2 class="aisle-heading">${escapeHtml(sec.aisle)}</h2>
-        ${sec.items.map(itemRow).join("")}
+        ${sec.items.map((it) => itemRow(it, { inTrolley: false })).join("")}
       `).join("")
-    : `<p class="empty">Your list is empty. Add a recipe, or type an extra below.</p>`;
+    : (trolley ? `<p class="empty">Everything on your list is in the trolley.</p>` : `<p class="empty">Your list is empty. Add a recipe, or type an extra above.</p>`);
+  const trolleyHtml = trolley
+    ? `<details class="card trolley-section"${state.trolleyOpen ? " open" : ""}>
+        <summary>In the trolley (${trolley.items.length})</summary>
+        <div class="trolley-items">
+          ${trolley.items.map((it) => itemRow(it, { inTrolley: true })).join("")}
+        </div>
+      </details>` : "";
   return `
     <header class="topbar">
       <div>
         <h1>Shopping list</h1>
-        <div class="sub">${merged.filter((i) => !i.ticked).length} to get</div>
+        <div class="sub">${untickedCount} to get · ${escapeHtml(currentShopLabel())}</div>
       </div>
-      ${unitsToggleHtml()}
+      <button type="button" class="btn btn-icon list-menu-btn${state.listMenuOpen ? " is-open" : ""}" data-action="list-menu-toggle" aria-label="List options" aria-expanded="${state.listMenuOpen ? "true" : "false"}">⋯</button>
     </header>
+    ${firstVisitTipHtml("list", "Tap ⋯ to change aisle order or your shop.")}
     ${flashHtml()}
+    ${listMenuHtml(merged.length > 0)}
+    ${regularsPromptHtml(merged)}
     ${reminder}
     ${sectionsPromiseNote}
     <form class="quick-add" data-form="quick-add">
       <input type="text" name="extra" placeholder="Add bin bags, milk…" aria-label="Add an extra item" autocomplete="off">
       <button class="btn btn-primary" type="submit">Add</button>
     </form>
-    <div class="toolbar">
-      <button class="btn" data-action="clear-ticked">Clear ticked</button>
-      <button class="btn" data-action="clear-all"${merged.length ? "" : " disabled"}>Clear all</button>
-      <button class="btn" data-action="save-weekly">Save as weekly</button>
-      <button class="btn" data-action="load-weekly">Load weekly</button>
-      <a class="btn saved-items-btn" href="#/list/saved">Saved items</a>
+    <div class="toolbar list-actions">
+      <button type="button" class="btn btn-primary" data-action="new-shop">New shop</button>
+      <a class="btn saved-items-btn" href="#/list/saved">Add items</a>
     </div>
-    ${body}
+    ${activeBody}
+    ${trolleyHtml}
   `;
 }
 
-function itemRow(item) {
-  const done = item.ticked ? " done" : "";
-  const ids = (item.ids || []).join(",");
+function itemEditPanelHtml(edit) {
   return `
-    <div class="item${done}">
-      <button class="tick" data-action="tick" data-ids="${escapeHtml(ids)}" aria-label="${item.ticked ? "Untick" : "Tick"} ${escapeHtml(item.name)}"></button>
-      <div class="item-main">
-        <button class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}" style="background:none;border:0;padding:0;text-align:left">${escapeHtml(item.name)}</button>
-        <div class="item-qty">${escapeHtml(item.display || "")}</div>
-        ${item.ticked ? "" : freezerBadgeHtml(item)}
-        ${item.shopV && item.originText
-          ? `<div class="item-source item-origin">${escapeHtml(item.originText)}</div>`
-          : item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : ""}
-        <label class="item-aisle-label">Aisle
-          <select class="item-aisle" data-action="set-item-aisle" data-ids="${escapeHtml(ids)}" aria-label="Aisle for ${escapeHtml(item.name)}">
-            ${aisleSelectHtml(item.aisle)}
-          </select>
+    <form class="item-edit-panel" data-form="edit-list-item" data-ids="${escapeHtml(edit.idsKey)}">
+      <label>Item name
+        <input type="text" name="name" maxlength="80" value="${escapeHtml(edit.name)}" required autocomplete="off">
+      </label>
+      <div class="item-edit-row">
+        <label class="item-edit-qty">Amount
+          <input type="text" name="qty" inputmode="decimal" value="${escapeHtml(edit.qty)}" placeholder="e.g. 500" autocomplete="off">
+        </label>
+        <label class="item-edit-unit">Unit
+          <input type="text" name="unit" maxlength="20" value="${escapeHtml(edit.unit)}" placeholder="g, ml…" autocomplete="off">
         </label>
       </div>
-      <button type="button" class="item-remove" data-action="remove-item" data-ids="${escapeHtml(ids)}" aria-label="Remove ${escapeHtml(item.name)}">
-        <span aria-hidden="true">×</span>
-      </button>
+      <label>Aisle
+        <select name="aisle" aria-label="Aisle for ${escapeHtml(edit.name)}">
+          ${aisleSelectHtml(edit.aisle)}
+        </select>
+      </label>
+      ${edit.shopV ? `<p class="hint item-edit-hint">Renaming a recipe item saves it as your usual shopping name.</p>` : ""}
+      <div class="toolbar item-edit-actions">
+        <button type="submit" class="btn btn-small btn-primary">Save</button>
+        <button type="button" class="btn btn-small" data-action="edit-item-cancel">Cancel</button>
+        <button type="button" class="btn btn-small btn-danger" data-action="remove-item" data-ids="${escapeHtml(edit.idsKey)}">Remove</button>
+      </div>
+    </form>`;
+}
+
+function itemRow(item, { inTrolley = false } = {}) {
+  const done = item.ticked ? " done" : "";
+  const ids = (item.ids || []).join(",");
+  const editing = state.editingListItem && state.editingListItem.idsKey === ids;
+  const badges = item.ticked ? "" : `${freezerBadgeHtml(item)}${cupboardBadgeHtml(item)}`;
+  const meta = inTrolley
+    ? `<div class="item-source item-trolley-aisle">${escapeHtml(displayAisleName(item.aisle))}</div>`
+    : (item.shopV && item.originText
+      ? `<div class="item-source item-origin">${escapeHtml(item.originText)}</div>`
+      : item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : "");
+  return `
+    <div class="item-wrap${editing ? " is-editing" : ""}">
+      <div class="item item-compact${done}">
+        <button type="button" class="tick" data-action="tick" data-ids="${escapeHtml(ids)}" aria-label="${item.ticked ? "Untick" : "Tick"} ${escapeHtml(item.name)}"></button>
+        <div class="item-main">
+          <div class="item-line">
+            <button type="button" class="item-name" data-action="edit-item" data-ids="${escapeHtml(ids)}">${escapeHtml(item.name)}</button>
+            ${item.display ? `<span class="item-qty">${escapeHtml(item.display)}</span>` : ""}
+          </div>
+          ${badges ? `<div class="item-badges">${badges}</div>` : ""}
+          ${meta}
+        </div>
+        <button type="button" class="item-remove" data-action="remove-item" data-ids="${escapeHtml(ids)}" aria-label="Remove ${escapeHtml(item.name)}">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      ${editing ? itemEditPanelHtml(state.editingListItem) : ""}
     </div>`;
 }
 
@@ -944,6 +1168,27 @@ function choosePicksHtml() {
     </section>`;
 }
 
+function chooseMostPickedHtml() {
+  const rows = swipeStats().filter((r) => r.yes > 0);
+  if (!rows.length) {
+    return `<section class="card choose-fav-card">
+      <div class="picks-head">
+        <h2>★ Most picked</h2>
+        <a class="link-btn" href="#/favourites">All results</a>
+      </div>
+      <p class="muted">Once picks come back from a Choose link, your most-picked recipes show here.</p>
+    </section>`;
+  }
+  const top = rows.slice(0, 4);
+  return `<section class="card choose-fav-card">
+    <div class="picks-head">
+      <h2>★ Most picked</h2>
+      <a class="link-btn" href="#/favourites">See all (${rows.length})</a>
+    </div>
+    <ol class="fav-list">${top.map((r) => `<li class="fav-row">${statTitleHtml(r)}<span class="fav-nums"><strong>${r.pct}%</strong> · ✓ ${r.yes}</span></li>`).join("")}</ol>
+  </section>`;
+}
+
 function chooseView() {
   const list = chooseShortlistRecipes();
   const n = list.length;
@@ -987,6 +1232,7 @@ function chooseView() {
       ${n ? `<div class="toolbar choose-list-actions"><a class="btn btn-small" href="#/choose/add">Add from Recipes</a><button type="button" class="btn btn-small" data-action="choose-clear">Clear list</button></div>` : ""}
     </section>
     ${suggestionsHtml()}
+    ${chooseMostPickedHtml()}
     ${choosePicksHtml()}
     <section class="card choose-send-card">
       <details class="choose-message"${state.chooseMessageOpen ? " open" : ""}>
@@ -1003,9 +1249,20 @@ function chooseView() {
 
 function chooseAddView() {
   const q = String(state.choosePickQuery || "").trim().toLowerCase();
+  const sort = state.chooseAddSort === "popular" ? "popular" : "az";
   const inList = new Set((state.chooseList && state.chooseList.ids) || []);
   const picked = state.choosePickIds || new Set();
-  let bank = state.recipes.slice().sort((a, b) => String(a.title).localeCompare(String(b.title), "en-GB"));
+  const stats = new Map(swipeStats().filter((r) => r.recipeId).map((r) => [r.recipeId, r]));
+  let bank = state.recipes.slice().sort((a, b) => {
+    if (sort === "popular") {
+      const sa = stats.get(a.id), sb = stats.get(b.id);
+      const ya = sa ? sa.yes : 0, yb = sb ? sb.yes : 0;
+      const pa = sa ? sa.pct : 0, pb = sb ? sb.pct : 0;
+      if (yb !== ya) return yb - ya;
+      if (pb !== pa) return pb - pa;
+    }
+    return String(a.title).localeCompare(String(b.title), "en-GB");
+  });
   if (q) bank = bank.filter((r) => (r.title + " " + (r.tags || []).join(" ") + " " + chooseKindLabel(r)).toLowerCase().includes(q));
   const rows = bank.map((r) => {
     const already = inList.has(r.id);
@@ -1032,6 +1289,10 @@ function chooseAddView() {
       </div>
     </header>
     ${flashHtml()}
+    <div class="chip-scroll choose-sort-chips" role="group" aria-label="Sort recipes">
+      <button type="button" class="chip${sort === "az" ? " active" : ""}" data-action="choose-add-sort" data-sort="az" aria-pressed="${sort === "az"}">A–Z</button>
+      <button type="button" class="chip${sort === "popular" ? " active" : ""}" data-action="choose-add-sort" data-sort="popular" aria-pressed="${sort === "popular"}">Most picked</button>
+    </div>
     <input type="search" id="choose-pick-search" class="recipes-search" value="${escapeHtml(state.choosePickQuery || "")}" placeholder="Search recipes" aria-label="Search recipes">
     ${bank.length ? `<ul class="choose-pick-list">${rows}</ul>` : `<p class="empty">No recipes match.</p>`}
     <div class="choose-add-bar">
@@ -2422,7 +2683,7 @@ function shopNamesView() {
     ${flashHtml()}
     <p class="hint">When you rename an item that came from a recipe, the app remembers it and uses your name the next time that ingredient is added.</p>
     ${rows}
-    <div class="toolbar"><a class="btn" href="#/more">Back to More</a></div>
+    <div class="toolbar"><a class="btn" href="#/list">Back to List</a></div>
   `;
 }
 
@@ -2494,7 +2755,7 @@ function favouritesView() {
       <div class="sub">Choose your recipes · swipe results</div>
     </div></header>
     ${flashHtml()}
-    <p class="back-link"><a href="#/more">Back to More</a></p>
+    <p class="back-link"><a href="#/choose">Back to Choose</a></p>
     ${rows.length ? `
     <section class="card fav-top">
       <h2>★ Most picked</h2>
@@ -2568,43 +2829,10 @@ function picksHistoryView() {
     ${weeks || `<p class="empty">No weekly picks yet. When picks come back from a Choose your recipes link, they appear here.</p>`}`;
 }
 
-/* ---- v24: plan day picker filters ------------------------------------------ */
-function planFilter() {
-  if (!state.planFilter) state.planFilter = { q: "", gm: "", gt: "" };
-  return state.planFilter;
-}
-
 function planPickerRecipes(current) {
-  const route = currentRoute();
-  const f = route.view === "plan" && route.id === "shared" ? planFilter() : { q: "", gm: "", gt: "" };
-  let list = state.recipes.filter((r) => groups.matchesGroups(r, f.gm, f.gt) && groups.matchesSearch(r, f.q));
+  let list = state.recipes.slice();
   if (current && !list.some((r) => r.id === current.id)) list = [current, ...list];
   return list;
-}
-
-function planFilterHtml() {
-  const f = planFilter();
-  const pool = state.recipes.filter((r) => groups.matchesSearch(r, f.q));
-  const matching = pool.filter((r) => groups.matchesGroups(r, f.gm, f.gt)).length;
-  const active = f.q || f.gm || f.gt;
-  return `<section class="plan-filters" aria-label="Find a recipe for the plan">
-      <input type="search" id="plan-pick-search" class="recipes-search" value="${escapeHtml(f.q)}" placeholder="Search recipes and ingredients" aria-label="Search recipes for the plan">
-      ${groupFilterButtonsHtml(pool, f.gm, f.gt)}
-      <p class="muted plan-filter-count">${matching} recipe${matching === 1 ? "" : "s"} to choose from${active ? ` · <button type="button" class="link-btn" data-action="plan-filter-clear">Clear</button>` : ""}</p>
-    </section>`;
-}
-
-/** v24: chip rows that filter in place (buttons), used by the Plan picker. */
-function groupFilterButtonsHtml(pool, method, type) {
-  const countFor = (m, t) => pool.filter((r) => groups.matchesGroups(r, m, t)).length;
-  const chip = (label, on, m, t, n, kind) => `<button type="button" class="chip group-chip group-${kind}${on ? " active" : ""}${!on && n === 0 ? " is-empty" : ""}" data-action="plan-group" data-gm="${escapeHtml(m)}" data-gt="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(label)}${n ? ` <span class="group-count">${n}</span>` : ""}</button>`;
-  const methods = groups.METHOD_TAGS.map((m) => chip(m, method === m, method === m ? "" : m, type, countFor(m, type), "method")).join("");
-  const types = groups.TYPE_TAGS.map((t) => chip(t, type === t, method, type === t ? "" : t, countFor(method, t), "type")).join("");
-  return `
-    <div class="group-filters">
-      <div class="chip-scroll group-row" role="group" aria-label="Cooking method"><span class="group-row-label">Method</span>${methods}</div>
-      <div class="chip-scroll group-row" role="group" aria-label="Dish type"><span class="group-row-label">Type</span>${types}</div>
-    </div>`;
 }
 
 /* ---- v24: share the weekly plan -------------------------------------------- */
@@ -2942,13 +3170,15 @@ function sharedPlanEditDayHtml(sp, d, i) {
         ${slotted ? sharedSlotsHtml(d) : sharedDayTitlesHtml(d, shownTitle, e.action)}
         ${d.location ? `<div class="plan-day-location">📍 ${escapeHtml(d.location)}</div>` : ""}
         ${e.action ? `<div class="muted was-line">Was: ${escapeHtml(allTitles || "nothing")}</div>` : ""}
+        ${state.recipes.length ? `<div class="plan-slot-picker plan-search" data-plan-search data-mode="reply-swap" data-day="${escapeHtml(d.day)}" data-slot="dinner">
+          <form class="plan-search-form" data-form="plan-search" data-day="${escapeHtml(d.day)}" data-slot="dinner">
+            <input type="text" class="plan-search-input" name="meal" maxlength="80" value="" placeholder="${d.title ? "Search my recipes to swap…" : "Search my recipes to add…"}" aria-label="Swap ${escapeHtml(d.day)} for one of your recipes" autocomplete="off" spellcheck="false" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="plan-search-reply-${i}">
+          </form>
+          <div class="plan-suggestions" id="plan-search-reply-${i}" role="listbox" aria-label="Recipe suggestions" hidden></div>
+        </div>` : ""}
         <div class="toolbar">
-          <select data-action="reply-swap" data-day="${escapeHtml(d.day)}" aria-label="Swap ${escapeHtml(d.day)} for one of your recipes">
-            <option value="">${d.title ? "Swap for one of my recipes" : "Add one of my recipes"}</option>
-            ${planPickerRecipes(swapped).map((r) => `<option value="${r.id}" ${swapped && swapped.id === r.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
-          </select>
-          ${sharedDayHasMeals(d) && e.action !== "clear" ? `<button type="button" class="btn" data-action="reply-clear" data-day="${escapeHtml(d.day)}">Clear</button>` : ""}
-          ${changed ? `<button type="button" class="btn" data-action="reply-undo" data-day="${escapeHtml(d.day)}">Undo</button>` : ""}
+          ${sharedDayHasMeals(d) && e.action !== "clear" ? `<button type="button" class="btn btn-small" data-action="reply-clear" data-day="${escapeHtml(d.day)}">Clear</button>` : ""}
+          ${changed ? `<button type="button" class="btn btn-small" data-action="reply-undo" data-day="${escapeHtml(d.day)}">Undo</button>` : ""}
         </div>
         <input type="text" class="reply-note" data-day="${escapeHtml(d.day)}" maxlength="140" value="${escapeHtml(e.note || "")}" placeholder="Add a note for ${escapeHtml(d.day)}" aria-label="Note for ${escapeHtml(d.day)}">
       </div>`;
@@ -3103,8 +3333,8 @@ function sharedPlanView() {
       <div class="sub">${escapeHtml(swipe.weekLabel(sp.weekStart))}${sp.from ? " · from " + escapeHtml(sp.from) : ""}</div>
     </div></header>
     ${flashHtml()}
-    ${editing ? `<p class="reply-help">Tap a day to swap it for one of your recipes, clear it, or add a note. Changed days turn orange.</p>
-    ${state.recipes.length ? planFilterHtml() : `<p class="muted">You have no saved recipes to swap in yet. You can still clear days and add notes.</p>`}` : ""}
+    ${editing ? `<p class="reply-help">Search on any day to swap it for one of your recipes, clear it, or add a note. Changed days turn orange.</p>
+    ${state.recipes.length ? "" : `<p class="muted">You have no saved recipes to swap in yet. You can still clear days and add notes.</p>`}` : ""}
     <div class="plan-grid">${rows}</div>
     <section class="card plan-reply-card">${sharedPlanReplyHtml(sp)}</section>
     ${sp.shopping.length ? `<section class="card shared-plan-shopping"><h2>Shopping list</h2><ul>${sp.shopping.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul></section>` : ""}
@@ -3250,13 +3480,7 @@ function sharedDayTitlesHtml(d, shownTitle, action) {
   return `<div>${shownTitle ? escapeHtml(shownTitle) : "<span class='muted'>–</span>"}</div>`;
 }
 
-function planPickerHtml(day, label) {
-  return `<select data-action="plan-pick" data-day="${escapeHtml(day)}" aria-label="${escapeHtml(label)}">
-            <option value="">${escapeHtml(label)}</option>
-            ${planPickerRecipes(null).map((r) => `<option value="${r.id}">${escapeHtml(r.title)}</option>`).join("")}
-          </select>
-          <button type="button" class="btn" data-action="plan-pick-cancel" data-day="${escapeHtml(day)}">Cancel</button>`;
-}
+
 
 /* ---- v28/v29: day locations on Plan ---- */
 
@@ -3433,11 +3657,14 @@ function updatePlanSearch(box) {
         <span class="plan-suggest-detail">${escapeHtml(it.detail || "")}</span>
       </button>`;
   });
+  const replyMode = box.getAttribute("data-mode") === "reply-swap";
   if (text.trim()) {
     if (!items.length) html += `<div class="plan-suggest-hint" role="presentation">No matching recipes.</div>`;
-    html += `<button type="button" class="plan-suggestion plan-suggest-typed" role="option" aria-selected="false" tabindex="-1" id="${list.id}-typed" data-action="plan-search-typed">
+    if (!replyMode) {
+      html += `<button type="button" class="plan-suggestion plan-suggest-typed" role="option" aria-selected="false" tabindex="-1" id="${list.id}-typed" data-action="plan-search-typed">
         <span class="plan-suggest-title">${escapeHtml(planSearch.typedMealLabel(text))}</span>
       </button>`;
+    }
   } else if (!items.length) {
     html += `<div class="plan-suggest-hint" role="presentation">Type a meal name to add it.</div>`;
   }
@@ -3531,6 +3758,18 @@ async function commitPlanSearch(box, choice) {
   if (!box || !choice || planSearchBusy) return;
   planSearchBusy = true;
   try {
+    if (box.getAttribute("data-mode") === "reply-swap" && state.sharedPlan) {
+      if (choice.type !== "recipe") return;
+      const day = box.getAttribute("data-day");
+      const sp = state.sharedPlan;
+      const prev = sp.edits[day] || {};
+      sp.edits[day] = { ...prev, action: "swap", recipeId: choice.id };
+      closePlanSearch(box);
+      const input = box.querySelector(".plan-search-input");
+      if (input) { input.value = ""; input.blur(); }
+      render();
+      return;
+    }
     const week = currentRoute().params.get("week") || mondayIso();
     const day = box.getAttribute("data-day");
     const slot = slotOf(box.getAttribute("data-slot"));
@@ -3931,21 +4170,29 @@ function planView(params) {
         <h1>${escapeHtml(planWeek.weekRelation(week, mondayIso()) || "This week")}</h1>
         <div class="sub">Week of ${formatDateUK(week)}</div>
       </div>
+      <button type="button" class="btn btn-icon plan-settings-btn${state.planSettingsOpen ? " is-open" : ""}" data-action="plan-settings-toggle" aria-label="Plan settings" aria-expanded="${state.planSettingsOpen ? "true" : "false"}">⚙</button>
     </header>
+    ${firstVisitTipHtml("plan", "Tap ⚙ for location and meal slots.")}
     ${planStatusHtml(week)}
     ${flashHtml()}
+    ${state.planSettingsOpen ? `<section class="card plan-settings-panel" aria-label="Plan settings">
+      <div class="list-menu-head">
+        <h2>Plan settings</h2>
+        <button type="button" class="btn btn-small" data-action="plan-settings-toggle">Done</button>
+      </div>
+      <label class="ingredient-line list-menu-check"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> <span>Show location on each day</span></label>
+      <label class="ingredient-line list-menu-check"><input type="checkbox" id="plan-meal-slots" ${slotsOn ? "checked" : ""}> <span>Breakfast, lunch &amp; dinner slots</span></label>
+      <div class="toolbar">
+        <button type="button" class="btn btn-small" data-action="plan-location-edit">${state.planLocEdit ? "Close locations list" : "Edit locations"}</button>
+      </div>
+    </section>` : ""}
+    ${state.planLocEdit ? planLocationEditHtml() : ""}
     ${planReviewHtml(week)}
     <div class="toolbar">
       <button class="btn" data-action="week" data-delta="-7">Previous</button>
       <button class="btn" data-action="week" data-delta="7">Next</button>
     </div>
     ${planWeekHeaderHtml(week)}
-    <div class="plan-location-bar">
-      <label class="plan-location-toggle"><input type="checkbox" id="plan-show-location" ${showLocations ? "checked" : ""}> Show location</label>
-      <label class="plan-location-toggle plan-slots-toggle"><input type="checkbox" id="plan-meal-slots" ${slotsOn ? "checked" : ""}> Breakfast, lunch &amp; dinner</label>
-      ${showLocations ? `<button type="button" class="plan-location-edit-link" data-action="plan-location-edit">${state.planLocEdit ? "Close list" : "Edit list"}</button>` : ""}
-    </div>
-    ${showLocations && state.planLocEdit ? planLocationEditHtml() : ""}
     <div class="plan-grid">${days}</div>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="plan-to-list">Add this week to the list</button>
@@ -3960,83 +4207,71 @@ function planView(params) {
 }
 
 function moreView() {
-  const shop = state.settings?.preferred_shop || "tesco";
-  const units = state.settings?.units || METRIC;
-  const aisles = state._aisles || DEFAULT_AISLES;
-  const aisleRows = aisles.map((a, i) => {
-    const locked = isOtherAisle(a);
-    return `
-    <div class="item aisle-row">
-      <div class="item-main"><div class="item-name">${escapeHtml(displayAisleName(a))}</div></div>
-      <button class="btn" data-action="aisle-up" data-i="${i}" ${i === 0 ? "disabled" : ""}>Up</button>
-      <button class="btn" data-action="aisle-down" data-i="${i}" ${i === aisles.length - 1 ? "disabled" : ""}>Down</button>
-      ${locked ? "" : `<button class="btn" data-action="rename-aisle" data-aisle="${escapeHtml(a)}">Rename</button>
-      <button class="btn btn-danger" data-action="remove-aisle" data-aisle="${escapeHtml(a)}">Remove</button>`}
-    </div>`;
-  }).join("");
-  const syncNote = isSyncConfigured()
-    ? "Phone and laptop sync is on."
-    : "Stored on this device for now. Sync will start once Supabase is connected.";
   return `
-    <header class="topbar"><div><h1>More</h1><div class="sub">${escapeHtml(syncNote)}</div></div></header>
+    <header class="topbar"><div><h1>More</h1></div></header>
     ${flashHtml()}
+    <h2 class="aisle-heading">Household</h2>
     <a class="card weaning-nav-card" href="#/weaning/recipes">
       <h2>Baby &amp; weaning</h2>
       <div class="muted">Guide and NHS weaning recipes.</div>
     </a>
-    <a class="card weaning-nav-card" href="#/favourites">
-      <h2>Favourites</h2>
-      <div class="muted">Choose your recipes results: which recipes get picked most.</div>
-    </a>
-    <a class="card weaning-nav-card" href="#/shop-names">
-      <h2>Shopping names</h2>
-      <div class="muted">Names you changed on the shopping list. The app reuses them next time.</div>
-    </a>
-    <a class="card weaning-nav-card" href="#/pantry">
-      <h2>Pantry</h2>
-      <div class="muted">Foods you already have, used to untick ingredients on a recipe.</div>
-    </a>
-    <div class="card">
-      <label for="units">Units</label>
-      <select id="units">
-        <option value="metric" ${units === "metric" ? "selected" : ""}>Metric</option>
-        <option value="imperial" ${units === "imperial" ? "selected" : ""}>Imperial</option>
-      </select>
-      <label for="shop">Usual shop</label>
-      <select id="shop">
-        ${SHOPS.map((s) => `<option value="${s.id}" ${shop === s.id ? "selected" : ""}>${s.label}</option>`).join("")}
-      </select>
-      <label class="ingredient-line" style="border:0;margin-top:0.8rem">
-        <input type="checkbox" id="receipt-reminder" ${state.settings?.receipt_reminder ? "checked" : ""}>
-        <span>Remind me to photograph the receipt after a shop</span>
-      </label>
-      <label class="ingredient-line" style="border:0;margin-top:0.4rem">
-        <input type="checkbox" id="skip-water-ice" ${state.settings?.skip_water_ice === false ? "" : "checked"}>
-        <span>Leave plain water and ice off the shopping list</span>
-      </label>
-    </div>
-    <h2 class="aisle-heading">Aisle sections for ${escapeHtml((SHOPS.find((s) => s.id === shop) || {}).label || shop)}</h2>
-    <p class="hint">Add, rename or reorder sections to match how you shop. Removing a section moves its items to Other. Other cannot be removed.</p>
-    ${aisleRows}
-    <div class="quick-add aisle-add">
-      <input type="text" id="new-aisle" placeholder="New section name" aria-label="New aisle section" maxlength="40">
-      <button type="button" class="btn btn-primary" data-action="add-aisle">Add section</button>
-    </div>
-    <div class="toolbar">
-      <button class="btn" data-action="reset-aisles">Reset to default sections</button>
-    </div>
     <h2 class="aisle-heading">Backup</h2>
-    <div class="toolbar">
-      <button class="btn" data-action="export">Export backup</button>
-      <button class="btn" data-action="import-backup">Import backup</button>
+    <div class="card">
+      <p class="muted" style="margin-top:0">Save a copy of your recipes, shopping list, plan, stock and settings, or restore from a backup file.</p>
+      <div class="toolbar">
+        <button type="button" class="btn" data-action="export">Export backup</button>
+        <button type="button" class="btn" data-action="import-backup">Import backup</button>
+      </div>
+      <input type="file" id="backup-file" accept="application/json" hidden>
+      <p class="hint">Install this app on your Pixel from the browser menu (Add to Home screen) so you can share photos and links into it, and use the list offline in the shop.</p>
     </div>
-    <input type="file" id="backup-file" accept="application/json" hidden>
-    <p class="hint">Install this app on your Pixel from the browser menu (Add to Home screen) so you can share photos and links into it, and use the list offline in the shop.</p>
-    <div class="app-version">
-      <p class="muted" id="app-version">App version ${APP_VERSION}</p>
+    <h2 class="aisle-heading">App</h2>
+    <a class="card weaning-nav-card" href="#/help">
+      <h2>Help</h2>
+      <div class="muted">Quick guide to each tab.</div>
+    </a>
+    <div class="card app-version">
+      <p class="muted" id="app-version" style="margin-top:0">App version ${APP_VERSION}</p>
       <button type="button" class="btn" data-action="check-updates">Check for updates</button>
       <p class="hint">Checking for updates never removes your recipes, lists or settings.</p>
     </div>
+  `;
+}
+
+function helpView() {
+  return `
+    <header class="topbar">
+      <div>
+        <h1>Help</h1>
+        <div class="sub">Quick guide to the app</div>
+      </div>
+      <a class="btn btn-small" href="#/more">Back</a>
+    </header>
+    <section class="card help-card">
+      <h2>List</h2>
+      <p>Your live shopping list, grouped by supermarket aisle. Tick items as you shop — they move into <strong>In the trolley</strong> at the bottom, and an <strong>Undo</strong> bar appears in case you mis-tap. Tap any item’s name to edit its amount, aisle or usual shopping name.</p>
+      <p>Tap <strong>New shop</strong> to clear ticked items, keep anything you still need, and add your starred weekly regulars. Tap <strong>⋯</strong> at the top right to switch supermarket, edit aisle order, change Metric/Imperial units or clear the whole list.</p>
+    </section>
+    <section class="card help-card">
+      <h2>Recipes</h2>
+      <p>Add recipes by pasting a web link, scanning a recipe card or typing them in. Open any recipe to scale servings, tick what you need and send ingredients straight to your List.</p>
+    </section>
+    <section class="card help-card">
+      <h2>Choose</h2>
+      <p>Build a shortlist of meals and send a swipe link to your partner. Their picks come back to your Plan, and your <strong>Most picked</strong> recipes appear right on Choose.</p>
+    </section>
+    <section class="card help-card">
+      <h2>Plan</h2>
+      <p>Plan each day of the week by typing in any box to search your recipes or add your own meal. Tap <strong>⚙</strong> at the top right to toggle day locations and Breakfast, lunch &amp; dinner slots.</p>
+    </section>
+    <section class="card help-card">
+      <h2>Stock</h2>
+      <p>Keep track of what’s in your <strong>Freezer</strong> (with dates and 3+ month highlights) and <strong>Cupboard</strong> staples. Matching items on your shopping list automatically show an <strong>In freezer</strong> or <strong>In cupboard</strong> badge.</p>
+    </section>
+    <section class="card help-card">
+      <h2>Backup &amp; updates</h2>
+      <p>Everything is stored safely on your device. Use <strong>Export backup</strong> in More whenever you want a copy, and <strong>Check for updates</strong> to pull the latest version without losing any data.</p>
+    </section>
   `;
 }
 
@@ -4141,15 +4376,28 @@ async function onClick(e) {
 }
 
 async function handleAction(action, btn, e) {
-  if (action === "plan-group") {
-    const f = planFilter();
-    f.gm = btn.getAttribute("data-gm") || "";
-    f.gt = btn.getAttribute("data-gt") || "";
+  if (action === "list-menu-toggle") {
+    state.listMenuOpen = !state.listMenuOpen;
     render();
     return;
   }
-  if (action === "plan-filter-clear") {
-    state.planFilter = { q: "", gm: "", gt: "" };
+  if (action === "plan-settings-toggle") {
+    state.planSettingsOpen = !state.planSettingsOpen;
+    if (!state.planSettingsOpen) state.planLocEdit = false;
+    render();
+    return;
+  }
+  if (action === "dismiss-tip") {
+    const tip = btn.getAttribute("data-tip");
+    if (tip === "list" || tip === "plan") {
+      await storage.saveSettings({ [`tip_${tip}_seen`]: true });
+      state.settings = await storage.getSettings();
+      render();
+    }
+    return;
+  }
+  if (action === "choose-add-sort") {
+    state.chooseAddSort = btn.getAttribute("data-sort") === "popular" ? "popular" : "az";
     render();
     return;
   }
@@ -4439,51 +4687,53 @@ async function handleAction(action, btn, e) {
   if (action === "tick") {
     const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
     const list = await storage.getActiveList();
-    const first = list.items.find((i) => ids.includes(i.id));
-    const next = !(first && first.ticked);
-    for (const id of ids) {
-      const item = list.items.find((i) => i.id === id);
-      if (item) await storage.saveListItem({ ...item, ticked: next });
+    const matched = list.items.filter((i) => ids.includes(i.id));
+    const first = matched[0];
+    if (!first) return;
+    const next = !first.ticked;
+    const before = matched.map((i) => ({ ...i }));
+    for (const item of matched) {
+      await storage.saveListItem({ ...item, ticked: next });
     }
+    if (next) {
+      const aliases = state._shopAliases || {};
+      const label = first.shop_v === 12 && !first.renamed && aliases[first.shop_key] ? aliases[first.shop_key] : first.name;
+      showUndoToast(`Ticked ${label}.`, before);
+    }
+    state.editingListItem = null;
     await refresh();
     render();
     return;
   }
   if (action === "edit-item") {
-    const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const idsKey = btn.getAttribute("data-ids") || "";
+    if (state.editingListItem && state.editingListItem.idsKey === idsKey) {
+      state.editingListItem = null;
+      render();
+      return;
+    }
+    const ids = idsKey.split(",").filter(Boolean);
     const list = await storage.getActiveList();
     const item = list.items.find((i) => ids.includes(i.id));
     if (!item) return;
     const aliases = await storage.getShopAliases();
     const currentName = item.shop_v === 12 && !item.renamed && aliases[item.shop_key] ? aliases[item.shop_key] : item.name;
-    const name = window.prompt("Item name", currentName);
-    if (name == null) return;
-    const qty = window.prompt("Amount (number)", item.quantity == null ? "" : String(item.quantity));
-    if (qty == null) return;
-    const unit = window.prompt("Unit (g, ml, or leave blank)", item.unit || "");
-    if (unit == null) return;
-    const newName = name.trim();
-    const renamedNow = Boolean(newName) && newName !== currentName;
-    for (const id of ids) {
-      const it = list.items.find((i) => i.id === id);
-      if (it) {
-        await storage.saveListItem({
-          ...it,
-          name: newName || it.name,
-          quantity: qty === "" ? null : Number(qty),
-          unit: unit.trim(),
-          ...(it.shop_v === 12 && renamedNow ? { renamed: true } : {}),
-        });
-      }
-    }
-    // v12: remember the new name for next time this ingredient comes from a recipe.
-    if (item.shop_v === 12 && renamedNow) {
-      const key = item.shop_key || aliasKey(item.name);
-      if (aliasKey(newName) === key) await storage.deleteShopAlias(key);
-      else await storage.setShopAlias(key, sentenceCase(newName));
-      state.flash = `Saved. Next time, "${currentName}" will be added as "${sentenceCase(newName)}".`;
-    }
-    await refresh();
+    state.editingListItem = {
+      idsKey,
+      ids,
+      name: currentName,
+      currentName,
+      qty: item.quantity == null ? "" : String(item.quantity),
+      unit: item.unit || "",
+      aisle: item.aisle || "other",
+      shopV: item.shop_v === 12,
+      shopKey: item.shop_key || aliasKey(item.name),
+    };
+    render();
+    return;
+  }
+  if (action === "edit-item-cancel") {
+    state.editingListItem = null;
     render();
     return;
   }
@@ -4496,13 +4746,48 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "remove-item") {
-    const ids = (btn.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const idsKey = btn.getAttribute("data-ids") || "";
+    const ids = idsKey.split(",").filter(Boolean);
     const list = await storage.getActiveList();
     const removed = list.items.filter((i) => ids.includes(i.id));
     for (const item of removed) await storage.deleteListItem(item.id);
+    if (state.editingListItem && state.editingListItem.idsKey === idsKey) state.editingListItem = null;
     const label = removed.length === 1 ? "Item removed." : "Items removed.";
     showUndoToast(label, removed);
     await refresh();
+    render();
+    return;
+  }
+  if (action === "new-shop") {
+    const ok = window.confirm("Start a new shop? Ticked items will be removed. Unticked items stay.");
+    if (!ok) return;
+    await storage.clearTickedItems();
+    state._showReceiptReminder = Boolean(state.settings?.receipt_reminder);
+    await storage.setMeta("last_cleared", new Date().toISOString());
+    state.listMenuOpen = false;
+    state.editingListItem = null;
+    await loadSavedItems();
+    await refresh();
+    const onListKeys = new Set((state.list?.items || []).filter((i) => !i.ticked).map((i) => aliasKey(i.name)));
+    const regs = savedItems.regularItems(state.savedItems?.items || []);
+    const selected = new Set(regs.filter((r) => !onListKeys.has(r.key)).map((r) => r.key));
+    state.regularsPrompt = { selected };
+    render();
+    return;
+  }
+  if (action === "regulars-add") {
+    const keys = [...((state.regularsPrompt && state.regularsPrompt.selected) || [])];
+    state.regularsPrompt = null;
+    if (keys.length) {
+      const added = await storage.addRegularsToList(keys);
+      await refresh();
+      state.flash = `Added ${added.length} regular${added.length === 1 ? "" : "s"} to your list.`;
+    }
+    render();
+    return;
+  }
+  if (action === "regulars-dismiss") {
+    state.regularsPrompt = null;
     render();
     return;
   }
@@ -4519,8 +4804,10 @@ async function handleAction(action, btn, e) {
   if (action === "clear-all") {
     const list = await storage.getActiveList();
     if (!list.items.length) return;
-    const ok = window.confirm("Clear the whole shopping list? Your saved weekly list will not be changed.");
+    const ok = window.confirm("Clear the whole shopping list? Your saved items will not be changed.");
     if (!ok) return;
+    state.listMenuOpen = false;
+    state.editingListItem = null;
     const removed = await storage.clearCurrentListItems();
     showUndoToast("List cleared.", removed);
     await refresh();
@@ -4542,6 +4829,17 @@ async function handleAction(action, btn, e) {
   if (action === "save-weekly") {
     await storage.saveWeeklyTemplate();
     state.flash = "Saved as your weekly list.";
+    render();
+    return;
+  }
+  if (action === "saved-tab") {
+    savedPickState().tab = btn.getAttribute("data-tab") === "regulars" ? "regulars" : "all";
+    render();
+    return;
+  }
+  if (action === "saved-toggle-regular") {
+    const key = btn.getAttribute("data-key") || "";
+    state.savedItems = await storage.toggleSavedRegular(key);
     render();
     return;
   }
@@ -5975,6 +6273,19 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  if (e.target && e.target.matches("input[data-regular-key]")) {
+    if (!state.regularsPrompt) return;
+    const key = e.target.getAttribute("data-regular-key");
+    if (e.target.checked) state.regularsPrompt.selected.add(key);
+    else state.regularsPrompt.selected.delete(key);
+    const addBtn = document.querySelector('[data-action="regulars-add"]');
+    if (addBtn) {
+      const n = state.regularsPrompt.selected.size;
+      addBtn.textContent = n ? `Add selected (${n})` : "Add selected";
+      addBtn.disabled = n === 0;
+    }
+    return;
+  }
   if (e.target && e.target.matches("input[data-saved-key]")) {
     const pick = savedPickState();
     const key = e.target.getAttribute("data-saved-key");
@@ -6073,7 +6384,9 @@ async function onChange(e) {
     await storage.saveSettings({ preferred_shop: e.target.value });
     state._aisles = null;
     await refresh();
+    state._aisles = await aisleOrder();
     render();
+    return;
   }
   if (e.target.id === "skip-water-ice") {
     await storage.saveSettings({ skip_water_ice: e.target.checked });
@@ -6222,6 +6535,45 @@ function onSubmit(e) {
     })();
     return;
   }
+  if (kind === "edit-list-item") {
+    const ids = (form.getAttribute("data-ids") || "").split(",").filter(Boolean);
+    const edit = state.editingListItem;
+    const newName = form.name.value.trim();
+    const qtyRaw = form.qty.value.trim();
+    const unitVal = form.unit.value.trim();
+    const aisleVal = form.aisle.value || "other";
+    void (async () => {
+      const list = await storage.getActiveList();
+      const first = list.items.find((i) => ids.includes(i.id));
+      if (!first) { state.editingListItem = null; render(); return; }
+      const currentName = (edit && edit.currentName) || first.name;
+      const renamedNow = Boolean(newName) && newName !== currentName;
+      const parsedQty = qtyRaw === "" ? null : (Number.isFinite(Number(qtyRaw)) ? Number(qtyRaw) : first.quantity);
+      for (const id of ids) {
+        const it = list.items.find((i) => i.id === id);
+        if (it) {
+          await storage.saveListItem({
+            ...it,
+            name: newName || it.name,
+            quantity: parsedQty,
+            unit: unitVal,
+            aisle: aisleVal,
+            ...(it.shop_v === 12 && renamedNow ? { renamed: true } : {}),
+          });
+        }
+      }
+      if (first.shop_v === 12 && renamedNow) {
+        const key = first.shop_key || aliasKey(first.name);
+        if (aliasKey(newName) === key) await storage.deleteShopAlias(key);
+        else await storage.setShopAlias(key, sentenceCase(newName));
+        state.flash = `Saved. Next time, "${currentName}" will be added as "${sentenceCase(newName)}".`;
+      }
+      state.editingListItem = null;
+      await refresh();
+      render();
+    })();
+    return;
+  }
   if (kind === "quick-add") {
     const value = form.extra.value.trim();
     if (!value) return;
@@ -6335,13 +6687,7 @@ function onInput(e) {
     }
     return;
   }
-  if (e.target.id === "plan-pick-search") {
-    planFilter().q = e.target.value;
-    render();
-    const box = document.getElementById("plan-pick-search");
-    if (box) { box.focus(); try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* ignore */ } }
-    return;
-  }
+
   if (e.target.id === "recipe-search") {
     clearTimeout(onInput._t);
     onInput._t = setTimeout(() => {
@@ -7154,4 +7500,40 @@ document.addEventListener("toggle", (e) => {
   if (el.classList.contains("choose-message")) state.chooseMessageOpen = el.open;
   if (el.classList.contains("suggestions-section")) state.suggestionsOpen = el.open;
   if (el.classList.contains("freezer-history")) state.freezerHistoryOpen = el.open;
+  if (el.classList.contains("trolley-section")) state.trolleyOpen = el.open;
 }, true);
+
+// v39: drag-and-drop reorder in Edit aisles
+let draggedAisleIndex = -1;
+document.addEventListener("dragstart", (e) => {
+  const row = e.target && e.target.closest ? e.target.closest(".aisle-row[draggable='true']") : null;
+  if (!row) return;
+  draggedAisleIndex = Number(row.getAttribute("data-aisle-index"));
+  row.classList.add("is-dragging");
+  if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(draggedAisleIndex)); }
+});
+document.addEventListener("dragover", (e) => {
+  const row = e.target && e.target.closest ? e.target.closest(".aisle-row[draggable='true']") : null;
+  if (!row || draggedAisleIndex < 0) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+});
+document.addEventListener("drop", async (e) => {
+  const row = e.target && e.target.closest ? e.target.closest(".aisle-row[draggable='true']") : null;
+  if (!row || draggedAisleIndex < 0) return;
+  e.preventDefault();
+  const from = draggedAisleIndex;
+  const to = Number(row.getAttribute("data-aisle-index"));
+  draggedAisleIndex = -1;
+  if (Number.isNaN(from) || Number.isNaN(to) || from === to) return;
+  const list = (state._aisles || DEFAULT_AISLES).slice();
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length) return;
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  await persistAisles(list);
+  render();
+});
+document.addEventListener("dragend", () => {
+  draggedAisleIndex = -1;
+  document.querySelectorAll(".aisle-row.is-dragging").forEach((el) => el.classList.remove("is-dragging"));
+});

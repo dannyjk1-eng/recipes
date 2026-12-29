@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(38, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(39, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(38, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(39, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(38, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(39, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(38, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(39, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(38, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(39, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(38, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(39, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(38, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(39, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
 }
 
 section("v16 swipe yes/no links");
@@ -1753,7 +1753,7 @@ section("v19 Choose tab and tidy Recipes header");
   const src = readFileSync("js/app.js", "utf8");
   const html = readFileSync("index.html", "utf8");
   const nav = (html.match(/data-nav="(\w+)"/g) || []).map((x) => x.slice(10, -1)).join(",");
-  assert(nav === "list,recipes,choose,plan,freezer,more", "bottom bar order is List, Recipes, Choose, Plan, Freezer, More", nav);
+  assert(nav === "list,recipes,choose,plan,stock,more", "bottom bar order is List, Recipes, Choose, Plan, Stock, More", nav);
   assert(src.includes('case "choose"') && src.includes("Add from Recipes"), "Choose route and Add from Recipes picker exist");
   const rv = src.slice(src.indexOf("function recipesView()"), src.indexOf("function recipeView(id)"));
   assert(!rv.includes("choose-") && !rv.includes("chooseBar"), "Recipes no longer has the choose mode or send bar");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 38, "app version is 38");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -2806,7 +2806,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(oldOk && reseeded.seeded && reseeded.items.length > 0, "v33: older backups without Saved items import fine and reseed");
 
   // UI wiring
-  assert(/href="#\/list\/saved">Saved items<\/a>/.test(appSrc) && /route\.id === "saved" \? savedItemsView\(\)/.test(appSrc), "v33: Saved items button on the list opens the Saved items screen");
+  assert(/href="#\/list\/saved">(Saved items|Add items)<\/a>/.test(appSrc) && /route\.id === "saved" \? savedItemsView\(\)/.test(appSrc), "v33/v39: Add items button on the list opens the Saved items screen");
   assert(/e\.target\.id === "saved-search"/.test(appSrc) && /refreshSavedListDom\(\)/.test(appSrc), "v33: search filters in place without re-rendering");
   assert(readFileSync("sw.js", "utf8").includes("./js/saved-items.js"), "v33: saved-items.js is precached");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v33: Built by DJK footer kept");
@@ -2938,11 +2938,11 @@ section("v20 Choose and share, no limit, suggestions and similarity");
 
   // navigation
   const nav = [...html.matchAll(/data-nav="([a-z]+)"/g)].map((m) => m[1]).join(",");
-  assert(nav === "list,recipes,choose,plan,freezer,more", "v36: bottom bar is List, Recipes, Choose, Plan, Freezer, More", nav);
-  assert(html.includes('<a href="#/freezer" data-nav="freezer"><span class="icon" aria-hidden="true">❄</span>Freezer</a>'), "v36: Freezer tab markup");
+  assert(nav === "list,recipes,choose,plan,stock,more", "v36/v39: bottom bar is List, Recipes, Choose, Plan, Stock, More", nav);
+  assert(html.includes('<a href="#/stock" data-nav="stock"><span class="icon" aria-hidden="true">❄</span>Stock</a>'), "v36/v39: Stock tab markup");
   assert(!html.includes('data-nav="weaning"'), "v36: Weaning tab removed from bottom bar");
   assert(appSrc.includes('href="#/weaning/recipes"') && appSrc.includes("Guide and NHS weaning recipes.") && !appSrc.includes("also on the Weaning tab"), "v36: More keeps Baby & weaning link with new subtext");
-  assert(/view === "freezer"\) return "freezer"/.test(appSrc) && /view === "weaning" \|\| .*return "more"/.test(appSrc), "v36: navKey maps freezer and weaning");
+  assert(/\["stock", "freezer", "pantry"\]\.includes\(view\)\) return "stock"/.test(appSrc) && /view === "weaning" \|\| .*return "more"/.test(appSrc), "v36: navKey maps freezer and weaning");
   assert(swSrc.includes('"./js/freezer.js"'), "v36: freezer.js precached");
   assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v36: no IndexedDB version bump");
 
@@ -3176,6 +3176,90 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(commit.indexOf("planSearchBusy = true") < commit.indexOf("input.blur()") && collapse.includes("if (!box || planSearchBusy) return;"), "v38: committing a choice is not interrupted by collapsing");
   assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v38: no IndexedDB version bump");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v38: Built by DJK footer kept");
+}
+
+// ---- v39: tidy-up, New shop & regulars, Undo tick, Stock, Plan settings, More & Help ----
+{
+  const si = await import("./js/saved-items.js");
+  const st = storage;
+  const appSrc = readFileSync("js/app.js", "utf8");
+  const html = readFileSync("index.html", "utf8");
+  section("v39: tidy-up and unbury");
+
+  // 1. Weekly template -> starred regulars migration (additive & idempotent)
+  await st.clearCurrentListItems();
+  await st.addItemsToList([
+    { name: "Semi-skimmed milk", quantity: 1, unit: "", aisle: "dairy" },
+    { name: "Bananas", quantity: 6, unit: "", aisle: "fruit and veg" },
+  ], "", { manual: false });
+  await st.saveWeeklyTemplate();
+  await st.setMeta(si.SAVED_ITEMS_META, { seeded: true, weeklyMigrated: false, items: [{ key: "bread", name: "Bread", aisle: "bakery", regular: false }], removed: [] });
+  const mig1 = await st.migrateWeeklyTemplateToRegulars();
+  assert(mig1.weeklyMigrated === true, "v39: weeklyMigrated flag set");
+  assert(mig1.items.some((i) => i.name.toLowerCase().includes("milk") && i.regular) && mig1.items.some((i) => i.name.toLowerCase().includes("banana") && i.regular), "v39: weekly template items migrated as starred regulars", JSON.stringify(mig1.items));
+  assert(mig1.items.some((i) => i.key === "bread" && !i.regular), "v39: existing non-regular saved items kept");
+  // Idempotency: unstar Bananas, re-run migration -> stays unstarred and no duplicates
+  await st.setSavedRegular("bananas", false);
+  const mig2 = await st.migrateWeeklyTemplateToRegulars();
+  assert(mig2.items.find((i) => i.key === "bananas").regular === false && mig2.items.filter((i) => i.key === "bananas").length === 1, "v39: migration is idempotent");
+  // Old weekly template left untouched in IndexedDB
+  const weeklyLists = (await st.getAll("shopping_lists")).filter((l) => l.is_weekly_template);
+  assert(weeklyLists.length === 1 && (await st.getAll("shopping_list_items")).filter((i) => i.list_id === weeklyLists[0].id).length === 2, "v39: old weekly template data untouched in IndexedDB");
+
+  // 2. Saved items regulars filter & toggle
+  const toggled = await st.toggleSavedRegular("bread");
+  assert(toggled.items.find((i) => i.key === "bread").regular === true, "v39: toggleSavedRegular stars item");
+  const onlyRegs = si.filterSaved(toggled.items, "", { regularsOnly: true });
+  assert(onlyRegs.every((i) => i.regular) && onlyRegs.some((i) => i.key === "bread") && !onlyRegs.some((i) => i.key === "bananas"), "v39: filterSaved regularsOnly filters to starred items");
+
+  // 3. New shop: removes ticked, keeps unticked; addRegularsToList puts items in aisles (not manual Added)
+  await st.clearCurrentListItems();
+  const [itA, itB] = await st.addItemsToList([
+    { name: "Eggs", quantity: 6, unit: "", aisle: "dairy" },
+    { name: "Pasta", quantity: 500, unit: "g", aisle: "cupboard" },
+  ], "Recipe", { manual: false });
+  await st.saveListItem({ ...itA, ticked: true });
+  const cleared = await st.clearTickedItems();
+  let listNow = await st.getActiveList();
+  assert(cleared.length === 1 && listNow.items.length === 1 && listNow.items[0].name === "Pasta", "v39: New shop removes ticked and keeps unticked");
+  await st.addRegularsToList(["bread"]);
+  listNow = await st.getActiveList();
+  const breadRow = listNow.items.find((i) => i.name === "Bread");
+  assert(breadRow && !breadRow.manual && breadRow.aisle === "bakery", "v39: regulars added under their aisle, not under Added", JSON.stringify(breadRow));
+
+  // 4. Undo tick restores unticked state for merged items
+  const [m1, m2] = await st.addItemsToList([
+    { name: "Carrots", quantity: 200, unit: "g", aisle: "fruit and veg" },
+    { name: "Carrots", quantity: 300, unit: "g", aisle: "fruit and veg" },
+  ], "Stew", { manual: false });
+  const beforeTick = [{ ...m1 }, { ...m2 }];
+  await st.saveListItem({ ...m1, ticked: true });
+  await st.saveListItem({ ...m2, ticked: true });
+  await st.restoreListItems(beforeTick);
+  listNow = await st.getActiveList();
+  assert(listNow.items.filter((i) => i.name === "Carrots").every((i) => !i.ticked), "v39: Undo tick restores all merged item ids to unticked");
+
+  // 5. Backup round-trip preserves starred regulars, freezer, pantry, settings
+  const bak = await st.exportAll();
+  await st.setMeta(si.SAVED_ITEMS_META, si.emptySaved());
+  await st.importAll(bak);
+  const restoredSaved = await st.getSavedItems();
+  assert(restoredSaved.items.some((i) => i.key === "bread" && i.regular), "v39: backup round-trip preserves starred regulars");
+
+  // 6. UI / structure assertions
+  const listSrc = appSrc.slice(appSrc.indexOf("function listView()"), appSrc.indexOf("function itemEditPanelHtml("));
+  const rowSrc = appSrc.slice(appSrc.indexOf("function itemRow("), appSrc.indexOf("function recipeCardMeta("));
+  const moreSrc = appSrc.slice(appSrc.indexOf("function moreView()"), appSrc.indexOf("function helpView()"));
+  assert(!rowSrc.includes('class="item-aisle"') && !rowSrc.includes("<select"), "v39: per-item aisle select removed from shopping list row");
+  assert(listSrc.includes("In the trolley (") && listSrc.includes('data-action="new-shop"') && listSrc.includes('data-action="list-menu-toggle"'), "v39: List has trolley section, New shop, and ⋯ menu");
+  assert(!listSrc.includes("unitsToggleHtml()") && !listSrc.includes("save-weekly") && !listSrc.includes("load-weekly"), "v39: List removes topbar units toggle and Save/Load weekly buttons");
+  assert(!moreSrc.includes('id="units"') && !moreSrc.includes("Supabase") && moreSrc.includes("Household") && moreSrc.includes("Backup") && moreSrc.includes("#/help"), "v39: More is slimmed and grouped, without Units or Supabase line");
+  assert(appSrc.includes('case "stock":') && appSrc.includes('case "freezer": return stockView("freezer")') && appSrc.includes('case "pantry": return stockView("cupboard")'), "v39: Stock routes and Freezer/Pantry redirects exist");
+  assert(!appSrc.includes("function planFilterHtml(") && appSrc.includes('data-mode="reply-swap"'), "v39: shared plan uses search box and dead planFilterHtml is removed");
+  assert(appSrc.includes('data-action="plan-settings-toggle"') && appSrc.includes('firstVisitTipHtml("list"') && appSrc.includes('firstVisitTipHtml("plan"'), "v39: Plan settings button and first-visit tips present");
+  assert(appSrc.includes("chooseMostPickedHtml()") && appSrc.includes('case "help": return helpView()'), "v39: Choose Most picked and Help view present");
+  assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v39: no IndexedDB version bump");
+  assert(html.includes("Built by DJK"), "v39: Built by DJK footer kept");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

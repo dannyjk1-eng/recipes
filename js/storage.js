@@ -526,17 +526,41 @@ export async function rememberSavedItems(raws) {
   return added ? writeSaved(next) : saved;
 }
 
+/**
+ * v39: additive, idempotent migration — every item in the old weekly template becomes a starred
+ * regular in Saved items. The weekly template itself is left untouched in IndexedDB.
+ */
+export async function migrateWeeklyTemplateToRegulars() {
+  let saved = await readSaved();
+  if (saved.weeklyMigrated) return saved;
+  const lists = await getAll("shopping_lists");
+  const weekly = lists.find((l) => l.is_weekly_template);
+  if (weekly) {
+    const items = (await getAll("shopping_list_items")).filter((i) => i.list_id === weekly.id);
+    if (items.length) {
+      const raws = items.map((i) => ({ name: i.name, aisle: i.aisle }));
+      const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
+      saved = savedItems.addCandidates(saved, candidates, { regular: true }).saved;
+    }
+  }
+  saved.weeklyMigrated = true;
+  return writeSaved(saved);
+}
+
 /** Load Saved items, seeding once from saved recipes, the current list and the weekly template. */
 export async function getSavedItems() {
   let saved = await readSaved();
-  if (saved.seeded) return saved;
-  const raws = [];
-  for (const r of await listRecipes()) for (const ing of r.ingredients || []) raws.push({ name: ing.name, aisle: ing.aisle });
-  for (const item of await getAll("shopping_list_items")) raws.push({ name: item.name, aisle: item.aisle });
-  const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
-  saved = savedItems.addCandidates(saved, candidates).saved;
-  saved.seeded = true;
-  return writeSaved(saved);
+  if (!saved.seeded) {
+    const raws = [];
+    for (const r of await listRecipes()) for (const ing of r.ingredients || []) raws.push({ name: ing.name, aisle: ing.aisle });
+    for (const item of await getAll("shopping_list_items")) raws.push({ name: item.name, aisle: item.aisle });
+    const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
+    saved = savedItems.addCandidates(saved, candidates).saved;
+    saved.seeded = true;
+    saved = await writeSaved(saved);
+  }
+  if (!saved.weeklyMigrated) saved = await migrateWeeklyTemplateToRegulars();
+  return saved;
 }
 
 /** Manually save a new item to Saved items (brings back a removed item). */
@@ -552,6 +576,26 @@ export async function saveSavedItem(name) {
 export async function removeSavedItem(key) {
   const saved = await getSavedItems();
   return writeSaved(savedItems.removeSaved(saved, key));
+}
+
+export async function toggleSavedRegular(key) {
+  const saved = await getSavedItems();
+  return writeSaved(savedItems.toggleRegular(saved, key));
+}
+
+export async function setSavedRegular(key, value) {
+  const saved = await getSavedItems();
+  return writeSaved(savedItems.setRegular(saved, key, value));
+}
+
+/** v39: Add chosen regular items directly into their supermarket aisles (not under Added). */
+export async function addRegularsToList(keys) {
+  const saved = await getSavedItems();
+  const want = new Set((keys || []).map((k) => String(k)));
+  const chosen = savedItems.sortSaved(saved.items.filter((i) => want.has(i.key)));
+  if (!chosen.length) return [];
+  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other" }));
+  return addItemsToList(rows, "", { manual: false });
 }
 
 /** Add chosen Saved items to the current shopping list at the top under Added. */

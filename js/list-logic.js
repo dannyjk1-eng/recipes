@@ -240,3 +240,64 @@ export function listIngredientsFromRecipe(recipe, options = {}) {
   }
   return scaled.concat(extras);
 }
+
+/* ---- v40: remembered aisles (per supermarket) ---------------------------- */
+
+export const REMEMBERED_AISLES_META = "remembered_aisles_v40";
+
+/** Key for a remembered aisle: the name shown on the list, tidied. */
+export function rememberedAisleKey(name) {
+  return aliasKey(name);
+}
+
+/** Clean stored shape: { [shop]: { [nameKey]: aisle } }. */
+export function normaliseRememberedAisles(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [shop, map] of Object.entries(raw)) {
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    const clean = {};
+    for (const [key, aisle] of Object.entries(map)) {
+      const k = rememberedAisleKey(key);
+      const a = String(aisle || "").trim();
+      if (k && a) clean[k] = a;
+    }
+    if (Object.keys(clean).length) out[String(shop)] = clean;
+  }
+  return out;
+}
+
+/** Remembered aisle for any of the given names in this shop, or "" if none. */
+export function rememberedAisleFor(map, shop, names) {
+  const shopMap = (map && map[shop]) || {};
+  for (const n of names || []) {
+    const k = rememberedAisleKey(n);
+    if (k && shopMap[k]) return shopMap[k];
+  }
+  return "";
+}
+
+/** Return a new map with the aisle remembered for each name in this shop. */
+export function withRememberedAisle(map, shop, names, aisle) {
+  const next = normaliseRememberedAisles(map);
+  const a = String(aisle || "").trim();
+  if (!shop || !a) return next;
+  const shopMap = { ...(next[shop] || {}) };
+  for (const n of names || []) {
+    const k = rememberedAisleKey(n);
+    if (k) shopMap[k] = a;
+  }
+  next[shop] = shopMap;
+  return next;
+}
+
+/**
+ * Ids of a merged row that should move to `aisle`.
+ * A manual ("Added") row dropped on an aisle always moves out of Added.
+ */
+export function idsToMove(row, aisle) {
+  if (!row) return [];
+  const same = String(row.aisle || "").toLowerCase() === String(aisle || "").toLowerCase();
+  if (same && !row.manual) return [];
+  return (row.ids || []).slice();
+}

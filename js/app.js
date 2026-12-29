@@ -22,6 +22,7 @@ import * as librarySync from "./library-sync.js";
 import * as freezer from "./freezer.js";
 import * as planSearch from "./plan-search.js";
 import * as savedItems from "./saved-items.js";
+import * as cookTimers from "./cook-timers.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -284,8 +285,11 @@ window.addEventListener("hashchange", async () => {
     return;
   }
   swipeLeaveAllowed = false;
+  const prevRoute = (() => { try { const raw = (lastHash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean); return { view: raw[0], id: raw[1] }; } catch { return {}; } })();
   lastHash = location.hash;
-  state.servings = null;
+  const nextRoute = routeFromHash();
+  if (!(prevRoute.view === "recipe" && nextRoute.view === "recipe" && prevRoute.id === nextRoute.id)) state.servings = null;
+  state.freezePanel = null;
   state.flash = "";
   state.recipeShareFallback = "";
   state.syncShareFallback = "";
@@ -502,6 +506,12 @@ function render() {
   root.innerHTML = updateBannerHtml() + html + toastHtml();
   bind(root, route);
   document.body.classList.toggle("swipe-mode", route.view === "swipe" || route.view === "s");
+  // v40: cook mode hides the bottom tab bar and keeps the screen awake.
+  const cooking = route.view === "recipe" && route.extra === "cook";
+  document.body.classList.toggle("cook-mode-on", cooking);
+  document.body.classList.toggle("cook-has-timers", cooking && cook.timers.some((t) => t.recipeId === route.id));
+  if (cooking) { void cookAcquireWakeLock(); cookStartTicker(); }
+  else { cookReleaseWakeLock(); cookStopTickerIfIdle(); }
   document.title = route.view === "swipe" || route.view === "s" ? swipe.SWIPE_TITLE : "Recipes";
   focusFoodSearch();
 }
@@ -509,7 +519,7 @@ function render() {
 function viewHtml(route) {
   switch (route.view) {
     case "recipes": return route.id === "sync" ? librarySyncView() : recipesView();
-    case "recipe": return recipeView(route.id);
+    case "recipe": return route.extra === "cook" ? cookModeView(route.id) : recipeView(route.id);
     case "edit": return editView(route.id);
     case "add": return addView();
     case "import": return importView();
@@ -629,8 +639,9 @@ function savedItemsView() {
     ${pick.note ? `<p class="muted saved-note" role="status">${escapeHtml(pick.note)}</p>` : ""}
     <div class="toolbar saved-actions">
       <button type="button" class="btn btn-primary" data-action="saved-add-selected" ${n ? "" : "disabled"}>${savedAddLabel(n)}</button>
-      <span class="muted saved-count">Tap ☆ to star weekly regulars</span>
+      <button type="button" class="link-btn select-all-btn" data-action="saved-select-all" id="saved-select-all">${savedSelectAllLabel()}</button>
     </div>
+    <p class="muted saved-count">Tap ☆ to star weekly regulars</p>
     <div class="saved-list" id="saved-list">
       ${savedRowsHtml(items, pick.query, pick.selected, pick.tab)}
     </div>
@@ -639,6 +650,16 @@ function savedItemsView() {
 
 async function loadSavedItems() {
   try { state.savedItems = await storage.getSavedItems(); } catch { state.savedItems = state.savedItems || savedItems.emptySaved(); }
+}
+
+/** v40: keys of the saved items currently shown (after the Regulars/All chip and search). */
+function savedVisibleKeys() {
+  const pick = savedPickState();
+  return savedItems.filterSaved(state.savedItems?.items || [], pick.query, { regularsOnly: pick.tab === "regulars" }).map((i) => i.key);
+}
+
+function savedSelectAllLabel() {
+  return savedItems.selectAllLabel(savedPickState().selected, savedVisibleKeys());
 }
 
 function refreshSavedListDom() {
@@ -650,6 +671,8 @@ function refreshSavedListDom() {
     btn.textContent = savedAddLabel(pick.selected.size);
     btn.disabled = pick.selected.size === 0;
   }
+  const all = document.getElementById("saved-select-all");
+  if (all) all.textContent = savedSelectAllLabel();
 }
 
 /* ---- v36/v39: Stock (Freezer + Cupboard) ------------------------------- */
@@ -689,6 +712,7 @@ function freezerItemHtml(it, today) {
         <div class="freezer-item-main">
           <div class="freezer-item-name">${escapeHtml(it.name)}${it.note ? ` <span class="freezer-item-note">· ${escapeHtml(it.note)}</span>` : ""}</div>
           <div class="freezer-item-meta"><span class="freezer-cat">${escapeHtml(freezer.categoryLabel(it.category))}</span> <span>${escapeHtml(freezer.shortUkDate(it.frozen_date, today))} · ${escapeHtml(freezer.ageText(it.frozen_date, today))}</span>${old ? ` <span class="freezer-old-tag">3+ months</span>` : ""}</div>
+          ${it.recipe_id && state.recipes.some((r) => r.id === it.recipe_id) ? `<a class="freezer-recipe-link" href="#/recipe/${escapeHtml(it.recipe_id)}">View recipe</a>` : ""}
         </div>
         <div class="freezer-item-side">
           <div class="freezer-count" role="group" aria-label="Count for ${escapeHtml(it.name)}">
@@ -872,6 +896,17 @@ function listMenuHtml(hasItems) {
     </section>`;
 }
 
+function regularsOnListKeys() {
+  const system = state.settings?.units || METRIC;
+  const items = (state.list?.items || []).map((item) => ({ ...item, sourceTitle: item.source_recipe }));
+  return new Set(mergeListItems(items, { system, aliases: state._shopAliases || {} }).filter((i) => !i.ticked).map((i) => aliasKey(i.name)));
+}
+
+function regularsSelectableKeys() {
+  const onList = regularsOnListKeys();
+  return savedItems.regularItems(state.savedItems?.items || []).filter((r) => !onList.has(r.key)).map((r) => r.key);
+}
+
 function regularsPromptHtml(activeMerged) {
   if (!state.regularsPrompt) return "";
   const regs = savedItems.regularItems(state.savedItems?.items || []);
@@ -897,8 +932,12 @@ function regularsPromptHtml(activeMerged) {
       </label>`;
   }).join("");
   const n = selected.size;
+  const selectable = regs.filter((r) => !onListKeys.has(r.key)).map((r) => r.key);
   return `<section class="card regulars-panel" aria-label="Add your regulars">
-    <h2>Add your regulars?</h2>
+    <div class="regulars-head">
+      <h2>Add your regulars?</h2>
+      ${selectable.length ? `<button type="button" class="link-btn select-all-btn" data-action="regulars-select-all" id="regulars-select-all">${savedItems.selectAllLabel(selected, selectable)}</button>` : ""}
+    </div>
     <p class="muted">Tick the weekly items you need for this shop.</p>
     <div class="regulars-list">${rows}</div>
     <div class="toolbar">
@@ -973,11 +1012,18 @@ function listView() {
           <button class="btn" data-action="dismiss-receipt">Dismiss</button>
         </div>
       </div>` : "";
+  // v40: every aisle of this shop is rendered; empty ones only show while an item is being dragged.
+  const addedSec = activeSections.find((sec) => sec.manual) || null;
+  const aisleSecs = activeSections.filter((sec) => !sec.manual);
+  const aisleNames = [...order, ...aisleSecs.map((sec) => sec.aisle).filter((a) => !order.includes(a))];
+  const blockHtml = (aisle, items) => `
+      <section class="aisle-block${items.length ? "" : " is-empty-aisle"}" data-drop-aisle="${escapeHtml(aisle)}">
+        <h2 class="aisle-heading">${escapeHtml(aisle)}${items.length ? "" : ` <span class="aisle-drop-hint">Drop here</span>`}</h2>
+        ${items.map((it) => itemRow(it, { inTrolley: false })).join("")}
+      </section>`;
   const activeBody = activeSections.length
-    ? activeSections.map((sec) => `
-        <h2 class="aisle-heading">${escapeHtml(sec.aisle)}</h2>
-        ${sec.items.map((it) => itemRow(it, { inTrolley: false })).join("")}
-      `).join("")
+    ? (addedSec ? `<section class="aisle-block is-added"><h2 class="aisle-heading">Added</h2>${addedSec.items.map((it) => itemRow(it, { inTrolley: false })).join("")}</section>` : "")
+      + aisleNames.map((a) => blockHtml(a, (aisleSecs.find((sec) => sec.aisle === a) || { items: [] }).items)).join("")
     : (trolley ? `<p class="empty">Everything on your list is in the trolley.</p>` : `<p class="empty">Your list is empty. Add a recipe, or type an extra above.</p>`);
   const trolleyHtml = trolley
     ? `<details class="card trolley-section"${state.trolleyOpen ? " open" : ""}>
@@ -1051,9 +1097,11 @@ function itemRow(item, { inTrolley = false } = {}) {
     : (item.shopV && item.originText
       ? `<div class="item-source item-origin">${escapeHtml(item.originText)}</div>`
       : item.sourceText ? `<div class="item-source">${escapeHtml(item.sourceText)}</div>` : "");
+  const grip = inTrolley || item.ticked ? "" : `<button type="button" class="item-grip" data-grip="1" data-ids="${escapeHtml(ids)}" data-aisle="${escapeHtml(item.manual ? "" : item.aisle)}" data-manual="${item.manual ? "1" : "0"}" data-name="${escapeHtml(item.name)}" aria-label="Drag ${escapeHtml(item.name)} to another aisle" title="Drag to another aisle"><span aria-hidden="true">⠿</span></button>`;
   return `
-    <div class="item-wrap${editing ? " is-editing" : ""}">
-      <div class="item item-compact${done}">
+    <div class="item-wrap${editing ? " is-editing" : ""}" data-row-ids="${escapeHtml(ids)}">
+      <div class="item item-compact${done}${grip ? " has-grip" : ""}">
+        ${grip}
         <button type="button" class="tick" data-action="tick" data-ids="${escapeHtml(ids)}" aria-label="${item.ticked ? "Untick" : "Tick"} ${escapeHtml(item.name)}"></button>
         <div class="item-main">
           <div class="item-line">
@@ -1969,6 +2017,11 @@ function recipeView(id) {
       ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
+    <div class="recipe-cook-actions">
+      <a class="btn btn-primary" href="#/recipe/${escapeHtml(recipe.id)}/cook">👩‍🍳 Cook mode</a>
+      <button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(recipe.id)}">❄ Freeze portions</button>
+    </div>
+    ${freezePanelHtml(recipe.id)}
     ${babyDisclaimer}
     ${recipe.description && info.kind === "baby" ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
     ${babySourceHtml}
@@ -4775,6 +4828,82 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "cook-exit") {
+    cookReleaseWakeLock();
+    go("/recipe/" + (state.id || ""));
+    return;
+  }
+  if (action === "cook-step-toggle") {
+    const i = Number(btn.getAttribute("data-step"));
+    cookEnsure(state.id);
+    if (cook.steps.has(i)) cook.steps.delete(i);
+    else cook.steps.add(i);
+    render();
+    return;
+  }
+  if (action === "cook-timer-start") {
+    // Unlock audio on this tap so the beep can play when the timer ends.
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx && !cook.audio) cook.audio = new Ctx();
+      cook.audio?.resume?.();
+    } catch { /* optional */ }
+    cookSeq += 1;
+    const seconds = Number(btn.getAttribute("data-seconds")) || 60;
+    cook.timers.push({
+      ...cookTimers.startTimer({
+        id: "t" + cookSeq,
+        label: btn.getAttribute("data-label") || cookTimers.durationLabel(seconds),
+        seconds,
+        stepIndex: Number(btn.getAttribute("data-step")) || 0,
+        recipeId: state.id,
+      }),
+      seconds,
+    });
+    cookStartTicker();
+    render();
+    return;
+  }
+  if (action === "cook-timer-pause") {
+    const id = btn.getAttribute("data-id");
+    cook.timers = cook.timers.map((t) => (t.id === id ? (t.paused ? cookTimers.resumeTimer(t) : cookTimers.pauseTimer(t)) : t));
+    render();
+    return;
+  }
+  if (action === "cook-timer-cancel" || action === "cook-timer-dismiss") {
+    const id = btn.getAttribute("data-id");
+    cook.timers = cook.timers.filter((t) => t.id !== id);
+    cookStopTickerIfIdle();
+    render();
+    return;
+  }
+  if (action === "freeze-portions-open") {
+    const id = btn.getAttribute("data-id") || state.id;
+    state.freezePanel = { recipeId: id, portions: "1", note: "Leftovers", category: "batch", date: freezer.localToday() };
+    render();
+    setTimeout(() => document.querySelector(".freeze-panel")?.scrollIntoView({ block: "center", behavior: "smooth" }), 30);
+    return;
+  }
+  if (action === "freeze-portions-cancel") {
+    state.freezePanel = null;
+    render();
+    return;
+  }
+  if (action === "regulars-select-all") {
+    // v40: tick every regular not already on the list, or untick them all.
+    if (!state.regularsPrompt) return;
+    const selectable = regularsSelectableKeys();
+    state.regularsPrompt.selected = savedItems.toggleSelectAll(state.regularsPrompt.selected || new Set(), selectable).selected;
+    render();
+    return;
+  }
+  if (action === "saved-select-all") {
+    // v40: tick every saved item currently shown, or untick them all.
+    const pick = savedPickState();
+    pick.selected = savedItems.toggleSelectAll(pick.selected, savedVisibleKeys()).selected;
+    render();
+    return;
+  }
   if (action === "regulars-add") {
     const keys = [...((state.regularsPrompt && state.regularsPrompt.selected) || [])];
     state.regularsPrompt = null;
@@ -6273,6 +6402,20 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  if (e.target && state.freezePanel && e.target.closest && e.target.closest(".freeze-panel")) {
+    const map = { portions: "portions", note: "note", category: "category", frozen: "date" };
+    const key = map[e.target.name];
+    if (key) state.freezePanel[key] = e.target.value;
+    return;
+  }
+  if (e.target && e.target.matches && e.target.matches("input[data-cook-ing]")) {
+    const i = Number(e.target.getAttribute("data-cook-ing"));
+    cookEnsure(state.id);
+    if (e.target.checked) cook.ings.add(i);
+    else cook.ings.delete(i);
+    e.target.closest(".cook-ing")?.classList.toggle("is-done", e.target.checked);
+    return;
+  }
   if (e.target && e.target.matches("input[data-regular-key]")) {
     if (!state.regularsPrompt) return;
     const key = e.target.getAttribute("data-regular-key");
@@ -6284,6 +6427,8 @@ async function onChange(e) {
       addBtn.textContent = n ? `Add selected (${n})` : "Add selected";
       addBtn.disabled = n === 0;
     }
+    const allBtn = document.getElementById("regulars-select-all");
+    if (allBtn) allBtn.textContent = savedItems.selectAllLabel(state.regularsPrompt.selected, regularsSelectableKeys());
     return;
   }
   if (e.target && e.target.matches("input[data-saved-key]")) {
@@ -6535,6 +6680,28 @@ function onSubmit(e) {
     })();
     return;
   }
+  if (kind === "freeze-portions") {
+    const id = form.getAttribute("data-id");
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!recipe) return;
+    const portions = freezer.cleanCount(form.portions.value);
+    void (async () => {
+      const res = await storage.addFreezerItem({
+        name: recipe.title,
+        count: portions,
+        note: form.note.value,
+        category: form.category.value,
+        frozen_date: form.frozen.value,
+        recipe_id: recipe.id,
+      });
+      state.freezer = res.state;
+      state.freezePanel = null;
+      if (res.item) state.flash = `Added ${portions} portion${portions === 1 ? "" : "s"} of ${recipe.title} to the freezer.`;
+      render();
+      window.scrollTo(0, 0);
+    })();
+    return;
+  }
   if (kind === "edit-list-item") {
     const ids = (form.getAttribute("data-ids") || "").split(",").filter(Boolean);
     const edit = state.editingListItem;
@@ -6549,18 +6716,26 @@ function onSubmit(e) {
       const currentName = (edit && edit.currentName) || first.name;
       const renamedNow = Boolean(newName) && newName !== currentName;
       const parsedQty = qtyRaw === "" ? null : (Number.isFinite(Number(qtyRaw)) ? Number(qtyRaw) : first.quantity);
+      const aisleChanged = String(first.aisle || "").toLowerCase() !== String(aisleVal).toLowerCase() || (Boolean(first.manual) && aisleVal !== (edit && edit.aisle));
       for (const id of ids) {
         const it = list.items.find((i) => i.id === id);
         if (it) {
-          await storage.saveListItem({
+          const next = {
             ...it,
             name: newName || it.name,
             quantity: parsedQty,
             unit: unitVal,
             aisle: aisleVal,
             ...(it.shop_v === 12 && renamedNow ? { renamed: true } : {}),
-          });
+          };
+          // v40: choosing an aisle moves an Added item into that aisle section.
+          if (aisleChanged) delete next.manual;
+          await storage.saveListItem(next);
         }
+      }
+      // v40: remember the chosen aisle for this item in the current shop.
+      if (aisleChanged) {
+        await storage.rememberAisle([currentName, newName, first.name, first.shop_key].filter(Boolean), aisleVal);
       }
       if (first.shop_v === 12 && renamedNow) {
         const key = first.shop_key || aliasKey(first.name);
@@ -6631,6 +6806,13 @@ function onInput(e) {
     freezerFilter().query = e.target.value;
     const list = document.getElementById("freezer-list");
     if (list) list.innerHTML = freezerListHtml();
+    return;
+  }
+  if (e.target && state.freezePanel && e.target.closest && e.target.closest(".freeze-panel")) {
+    // v40: keep what's typed in the Freeze portions panel across re-renders.
+    const map = { portions: "portions", note: "note", category: "category", frozen: "date" };
+    const key = map[e.target.name];
+    if (key) state.freezePanel[key] = e.target.value;
     return;
   }
   if (e.target && e.target.id === "saved-search") {
@@ -7536,4 +7718,373 @@ document.addEventListener("drop", async (e) => {
 document.addEventListener("dragend", () => {
   draggedAisleIndex = -1;
   document.querySelectorAll(".aisle-row.is-dragging").forEach((el) => el.classList.remove("is-dragging"));
+});
+
+/* ---- v40: drag list items between aisles (grip handle, pointer events) ---- */
+
+const listDrag = { active: null };
+
+function listDragTargetAt(x, y) {
+  const ghost = listDrag.active?.ghost;
+  if (ghost) ghost.style.visibility = "hidden";
+  const el = document.elementFromPoint(x, y);
+  if (ghost) ghost.style.visibility = "";
+  const block = el && el.closest ? el.closest("[data-drop-aisle]") : null;
+  return block || null;
+}
+
+function listDragHighlight(block) {
+  document.querySelectorAll(".aisle-block.drop-over").forEach((b) => { if (b !== block) b.classList.remove("drop-over"); });
+  if (block) block.classList.add("drop-over");
+}
+
+function listDragAutoScroll() {
+  const d = listDrag.active;
+  if (!d || !d.dragging) return;
+  const h = window.innerHeight;
+  const tabbar = document.querySelector(".tabbar");
+  const bottomEdge = tabbar ? tabbar.getBoundingClientRect().top : h;
+  const zone = 80;
+  let dy = 0;
+  if (d.y < zone) dy = -Math.ceil((zone - d.y) / 5);
+  else if (d.y > bottomEdge - zone) dy = Math.ceil((d.y - (bottomEdge - zone)) / 5);
+  if (dy) {
+    window.scrollBy(0, dy);
+    listDragHighlight(listDragTargetAt(d.x, d.y));
+  }
+  d.raf = requestAnimationFrame(listDragAutoScroll);
+}
+
+function listDragBegin(d) {
+  d.dragging = true;
+  document.body.classList.add("list-dragging");
+  const rect = d.row.getBoundingClientRect();
+  const ghost = d.row.cloneNode(true);
+  ghost.classList.add("drag-ghost");
+  ghost.style.width = rect.width + "px";
+  ghost.style.left = rect.left + "px";
+  ghost.setAttribute("aria-hidden", "true");
+  document.body.appendChild(ghost);
+  d.ghost = ghost;
+  d.offsetY = Math.min(Math.max(d.startY - rect.top, 10), rect.height - 10);
+  ghost.style.top = (d.y - d.offsetY) + "px";
+  d.wrap.classList.add("is-drag-source");
+  d.raf = requestAnimationFrame(listDragAutoScroll);
+}
+
+function listDragEnd(commit) {
+  const d = listDrag.active;
+  if (!d) return;
+  listDrag.active = null;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  const target = commit && d.dragging ? listDragTargetAt(d.x, d.y) : null;
+  if (d.ghost) d.ghost.remove();
+  d.wrap.classList.remove("is-drag-source");
+  document.body.classList.remove("list-dragging");
+  listDragHighlight(null);
+  try { d.grip.releasePointerCapture(d.pointerId); } catch { /* ignore */ }
+  if (!target) return;
+  const aisle = target.getAttribute("data-drop-aisle");
+  if (!aisle) return;
+  const sameAisle = d.manual !== "1" && String(d.aisle || "").toLowerCase() === aisle.toLowerCase();
+  if (sameAisle) return;
+  void (async () => {
+    await storage.moveListItemsToAisle(d.ids, aisle, [d.name]);
+    await refresh();
+    state.flash = `${d.name} moved to ${displayAisleName(aisle)}. Next time it will go there in ${currentShopLabel()}.`;
+    render();
+  })();
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const grip = e.target && e.target.closest ? e.target.closest(".item-grip") : null;
+  if (!grip || (e.button != null && e.button !== 0)) return;
+  const wrap = grip.closest(".item-wrap");
+  const row = wrap && wrap.querySelector(".item");
+  if (!row) return;
+  e.preventDefault();
+  listDrag.active = {
+    grip,
+    wrap,
+    row,
+    pointerId: e.pointerId,
+    ids: (grip.getAttribute("data-ids") || "").split(",").filter(Boolean),
+    aisle: grip.getAttribute("data-aisle") || "",
+    manual: grip.getAttribute("data-manual") || "0",
+    name: grip.getAttribute("data-name") || "Item",
+    startX: e.clientX,
+    startY: e.clientY,
+    x: e.clientX,
+    y: e.clientY,
+    dragging: false,
+  };
+  try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+});
+
+document.addEventListener("pointermove", (e) => {
+  const d = listDrag.active;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.x = e.clientX;
+  d.y = e.clientY;
+  if (!d.dragging) {
+    if (Math.hypot(d.x - d.startX, d.y - d.startY) < 6) return;
+    listDragBegin(d);
+  }
+  e.preventDefault();
+  if (d.ghost) d.ghost.style.top = (d.y - d.offsetY) + "px";
+  listDragHighlight(listDragTargetAt(d.x, d.y));
+}, { passive: false });
+
+document.addEventListener("pointerup", (e) => {
+  const d = listDrag.active;
+  if (!d || e.pointerId !== d.pointerId) return;
+  d.x = e.clientX;
+  d.y = e.clientY;
+  listDragEnd(true);
+});
+
+document.addEventListener("pointercancel", (e) => {
+  const d = listDrag.active;
+  if (!d || e.pointerId !== d.pointerId) return;
+  listDragEnd(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && listDrag.active) listDragEnd(false);
+});
+
+/* ---- v40: Cook mode and Freeze portions --------------------------------- */
+
+const cook = {
+  recipeId: null,
+  ings: new Set(),
+  steps: new Set(),
+  timers: [],
+  wakeLock: null,
+  wakeSupported: typeof navigator !== "undefined" && "wakeLock" in navigator,
+  tickHandle: null,
+  audio: null,
+};
+let cookSeq = 0;
+
+function cookModeOpen(id) {
+  const route = currentRoute();
+  return route.view === "recipe" && route.extra === "cook" && (!id || route.id === id);
+}
+
+function cookEnsure(id) {
+  if (cook.recipeId !== id) {
+    cook.recipeId = id;
+    cook.ings = new Set();
+    cook.steps = new Set();
+  }
+}
+
+async function cookAcquireWakeLock() {
+  if (!cook.wakeSupported) return;
+  if (cook.wakeLock && !cook.wakeLock.released) return;
+  try {
+    cook.wakeLock = await navigator.wakeLock.request("screen");
+    cook.wakeLock.addEventListener?.("release", () => { cook.wakeLock = null; });
+  } catch {
+    cook.wakeLock = null;
+  }
+}
+
+function cookReleaseWakeLock() {
+  try { cook.wakeLock?.release?.(); } catch { /* ignore */ }
+  cook.wakeLock = null;
+}
+
+function cookBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!cook.audio) cook.audio = new Ctx();
+    const ctx = cook.audio;
+    if (ctx.state === "suspended") ctx.resume?.();
+    [0, 0.35, 0.7].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      const t = ctx.currentTime + offset;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  } catch { /* sound is optional */ }
+}
+
+function cookTimerFinished() {
+  try { navigator.vibrate?.([300, 150, 300, 150, 500]); } catch { /* ignore */ }
+  cookBeep();
+}
+
+function cookSettle() {
+  const res = cookTimers.settleTimers(cook.timers);
+  cook.timers = res.timers;
+  if (res.finished.length) cookTimerFinished();
+  return res.finished.length > 0;
+}
+
+function cookTimerText(t, now = Date.now()) {
+  return t.done ? "Done!" : cookTimers.formatCountdown(cookTimers.timerRemaining(t, now));
+}
+
+/** Update countdowns in place (no re-render), and finish timers whose end time has passed. */
+function cookTickDom() {
+  const finished = cookSettle();
+  if (finished) { render(); return; }
+  const now = Date.now();
+  document.querySelectorAll("[data-timer-remaining]").forEach((el) => {
+    const t = cook.timers.find((x) => x.id === el.getAttribute("data-timer-remaining"));
+    if (t) el.textContent = cookTimerText(t, now);
+  });
+}
+
+function cookStartTicker() {
+  if (cook.tickHandle) return;
+  cook.tickHandle = setInterval(cookTickDom, 500);
+}
+
+function cookStopTickerIfIdle() {
+  if (cook.timers.length || cookModeOpen()) return;
+  if (cook.tickHandle) { clearInterval(cook.tickHandle); cook.tickHandle = null; }
+}
+
+function cookTimerControlsHtml(t) {
+  const id = escapeHtml(t.id);
+  if (t.done) return `<button type="button" class="btn btn-small btn-primary" data-action="cook-timer-dismiss" data-id="${id}">Dismiss</button>`;
+  return `<button type="button" class="btn btn-small" data-action="cook-timer-pause" data-id="${id}">${t.paused ? "Resume" : "Pause"}</button>
+    <button type="button" class="btn btn-small" data-action="cook-timer-cancel" data-id="${id}" aria-label="Cancel ${escapeHtml(t.label)} timer">Cancel</button>`;
+}
+
+function cookTimerBarHtml(recipeId) {
+  const timers = cook.timers.filter((t) => t.recipeId === recipeId);
+  if (!timers.length) return "";
+  return `<div class="cook-timer-bar" role="status" aria-live="polite">
+    ${timers.map((t) => `<div class="cook-timer-chip${t.done ? " is-done" : ""}${t.paused ? " is-paused" : ""}">
+      <span class="cook-timer-label">⏱ ${escapeHtml(t.label)} · step ${t.stepIndex + 1}</span>
+      <strong class="cook-timer-time" data-timer-remaining="${escapeHtml(t.id)}">${cookTimerText(t)}</strong>
+      ${cookTimerControlsHtml(t)}
+    </div>`).join("")}
+  </div>`;
+}
+
+function cookStepTimersHtml(recipeId, stepIndex, durations) {
+  const running = cook.timers.filter((t) => t.recipeId === recipeId && t.stepIndex === stepIndex);
+  const chips = running.map((t) => `<div class="cook-step-timer${t.done ? " is-done" : ""}">
+      <span>⏱ ${escapeHtml(t.label)}</span>
+      <strong data-timer-remaining="${escapeHtml(t.id)}">${cookTimerText(t)}</strong>
+      ${cookTimerControlsHtml(t)}
+    </div>`).join("");
+  const buttons = durations.map((d, i) => {
+    const already = running.some((t) => t.seconds === d.seconds);
+    return already ? "" : `<button type="button" class="btn btn-small cook-timer-start" data-action="cook-timer-start" data-step="${stepIndex}" data-seconds="${d.seconds}" data-label="${escapeHtml(d.label)}">⏱ ${escapeHtml(d.label)}</button>`;
+  }).join("");
+  return chips || buttons ? `<div class="cook-step-timers">${chips}${buttons}</div>` : "";
+}
+
+function cookModeView(id) {
+  const recipe = state.recipes.find((r) => r.id === id);
+  if (!recipe) return recipeNotFoundHtml();
+  cookEnsure(id);
+  const info = storage.normaliseRecipeKind(recipe);
+  const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
+  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
+  const steps = cookTimers.splitMethodSteps(convertMethodText(recipe.method || "", unitsSystem()));
+  const ingHtml = scaled.map((ing, i) => `
+      <label class="cook-ing${cook.ings.has(i) ? " is-done" : ""}">
+        <input type="checkbox" data-cook-ing="${i}" ${cook.ings.has(i) ? "checked" : ""}>
+        <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
+      </label>`).join("") || `<p class="muted">No ingredients.</p>`;
+  const stepsHtml = steps.map((step, i) => {
+    const durations = cookTimers.findDurations(step);
+    const done = cook.steps.has(i);
+    return `<div class="cook-step${done ? " is-done" : ""}" data-step="${i}">
+        <button type="button" class="cook-step-body" data-action="cook-step-toggle" data-step="${i}" aria-pressed="${done ? "true" : "false"}">
+          <span class="cook-step-num">${done ? "✓" : i + 1}</span>
+          <span class="cook-step-text">${escapeHtml(step)}</span>
+        </button>
+        ${cookStepTimersHtml(id, i, durations)}
+      </div>`;
+  }).join("") || `<p class="muted">No method written for this recipe.</p>`;
+  const wakeNote = cook.wakeSupported ? "" : `<p class="hint cook-wake-note">Screen may still turn off on this phone.</p>`;
+  return `
+    <div class="cook-mode">
+      <header class="cook-top">
+        <div class="cook-top-text">
+          <h1>${escapeHtml(recipe.title)}</h1>
+          <div class="sub">Cook mode${info.kind === "base" ? "" : ` · Serves ${escapeHtml(servings)}`}</div>
+        </div>
+        <button type="button" class="btn cook-exit" data-action="cook-exit">Exit</button>
+      </header>
+      ${wakeNote}
+      ${flashHtml()}
+      <section>
+        <h2 class="cook-heading">Ingredients</h2>
+        <div class="card cook-ings">${ingHtml}</div>
+      </section>
+      <section>
+        <h2 class="cook-heading">Method</h2>
+        ${stepsHtml}
+      </section>
+      <section class="card cook-freeze">
+        <h2 class="cook-heading">Freeze leftovers</h2>
+        <p class="muted">Put leftover portions in the freezer and note them in Stock.</p>
+        <button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(id)}">❄ Freeze leftovers</button>
+        ${freezePanelHtml(id)}
+      </section>
+      <div class="cook-bottom-exit"><button type="button" class="btn btn-primary" data-action="cook-exit">Exit cook mode</button></div>
+      ${cookTimerBarHtml(id)}
+    </div>`;
+}
+
+function freezePanelHtml(recipeId) {
+  const fp = state.freezePanel;
+  if (!fp || fp.recipeId !== recipeId) return "";
+  const recipe = state.recipes.find((r) => r.id === recipeId);
+  if (!recipe) return "";
+  return `
+    <form class="card freeze-panel" data-form="freeze-portions" data-id="${escapeHtml(recipeId)}">
+      <h2>Freeze portions</h2>
+      <p class="muted">${escapeHtml(recipe.title)}</p>
+      <div class="freezer-form-row">
+        <div class="freezer-form-count">
+          <label for="freeze-portions">Portions</label>
+          <input type="number" id="freeze-portions" name="portions" min="1" max="99" step="1" inputmode="numeric" value="${escapeHtml(fp.portions)}">
+        </div>
+        <div class="freezer-form-note">
+          <label for="freeze-note">Note (optional)</label>
+          <input type="text" id="freeze-note" name="note" maxlength="40" value="${escapeHtml(fp.note)}" autocomplete="off">
+        </div>
+      </div>
+      <div class="freezer-form-row">
+        <div>
+          <label for="freeze-category">Category</label>
+          <select id="freeze-category" name="category">
+            ${freezer.CATEGORIES.map((c) => `<option value="${c.value}" ${c.value === fp.category ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label for="freeze-date">Date frozen</label>
+          <input type="date" id="freeze-date" name="frozen" value="${escapeHtml(fp.date)}">
+        </div>
+      </div>
+      <div class="toolbar">
+        <button type="submit" class="btn btn-primary">Add to freezer</button>
+        <button type="button" class="btn" data-action="freeze-portions-cancel">Cancel</button>
+      </div>
+    </form>`;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    if (cookModeOpen()) void cookAcquireWakeLock();
+    if (cook.timers.length) cookTickDom();
+  }
 });

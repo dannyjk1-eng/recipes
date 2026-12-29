@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(39, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(40, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(39, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(40, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(39, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(40, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(39, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(40, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(39, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(40, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(39, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(40, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(39, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(40, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 40, "app version is 40");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 40, "app version is 40");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 40, "app version is 40");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 40, "app version is 40");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 39, "app version is 39");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 40, "app version is 40");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3260,6 +3260,127 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(appSrc.includes("chooseMostPickedHtml()") && appSrc.includes('case "help": return helpView()'), "v39: Choose Most picked and Help view present");
   assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v39: no IndexedDB version bump");
   assert(html.includes("Built by DJK"), "v39: Built by DJK footer kept");
+}
+
+// ---- v40: select all, drag between aisles / remembered aisles, cook timers, freeze portions ----
+{
+  const si = await import("./js/saved-items.js");
+  const ll = await import("./js/list-logic.js");
+  const ct = await import("./js/cook-timers.js");
+  const fz = await import("./js/freezer.js");
+  const st = storage;
+  const appSrc = readFileSync("js/app.js", "utf8");
+  section("v40: select all, remembered aisles, cook mode, freeze portions");
+
+  // 1. Select all / none excluding already-on-list
+  const selectable = ["bananas", "eggs"]; // milk already on list, so not selectable
+  let sel = new Set(["bananas"]);
+  let r = si.toggleSelectAll(sel, selectable);
+  assert(r.selected.has("bananas") && r.selected.has("eggs"), "v40: Select all ticks every selectable regular");
+  assert(si.selectAllLabel(r.selected, selectable) === "Select none", "v40: label becomes Select none when all selectable are ticked");
+  r = si.toggleSelectAll(r.selected, selectable);
+  assert(!r.selected.has("bananas") && !r.selected.has("eggs"), "v40: Select none unticks the selectable regulars");
+  const withAlready = si.toggleSelectAll(new Set(["milk"]), selectable);
+  assert(withAlready.selected.has("milk") && withAlready.selected.has("eggs"), "v40: selections outside the selectable set are left alone");
+  const none = si.toggleSelectAll(new Set(["eggs", "bread"]), ["eggs"]);
+  assert(!none.selected.has("eggs") && none.selected.has("bread"), "v40: Select none only unticks visible items");
+  assert(si.selectAllLabel(new Set(), []) === "Select all", "v40: empty selectable set reads Select all");
+  assert(appSrc.includes('data-action="regulars-select-all"') && appSrc.includes('data-action="saved-select-all"'), "v40: Select all buttons on regulars panel and Saved items");
+
+  // 2. Remembered aisles per shop, applied on future adds
+  await st.clearCurrentListItems();
+  await st.saveSettings({ preferred_shop: "tesco" });
+  await st.setMeta(ll.REMEMBERED_AISLES_META, null);
+  let added = await st.addItemsToList([{ name: "Kitchen roll", quantity: 1, unit: "", aisle: "other" }], "", { manual: true });
+  assert(added[0].manual === true && added[0].aisle === "other", "v40: manual add starts under Added");
+  const moved = await st.moveListItemsToAisle([added[0].id], "household", ["Kitchen roll"]);
+  assert(moved.length === 1 && moved[0].aisle === "household" && !moved[0].manual, "v40: drag move sets aisle and takes item out of Added");
+  await st.clearCurrentListItems();
+  added = await st.addItemsToList([{ name: "kitchen roll", quantity: 2, unit: "", aisle: "other" }], "", { manual: true });
+  assert(added[0].aisle === "household" && !added[0].manual, "v40: remembered aisle applied to a later manual add (lands in that aisle, not Added)", JSON.stringify(added[0]));
+  added = await st.addItemsToList([{ name: "Kitchen roll", quantity: 1, unit: "", aisle: "other", shop_v: 12, shop_key: "kitchen roll" }], "Some recipe");
+  assert(added[0].aisle === "household", "v40: remembered aisle applied to recipe additions");
+  await st.saveSavedItem("Kitchen roll");
+  const savedNow = await st.getSavedItems();
+  const kr = savedNow.items.find((i) => /kitchen roll/i.test(i.name));
+  if (kr) {
+    await st.clearCurrentListItems();
+    const reg = await st.addRegularsToList([kr.key]);
+    assert(reg.length === 1 && reg[0].aisle === "household", "v40: remembered aisle applied to regulars", JSON.stringify(reg));
+    await st.clearCurrentListItems();
+    const sv = await st.addSavedItemsToList([kr.key]);
+    assert(sv.length === 1 && sv[0].aisle === "household" && !sv[0].manual, "v40: remembered aisle applied to saved items", JSON.stringify(sv));
+  } else {
+    assert(false, "v40: kitchen roll saved item exists");
+  }
+  await st.saveSettings({ preferred_shop: "lidl" });
+  await st.clearCurrentListItems();
+  added = await st.addItemsToList([{ name: "Kitchen roll", quantity: 1, unit: "", aisle: "other" }], "", { manual: false });
+  assert(added[0].aisle === "other", "v40: remembered aisle is per shop (Lidl unaffected by Tesco)");
+  await st.saveSettings({ preferred_shop: "tesco" });
+
+  // 3. Drag move updates all merged ids (logic level)
+  const row = { ids: ["a", "b", "c"], aisle: "dairy", manual: false };
+  assert(ll.idsToMove(row, "cupboard").join(",") === "a,b,c", "v40: moving a merged row moves all its ids");
+  assert(ll.idsToMove(row, "Dairy").length === 0, "v40: dropping back in the same aisle does nothing");
+  assert(ll.idsToMove({ ids: ["m"], aisle: "other", manual: true }, "other").join(",") === "m", "v40: Added item dropped on its stored aisle still moves out of Added");
+  await st.clearCurrentListItems();
+  const mergedAdds = await st.addItemsToList([
+    { name: "Cheddar", quantity: 100, unit: "g", aisle: "dairy" },
+    { name: "Cheddar", quantity: 50, unit: "g", aisle: "dairy" },
+  ], "Toastie");
+  const movedAll = await st.moveListItemsToAisle(mergedAdds.map((i) => i.id), "cupboard", ["Cheddar"]);
+  const cheddar = (await st.getActiveList()).items.filter((i) => i.name === "Cheddar");
+  assert(movedAll.length === 2 && cheddar.every((i) => i.aisle === "cupboard"), "v40: storage moves every id of a merged row");
+
+  // 4. Backup includes remembered aisles
+  const bak = await st.exportAll();
+  assert((bak.meta || []).some((m) => m.id === ll.REMEMBERED_AISLES_META && m.value?.tesco?.["kitchen roll"] === "household"), "v40: backup export includes remembered aisles");
+  await st.setMeta(ll.REMEMBERED_AISLES_META, null);
+  await st.importAll(bak);
+  const rem = await st.getRememberedAisles();
+  assert(rem.tesco && rem.tesco["kitchen roll"] === "household" && rem.tesco.cheddar === "cupboard", "v40: backup import restores remembered aisles", JSON.stringify(rem));
+
+  // 5. Duration parsing
+  const labels = (t) => ct.findDurations(t).map((d) => `${d.label}/${d.seconds}`).join(", ");
+  assert(labels("Cook for 10 minutes.") === "10 min/600", "v40: 10 minutes", labels("Cook for 10 minutes."));
+  assert(labels("Simmer 10 mins") === "10 min/600", "v40: 10 mins");
+  assert(labels("Roast for 1 hour") === "1 hr/3600", "v40: 1 hour");
+  assert(labels("Bake 1 hr 15 min") === "1 hr 15 min/4500", "v40: 1 hr 15 min", labels("Bake 1 hr 15 min"));
+  assert(labels("Leave for 1½ hours") === "1½ hr/5400", "v40: 1½ hours", labels("Leave for 1½ hours"));
+  assert(labels("Cook 30-40 minutes") === "30 min/1800", "v40: 30-40 minutes uses the lower value", labels("Cook 30-40 minutes"));
+  assert(labels("High pressure 6 min") === "6 min/360", "v40: High pressure 6 min");
+  assert(labels("Heat to 180C, then cook for 20 minutes") === "20 min/1200", "v40: temperatures are not timers");
+  assert(labels("Cut into 2 cm pieces") === "" && labels("Serves 4") === "", "v40: no false timers for cm or servings");
+  assert(labels("Rest 5 min, then chill 2 hours") === "5 min/300, 2 hr/7200", "v40: several durations in one step");
+  assert(ct.splitMethodSteps("1. Heat oil.\n\n2. Add onions.").join("|") === "Heat oil.|Add onions.", "v40: method splits into steps without numbers");
+  const t0 = ct.startTimer({ id: "x", label: "1 min", seconds: 60, stepIndex: 0, recipeId: "r" }, 1000);
+  assert(ct.timerRemaining(t0, 31000) === 30000, "v40: timer remaining comes from end timestamp");
+  const paused = ct.pauseTimer(t0, 31000);
+  assert(ct.timerRemaining(paused, 90000) === 30000, "v40: paused timer holds its remaining time");
+  const resumed = ct.resumeTimer(paused, 90000);
+  assert(ct.timerRemaining(resumed, 100000) === 20000, "v40: resumed timer continues from remaining time");
+  const settled = ct.settleTimers([resumed], 200000);
+  assert(settled.finished.length === 1 && settled.timers[0].done, "v40: timer finishes after its end time even if the screen slept");
+  assert(ct.formatCountdown(65000) === "01:05" && ct.formatCountdown(3723000) === "1:02:03", "v40: countdown formatting");
+
+  // 6. Freeze portions saves with recipe_id
+  const before = (await st.getFreezer()).items.length;
+  const fp = await st.addFreezerItem({ name: "Chicken korma", count: 2, note: "Leftovers", category: "batch", frozen_date: "2026-12-29", recipe_id: "recipe-korma" });
+  const stored = (await st.getFreezer()).items.find((i) => i.id === fp.item.id);
+  assert(fp.state.items.length === before + 1 && stored && stored.recipe_id === "recipe-korma" && stored.count === 2 && stored.category === "batch" && stored.note === "Leftovers", "v40: freeze portions saves into the freezer with recipe_id", JSON.stringify(stored));
+  const taken = await st.takeOutFreezerItem(fp.item.id);
+  assert(taken.state.history[0].recipe_id === "recipe-korma", "v40: recipe link kept in Recently taken out");
+  const back = await st.putBackFreezerItem(taken.state.history[0].id);
+  assert(back.state.items.some((i) => i.recipe_id === "recipe-korma"), "v40: recipe link kept when put back");
+  assert(fz.normaliseFreezer({ items: [{ name: "Peas", count: 1 }] }).items[0].recipe_id === undefined, "v40: older freezer items without recipe_id still load");
+
+  // 7. UI / structure
+  assert(appSrc.includes('class="item-grip"') && appSrc.includes("data-drop-aisle"), "v40: list rows have drag grips and aisle drop targets");
+  assert(appSrc.includes('route.extra === "cook" ? cookModeView(route.id)') && appSrc.includes("/cook\">"), "v40: Cook mode route and button");
+  assert(appSrc.includes('data-action="freeze-portions-open"') && appSrc.includes("Freeze leftovers"), "v40: Freeze portions button and cook mode Freeze leftovers");
+  assert(readFileSync("sw.js", "utf8").includes("./js/cook-timers.js"), "v40: cook-timers.js precached");
+  assert(/DB_VERSION = 3/.test(readFileSync("js/storage.js", "utf8")), "v40: no IndexedDB version bump");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

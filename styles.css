@@ -1263,3 +1263,101 @@ a.plan-recipe-title { text-decoration: underline; text-decoration-color: rgba(31
 .choose-fav-card .picks-head { margin-bottom: 0.35rem; }
 .help-card h2 { margin-top: 0; font-size: 1.05rem; }
 .help-card p { margin: 0.4rem 0 0; line-height: 1.45; font-size: 0.94rem; }
+
+/* ---- v40: select all, drag between aisles, cook mode, freeze portions ---- */
+.link-btn.select-all-btn {
+  background: none; border: 0; padding: 0.35rem 0.2rem; min-height: 40px;
+  color: var(--accent); font-weight: 650; text-decoration: underline; cursor: pointer; font-size: 0.95rem;
+}
+.regulars-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.regulars-head h2 { margin: 0; }
+.saved-actions { align-items: center; justify-content: space-between; }
+.saved-count { margin: 0.1rem 0 0.4rem; font-size: 0.85rem; }
+
+.item-grip {
+  flex: 0 0 26px; width: 26px; min-height: 44px; padding: 0; margin: 0 -0.25rem 0 -0.35rem;
+  border: 0; background: none; color: #9a9386; font-size: 1.25rem; line-height: 1;
+  touch-action: none; cursor: grab; display: flex; align-items: center; justify-content: center;
+  -webkit-user-select: none; user-select: none;
+}
+.item-compact.has-grip { gap: 0.45rem; }
+.aisle-block.is-empty-aisle { display: none; }
+body.list-dragging .aisle-block.is-empty-aisle { display: block; }
+body.list-dragging { -webkit-user-select: none; user-select: none; }
+body.list-dragging .aisle-block[data-drop-aisle] {
+  border: 2px dashed #c9bfae; border-radius: 14px; padding: 0 0.35rem 0.35rem; margin: 0.4rem -0.35rem 0;
+}
+body.list-dragging .aisle-block.drop-over { border-color: var(--accent); background: rgba(31, 107, 90, 0.08); }
+.aisle-drop-hint { text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 0.3rem; }
+.item-wrap.is-drag-source { opacity: 0.35; }
+.drag-ghost {
+  position: fixed; z-index: 60; pointer-events: none; margin: 0;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.22); opacity: 0.95; transform: scale(1.02);
+}
+
+body.cook-mode-on .tabbar { display: none; }
+body.cook-mode-on .app-shell { padding-bottom: 6rem; }
+.cook-mode { padding-bottom: 1rem; }
+.cook-top {
+  position: sticky; top: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+  background: var(--bg, #f4f0e8); padding: 0.6rem 0 0.5rem; border-bottom: 1px solid var(--line);
+}
+.cook-top-text { min-width: 0; }
+.cook-top h1 { font-size: 1.35rem; margin: 0; overflow-wrap: anywhere; }
+.cook-exit { flex: 0 0 auto; min-height: 44px; }
+.cook-heading { font-size: 0.85rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 1rem 0 0.4rem; }
+.cook-ings { padding: 0.4rem 0.8rem; }
+.cook-ing { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.55rem 0; font-size: 1.2rem; line-height: 1.35; border-bottom: 1px solid var(--line); }
+.cook-ing:last-child { border-bottom: 0; }
+.cook-ing input { width: 26px; height: 26px; flex: 0 0 26px; margin-top: 0.15rem; }
+.cook-ing.is-done span { text-decoration: line-through; color: var(--muted); }
+.cook-step { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 0.6rem; overflow: hidden; }
+.cook-step-body {
+  display: flex; gap: 0.7rem; width: 100%; text-align: left; background: none; border: 0; padding: 0.85rem 0.85rem;
+  font: inherit; font-size: 1.25rem; line-height: 1.45; color: inherit; cursor: pointer;
+}
+.cook-step-num {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: 999px; background: #e7efe9; color: var(--accent);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem;
+}
+.cook-step-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cook-step.is-done { opacity: 0.5; }
+.cook-step.is-done .cook-step-text { text-decoration: line-through; }
+.cook-step-timers { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 0.85rem 0.8rem 3.4rem; }
+.cook-timer-start { min-height: 42px; font-size: 1rem; }
+.cook-step-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 1.05rem; }
+.cook-step-timer strong { font-variant-numeric: tabular-nums; font-size: 1.25rem; }
+.cook-step-timer.is-done strong, .cook-timer-chip.is-done .cook-timer-time { color: #b3261e; }
+.cook-freeze { margin-top: 1rem; }
+.cook-freeze .cook-heading { margin-top: 0; }
+.cook-bottom-exit { margin: 1rem 0; text-align: center; }
+.cook-timer-bar {
+  position: fixed; left: 0.6rem; right: 0.6rem; bottom: calc(0.6rem + var(--safe-bottom)); z-index: 30;
+  display: flex; flex-direction: column; gap: 0.35rem;
+}
+.cook-timer-chip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.45rem 0.7rem;
+  background: #2b2a27; color: #fff; border-radius: 12px; box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.cook-timer-chip .btn { min-height: 36px; }
+.cook-timer-label { flex: 1 1 auto; font-size: 0.9rem; }
+.cook-timer-time { font-variant-numeric: tabular-nums; font-size: 1.15rem; }
+.cook-timer-chip.is-done { background: #7a1f1a; }
+
+.recipe-cook-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.2rem 0 0.8rem; }
+.freeze-panel { border-color: var(--accent); margin: 0 0 0.8rem; }
+.freeze-panel h2 { margin: 0 0 0.2rem; font-size: 1.1rem; }
+.freeze-panel label { display: block; margin: 0.4rem 0 0.15rem; font-size: 0.85rem; }
+.freezer-recipe-link { display: inline-block; margin-top: 0.2rem; font-size: 0.82rem; font-weight: 600; }
+
+/* v40 fixes after screenshot review */
+.freeze-panel input, .freeze-panel select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.freeze-panel input[type="date"] { padding-left: 0.45rem; padding-right: 0.3rem; font-size: 0.9rem; }
+.freeze-panel .freezer-form-row > div { min-width: 0; }
+.freeze-panel { overflow: hidden; }
+.cook-timer-chip .btn { background: #fff; color: #2b2a27; border-color: #fff; font-weight: 600; }
+.cook-timer-chip.is-done .btn-primary { background: #fff; color: #7a1f1a; }
+body.cook-mode-on.cook-has-timers .app-shell { padding-bottom: 13rem; }
+.drag-ghost { opacity: 1; background: var(--paper, #fffdf8); }
+.freeze-panel .freezer-form-row:has(input[type="date"]) { flex-wrap: wrap; }
+.freeze-panel .freezer-form-row:has(input[type="date"]) > div { flex: 1 1 100%; }

@@ -8,6 +8,8 @@ import * as savedItems from "./saved-items.js";
 import * as freezer from "./freezer.js";
 import { readDaySlots, writeDaySlots, slotHasEntries, cleanMealText, MEAL_SLOTS } from "./plan-week.js";
 import { defaultAisleList, isOtherAisle, normaliseAisleList, normaliseAisleName, OTHER_AISLE } from "./aisles.js";
+import { REMEMBERED_AISLES_META, normaliseRememberedAisles, rememberedAisleFor, withRememberedAisle } from "./list-logic.js";
+import { aliasKey } from "./shop-name.js";
 
 const DB_NAME = "djk-recipes";
 const DB_VERSION = 3; // v17 adds weekly_picks and swipe_results; existing stores are only created when missing.
@@ -471,21 +473,30 @@ export async function addItemsToList(items, sourceTitle, options = {}) {
   const list = await getActiveList();
   const start = list.items.length;
   const added = [];
+  // v40: aisles the user chose by dragging or in the edit panel, remembered per supermarket.
+  const remembered = await getRememberedAisles();
+  const shop = (await getSettings())?.preferred_shop || "tesco";
+  const aliases = await getShopAliases();
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
+    const names = [item.name];
+    if (item.shop_key) names.push(item.shop_key, aliases[item.shop_key]);
+    names.push(aliases[aliasKey(item.name)]);
+    const rememberedAisle = rememberedAisleFor(remembered, shop, names.filter(Boolean));
     const row = await put("shopping_list_items", {
       id: newId(),
       list_id: list.id,
       name: item.name,
       quantity: item.quantity,
       unit: item.unit || "",
-      aisle: item.aisle || "other",
+      aisle: rememberedAisle || item.aisle || "other",
       ticked: false,
       source_recipe: sourceTitle || item.sourceTitle || "",
       sort_order: start + i,
       notes: item.notes || "",
       // v31: items typed into the Shopping list Add box sit at the top, newest first.
-      ...(options.manual ? { manual: true, added_at: new Date(Date.now() + i).toISOString() } : {}),
+      // v40: a remembered aisle puts the item straight into that aisle instead.
+      ...(options.manual && !rememberedAisle ? { manual: true, added_at: new Date(Date.now() + i).toISOString() } : {}),
       // v12 shopping-name fields, only present on items added from a recipe since v12.
       ...(item.shop_v === 12 ? {
         shop_v: 12,
@@ -1499,4 +1510,40 @@ export async function putBackFreezerItem(historyId) {
 
 export async function clearFreezerHistory() {
   return writeFreezer(freezer.clearHistory(await getFreezer()));
+}
+
+/* ---- v40: remembered aisles (meta, so backups include them) -------------- */
+
+export async function getRememberedAisles() {
+  return normaliseRememberedAisles(await getMeta(REMEMBERED_AISLES_META, null));
+}
+
+/** Remember `aisle` for these names in one supermarket (defaults to the usual shop). */
+export async function rememberAisle(names, aisle, shop) {
+  const useShop = shop || (await getSettings())?.preferred_shop || "tesco";
+  const next = withRememberedAisle(await getRememberedAisles(), useShop, names, aisle);
+  await setMeta(REMEMBERED_AISLES_META, next);
+  return next;
+}
+
+/**
+ * Move every id of a (possibly merged) list row into `aisle`, out of the Added section,
+ * and remember that aisle for the item's names in the current shop.
+ */
+export async function moveListItemsToAisle(ids, aisle, names = []) {
+  const want = new Set((ids || []).map(String));
+  const list = await getActiveList();
+  const moved = [];
+  const rememberNames = [...names];
+  for (const item of list.items) {
+    if (!want.has(String(item.id))) continue;
+    const next = { ...item, aisle };
+    delete next.manual;
+    await put("shopping_list_items", next);
+    moved.push(next);
+    rememberNames.push(item.name);
+    if (item.shop_key) rememberNames.push(item.shop_key);
+  }
+  if (moved.length) await rememberAisle(rememberNames, aisle);
+  return moved;
 }

@@ -124,3 +124,26 @@ export function filterSaved(items, query, { regularsOnly = false } = {}) {
 }
 
 export { sentenceCase };
+
+/* ---- v40: Select all / Select none --------------------------------------- */
+
+/**
+ * Tick every selectable key, or untick them all when every one is already ticked.
+ * Keys outside `selectable` (e.g. "already on list", or hidden by a filter) are left alone.
+ */
+export function toggleSelectAll(selected, selectable) {
+  const next = new Set(selected || []);
+  const keys = [...new Set((selectable || []).map(String))];
+  const allOn = keys.length > 0 && keys.every((k) => next.has(k));
+  for (const k of keys) {
+    if (allOn) next.delete(k);
+    else next.add(k);
+  }
+  return { selected: next, allOn: !allOn && keys.length > 0 };
+}
+
+export function selectAllLabel(selected, selectable) {
+  const keys = [...new Set((selectable || []).map(String))];
+  const sel = selected instanceof Set ? selected : new Set(selected || []);
+  return keys.length > 0 && keys.every((k) => sel.has(k)) ? "Select none" : "Select all";
+}

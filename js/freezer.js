@@ -69,6 +69,8 @@ function cleanItem(raw, history = false) {
     created_at: String(raw.created_at || ""),
   };
   if (history) item.taken_out_at = String(raw.taken_out_at || "");
+  // v40: portions frozen from a recipe link back to it.
+  if (raw.recipe_id) item.recipe_id = String(raw.recipe_id);
   return item;
 }
 
@@ -113,6 +115,7 @@ export function addItem(state, input, now = new Date()) {
     frozen_date: cleanDate(input.frozen_date, localToday(now)),
     created_at: now.toISOString(),
   };
+  if (input.recipe_id) item.recipe_id = String(input.recipe_id);
   next.items.push(item);
   return { state: next, item };
 }

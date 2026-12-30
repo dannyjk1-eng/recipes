@@ -4,7 +4,7 @@ import { addAisle, aisleSelectOptions, displayAisleName, isOtherAisle, moveAisle
 import { loadWeaning, weaningViewHtml, weaningSubnavHtml, disclaimerHtml, disclaimerText, foodResultsHtml } from "./weaning.js";
 import { scaleIngredients, mergeListItems, groupByAisle, listIngredientsFromRecipe } from "./list-logic.js";
 import { aliasKey, prepareListIngredients, sentenceCase } from "./shop-name.js";
-import { formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
+import { normaliseUnit, formatQuantity, convertQuantity, convertMethodText, tempsToCelsius, METRIC, IMPERIAL, UNIT_CHOICES, unitToChoice, choiceToUnit } from "./units.js";
 import { buildDocx, offerDocxFile, renderPrintHtml, recipeFilename } from "./export-docx.js";
 import { fetchRecipeFromUrl, isSyncConfigured, syncNow, importHelperUrl } from "./sync.js";
 import { ocrImage, ocrImageWords, scannerStatus, scannerIsCached, SCANNER_OFFLINE_MESSAGE } from "./ocr.js";
@@ -23,6 +23,7 @@ import * as freezer from "./freezer.js";
 import * as planSearch from "./plan-search.js";
 import * as savedItems from "./saved-items.js";
 import * as cookTimers from "./cook-timers.js";
+import * as calories from "./calories.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -33,6 +34,13 @@ const SHOPS = [
 ];
 
 const state = {
+  // v41: calorie estimates and calorie targets. Session trims live in memory only.
+  kcalTable: null,
+  kcalLoading: false,
+  kcalOpen: {},
+  kcalTarget: {},
+  kcalResult: {},
+  kcalTrim: {},
   // v29: location dropdown — day whose inline "+ Add location…" box is open, its draft, and the Edit list panel.
   // v30: open recipe picker on Plan — { day, mode: "add" | "swap", index }.
   planPick: null,
@@ -1962,16 +1970,148 @@ async function mergeLibrarySync() {
   setTimeout(() => { state.flash = msg; render(); }, 0);
 }
 
+// ---------- v41: calorie estimates and calorie targets ----------
+async function ensureKcalTable() {
+  if (state.kcalTable || state.kcalLoading) return;
+  state.kcalLoading = true;
+  try {
+    const res = await fetch("./data/kcal-uk.json");
+    if (res.ok) state.kcalTable = calories.buildIndex(await res.json());
+  } catch {
+    state.kcalTable = null;
+  } finally {
+    state.kcalLoading = false;
+  }
+  const r = currentRoute();
+  if (state.kcalTable && r.view === "recipe") render();
+}
+
+function kcalShownIngredients(recipe, servings) {
+  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings);
+  return calories.applySessionTrim(scaled, state.kcalTrim[recipe.id]);
+}
+
+function kcalAmountText(ing) {
+  const c = convertIng(ing);
+  const blank = ing.quantity == null || ing.quantity === "" || (Number(ing.quantity) === 0 && !String(ing.unit || "").trim());
+  const q = blank ? "" : c.display;
+  return [q, c.name].filter(Boolean).join(" ");
+}
+
+function kcalPanelHtml(recipe, info, servings, shownIngredients) {
+  if (!state.kcalTable) {
+    void ensureKcalTable();
+    return "";
+  }
+  const est = calories.estimateRecipe(shownIngredients, servings, state.kcalTable);
+  if (!est.lines.length) return "";
+  const trim = state.kcalTrim[recipe.id];
+  const open = Boolean(state.kcalOpen[recipe.id]);
+  const baby = info.kind === "baby";
+  const perLabel = info.kind === "base" ? "for the whole batch" : "per serving";
+  const perValue = info.kind === "base" ? est.totalKcal : est.perServing;
+  const rows = est.lines.filter((l) => l.counted).map((l) => `
+        <li><span>${escapeHtml(kcalAmountText(shownIngredients[l.index]))}</span><span>≈ ${calories.roundKcal(l.kcal)} kcal</span></li>`).join("");
+  const nc = est.notCountedLabels.length
+    ? `<p class="kcal-nc">Not counted: ${escapeHtml(est.notCountedLabels.join(", "))}</p>` : "";
+  const conf = est.lowConfidence
+    ? `<p class="kcal-confidence">More than 1 in 5 ingredient lines could not be counted, so this estimate may be low.</p>` : "";
+  const breakdown = open ? `
+      <div class="kcal-breakdown" id="kcal-breakdown">
+        <ul class="kcal-lines">${rows}</ul>
+        <p class="kcal-total">Total ≈ ${calories.roundKcal(est.totalKcal)} kcal (estimate)${info.kind === "base" ? "" : ` · Serves ${escapeHtml(servings)}`}</p>
+        ${nc}
+        ${conf}
+        <p class="kcal-credit">${escapeHtml(calories.CREDIT)}. Amounts are worked out from the ingredient lines using typical weights, so treat them as estimates.</p>
+      </div>` : "";
+  const targetValue = state.kcalTarget[recipe.id] ?? "";
+  const targetHtml = baby ? "" : `
+      <form class="kcal-target" data-form="kcal-target" data-id="${escapeHtml(recipe.id)}">
+        <label for="kcal-target-input">Calorie target <span class="muted">(kcal per person)</span></label>
+        <div class="kcal-target-row">
+          <input id="kcal-target-input" name="target" type="number" inputmode="numeric" min="50" max="3000" step="10" placeholder="400" value="${escapeHtml(targetValue)}">
+          <button type="submit" class="btn btn-primary">Fit recipe</button>
+        </div>
+      </form>
+      ${kcalResultHtml(recipe, info, servings)}`;
+  return `
+    <section class="kcal-panel card" id="kcal-panel" aria-label="Calorie estimate">
+      <p class="kcal-estimate">≈ ${calories.roundKcal(perValue)} kcal ${perLabel} <span class="muted">(estimate)</span></p>
+      ${trim ? `<p class="kcal-trim-note">Showing lighter amounts for a target of ${escapeHtml(trim.target)} kcal per person (estimate). <button type="button" class="link-btn" data-action="kcal-back-original" data-id="${escapeHtml(recipe.id)}">Back to original</button></p>` : ""}
+      <button type="button" class="link-btn kcal-toggle" data-action="kcal-toggle" data-id="${escapeHtml(recipe.id)}" aria-expanded="${open ? "true" : "false"}" aria-controls="kcal-breakdown">${open ? "Hide how this is worked out" : "How is this worked out?"}</button>
+      ${breakdown}
+      ${baby ? `<p class="kcal-credit">${escapeHtml(calories.CREDIT)}.</p>` : targetHtml}
+      ${baby || targetHtml ? "" : ""}
+    </section>`;
+}
+
+function kcalResultHtml(recipe, info, servings) {
+  const res = state.kcalResult[recipe.id];
+  if (!res) return "";
+  if (res.error) return `<p class="kcal-warning" role="alert">${escapeHtml(res.error)}</p>`;
+  const changed = new Map(res.changes.map((c) => [c.index, c]));
+  const lines = res.ingredients.map((ing, i) => {
+    const c = changed.get(i);
+    if (!c) {
+      const blank = ing.quantity == null || ing.quantity === "" || (Number(ing.quantity) === 0 && !String(ing.unit || "").trim());
+      return blank ? `<li>${escapeHtml(ing.name)}</li>` : `<li>${escapeHtml(kcalAmountText(ing))}</li>`;
+    }
+    const oldIng = convertIng({ ...ing, quantity: c.oldQty });
+    const newIng = convertIng({ ...ing, quantity: c.newQty });
+    return `<li class="kcal-changed"><strong>${escapeHtml(ing.name)}</strong> ${escapeHtml(oldIng.display || calories.formatAmount(c.oldQty))} → ${escapeHtml(newIng.display || calories.formatAmount(c.newQty))}</li>`;
+  }).join("");
+  const swaps = res.swaps.length
+    ? `<div class="kcal-swaps"><p class="kcal-subhead">Lighter swaps (suggestions only)</p><ul>${res.swaps.map((sw) => `<li>${escapeHtml(sw.text)}</li>`).join("")}</ul></div>` : "";
+  const status = res.alreadyUnder
+    ? `<p class="kcal-status">This recipe is already about ${calories.roundKcal(res.beforePerServing)} kcal per serving (estimate), at or under your target.</p>`
+    : (res.warning ? `<p class="kcal-warning" role="alert">${escapeHtml(res.warning)}</p>` : "");
+  const unchanged = !res.changes.length && !res.alreadyUnder && !res.warning
+    ? `<p class="kcal-status">Nothing could be reduced without spoiling the dish.</p>` : "";
+  return `
+      <div class="kcal-result" id="kcal-result">
+        <p class="kcal-subhead">Calorie target: ${escapeHtml(res.target)} kcal per person</p>
+        <p class="kcal-before-after">Before ≈ ${calories.roundKcal(res.beforePerServing)} kcal per serving → after ≈ <strong>${calories.roundKcal(res.afterPerServing)} kcal</strong> per serving <span class="muted">(estimates)</span></p>
+        ${status}${unchanged}
+        <ul class="kcal-result-lines">${lines}</ul>
+        ${swaps}
+        <p class="hint">${escapeHtml(calories.METHOD_NOTE)}</p>
+        ${res.changes.length ? `<div class="toolbar kcal-actions">
+          <button type="button" class="btn btn-primary" data-action="kcal-use-now" data-id="${escapeHtml(recipe.id)}">Use for now</button>
+          <button type="button" class="btn" data-action="kcal-save-light" data-id="${escapeHtml(recipe.id)}">Save as Light recipe</button>
+          <button type="button" class="btn" data-action="kcal-add-list" data-id="${escapeHtml(recipe.id)}">Add to shopping list</button>
+        </div>` : ""}
+        <button type="button" class="link-btn" data-action="kcal-close-result" data-id="${escapeHtml(recipe.id)}">Close</button>
+      </div>`;
+}
+
+function kcalRunTarget(recipe, rawTarget) {
+  const info = storage.normaliseRecipeKind(recipe);
+  const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
+  const target = Number(String(rawTarget ?? "").replace(",", "."));
+  state.kcalTarget[recipe.id] = String(rawTarget ?? "");
+  if (!Number.isFinite(target) || target <= 0) {
+    state.kcalResult[recipe.id] = { error: "Enter a calorie target per person, for example 400." };
+    return;
+  }
+  const shown = kcalShownIngredients(recipe, servings);
+  // Trim from what is shown; if a session trim is active, start again from the original amounts.
+  const original = scaleIngredients(recipe.ingredients, recipe.servings, servings);
+  const result = calories.trimToTarget(recipe, original, servings, target, state.kcalTable);
+  state.kcalResult[recipe.id] = { ...result, servings, original };
+  void shown;
+}
+
 function recipeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
   if (!recipe) return recipeNotFoundHtml();
   const info = storage.normaliseRecipeKind(recipe);
   const uses = storage.linkedBases(recipe, state.recipes);
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
-  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
+  const shownBase = kcalShownIngredients(recipe, servings);
+  const scaled = shownBase.map(convertIng);
   const methodText = convertMethodText(recipe.method || "", unitsSystem());
   const ings = scaled.map((ing, i) => `
-    <label class="ingredient-line">
+    <label class="ingredient-line${ing._trimmed ? " kcal-trimmed-line" : ""}">
       <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
       <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
     </label>`).join("");
@@ -2027,6 +2167,7 @@ function recipeView(id) {
     ${babySourceHtml}
     ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
+    ${kcalPanelHtml(recipe, info, servings, shownBase)}
     <div class="recipe-top-share"><button type="button" class="btn btn-small" data-action="share-recipe">Share recipe</button></div>
     ${sourceBoxHtml(recipe, info)}
     ${state.recipeShareFallback ? `<div class="choose-fallback recipe-share-fallback">
@@ -5150,6 +5291,69 @@ async function handleAction(action, btn, e) {
     go("/edit/new");
     return;
   }
+  if (action === "kcal-toggle") {
+    const id = btn.getAttribute("data-id");
+    state.kcalOpen[id] = !state.kcalOpen[id];
+    render();
+    return;
+  }
+  if (action === "kcal-close-result") {
+    delete state.kcalResult[btn.getAttribute("data-id")];
+    render();
+    return;
+  }
+  if (action === "kcal-back-original") {
+    delete state.kcalTrim[btn.getAttribute("data-id")];
+    render();
+    return;
+  }
+  if (action === "kcal-use-now") {
+    const id = btn.getAttribute("data-id");
+    const res = state.kcalResult[id];
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!res || !recipe || res.error) return;
+    state.kcalTrim[id] = { factors: calories.trimFactors(res.original, res.ingredients), target: res.target };
+    delete state.kcalResult[id];
+    state.flash = `Showing lighter amounts (estimate, target ${res.target} kcal per person) for this session.`;
+    render();
+    return;
+  }
+  if (action === "kcal-save-light") {
+    const id = btn.getAttribute("data-id");
+    const res = state.kcalResult[id];
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!res || !recipe || res.error) return;
+    const copy = calories.lightRecipeCopy(recipe, res.ingredients, res.servings, res.target);
+    const saved = await storage.saveRecipe(copy);
+    await refresh();
+    state.flash = `Saved "${saved.title}". The original recipe is unchanged.`;
+    state.servings = null;
+    go("/recipe/" + saved.id);
+    return;
+  }
+  if (action === "kcal-add-list") {
+    const id = btn.getAttribute("data-id");
+    const res = state.kcalResult[id];
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!res || !recipe || res.error) return;
+    const info = storage.normaliseRecipeKind(recipe);
+    const base = Number(recipe.servings) || Number(res.servings) || 1;
+    const trimmedRecipe = { ...recipe, ingredients: res.ingredients };
+    const chosen = listIngredientsFromRecipe(trimmedRecipe, {
+      servings: res.servings,
+      recipes: state.recipes,
+    });
+    // listIngredientsFromRecipe scales from recipe.servings to the servings asked for; the trimmed
+    // lines are already at res.servings, so undo that scaling.
+    const undo = base / (Number(res.servings) || base);
+    const items = chosen.map((it) => (it.quantity == null ? it : { ...it, quantity: Math.round(Number(it.quantity) * undo * 1000) / 1000 }));
+    const prepared = await forShoppingList(items);
+    await storage.addItemsToList(prepared.items, `${recipe.title} (Light, ~${calories.roundKcal(res.target)} kcal)`);
+    await refresh();
+    state.flash = `Added ${prepared.items.length} lighter item${prepared.items.length === 1 ? "" : "s"} to the list.` + skippedNote(prepared.skipped);
+    go("/list");
+    return;
+  }
   if (action === "servings") {
     const recipe = state.recipes.find((r) => r.id === currentRoute().id);
     const current = state.servings || recipe?.servings || 4;
@@ -5167,7 +5371,7 @@ async function handleAction(action, btn, e) {
       return cb ? cb.checked : true;
     });
     const includeBaseIds = [...document.querySelectorAll("input[data-base]:checked")].map((el) => el.getAttribute("data-base"));
-    const chosen = listIngredientsFromRecipe(recipe, {
+    const chosen = listIngredientsFromRecipe(state.kcalTrim[recipe.id] ? { ...recipe, ingredients: kcalShownIngredients(recipe, recipe.servings || servings) } : recipe, {
       servings,
       includeIngredientIndexes,
       includeBaseIds,
@@ -6645,6 +6849,17 @@ function onSubmit(e) {
   if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
   if (form.hasAttribute("data-cutoff-paste")) { void openPastedCutOffMessage(); return; } // v22
   const kind = form.getAttribute("data-form");
+  if (kind === "kcal-target") {
+    // v41: calorie target
+    const recipe = state.recipes.find((r) => r.id === form.getAttribute("data-id"));
+    if (recipe && state.kcalTable) {
+      kcalRunTarget(recipe, form.elements.target ? form.elements.target.value : "");
+      render();
+      const box = document.getElementById("kcal-result") || document.querySelector(".kcal-warning");
+      if (box) box.scrollIntoView({ block: "nearest" });
+    }
+    return;
+  }
   if (kind === "plan-search") {
     const box = form.closest("[data-plan-search]");
     void commitPlanSearch(box, planSearch.resolvePlanEntry(planSearchPool(), form.meal.value)).catch((err) => { state.flash = String(err.message || err); render(); });
@@ -7995,7 +8210,8 @@ function cookModeView(id) {
   cookEnsure(id);
   const info = storage.normaliseRecipeKind(recipe);
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
-  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings).map(convertIng);
+  const cookTrim = state.kcalTrim[recipe.id];
+  const scaled = kcalShownIngredients(recipe, servings).map(convertIng);
   const steps = cookTimers.splitMethodSteps(convertMethodText(recipe.method || "", unitsSystem()));
   const ingHtml = scaled.map((ing, i) => `
       <label class="cook-ing${cook.ings.has(i) ? " is-done" : ""}">
@@ -8025,6 +8241,7 @@ function cookModeView(id) {
       </header>
       ${wakeNote}
       ${flashHtml()}
+      ${cookTrim ? `<p class="kcal-trim-note cook-trim-note">Showing lighter amounts for a target of ${escapeHtml(cookTrim.target)} kcal per person (estimate). <button type="button" class="link-btn" data-action="kcal-back-original" data-id="${escapeHtml(recipe.id)}">Back to original</button></p>` : ""}
       <section>
         <h2 class="cook-heading">Ingredients</h2>
         <div class="card cook-ings">${ingHtml}</div>

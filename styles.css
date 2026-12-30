@@ -1361,3 +1361,39 @@ body.cook-mode-on.cook-has-timers .app-shell { padding-bottom: 13rem; }
 .drag-ghost { opacity: 1; background: var(--paper, #fffdf8); }
 .freeze-panel .freezer-form-row:has(input[type="date"]) { flex-wrap: wrap; }
 .freeze-panel .freezer-form-row:has(input[type="date"]) > div { flex: 1 1 100%; }
+
+/* v41: calorie estimates and calorie targets */
+.kcal-panel { margin: 0.6rem 0; padding: 0.7rem 0.8rem; }
+.kcal-estimate { margin: 0 0 0.25rem; font-weight: 600; font-size: 1.02rem; }
+.kcal-estimate .muted { font-weight: 400; }
+.kcal-panel .link-btn, .kcal-trim-note .link-btn, .kcal-result .link-btn {
+  background: none; border: 0; padding: 0.2rem 0; color: var(--accent, #2f6b3a); text-decoration: underline;
+  font: inherit; font-size: 0.92rem; cursor: pointer; min-height: 32px;
+}
+.kcal-breakdown { margin-top: 0.4rem; border-top: 1px solid rgba(0,0,0,0.08); padding-top: 0.4rem; }
+.kcal-lines, .kcal-result-lines, .kcal-swaps ul { list-style: none; margin: 0; padding: 0; }
+.kcal-lines li { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.2rem 0; border-bottom: 1px dotted rgba(0,0,0,0.08); font-size: 0.92rem; }
+.kcal-lines li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.kcal-lines li span:last-child { white-space: nowrap; }
+.kcal-total { margin: 0.4rem 0 0.2rem; font-weight: 600; }
+.kcal-nc, .kcal-confidence, .kcal-credit { margin: 0.3rem 0 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+.kcal-confidence { color: #8a4b08; }
+.kcal-credit { color: #555; }
+.kcal-target { margin-top: 0.6rem; }
+.kcal-target label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+.kcal-target-row { display: flex; gap: 0.5rem; align-items: stretch; }
+.kcal-target-row input { flex: 1 1 auto; min-width: 0; width: 100%; font-size: 1rem; padding: 0.45rem 0.5rem; }
+.kcal-target-row .btn { flex: 0 0 auto; white-space: nowrap; }
+.kcal-result { margin-top: 0.7rem; border-top: 1px solid rgba(0,0,0,0.1); padding-top: 0.5rem; }
+.kcal-subhead { margin: 0 0 0.3rem; font-weight: 700; }
+.kcal-before-after { margin: 0 0 0.4rem; }
+.kcal-result-lines li { padding: 0.2rem 0; overflow-wrap: anywhere; }
+.kcal-result-lines li.kcal-changed { background: #fff4cc; border-left: 4px solid #e0a800; padding: 0.3rem 0.45rem; margin: 0.2rem 0; border-radius: 4px; }
+.kcal-warning { background: #fdecea; border-left: 4px solid #c0392b; padding: 0.45rem 0.55rem; border-radius: 4px; margin: 0.4rem 0; }
+.kcal-status { margin: 0.3rem 0; }
+.kcal-swaps { margin-top: 0.5rem; }
+.kcal-swaps li { padding: 0.15rem 0; overflow-wrap: anywhere; }
+.kcal-actions { flex-wrap: wrap; margin-top: 0.5rem; }
+.kcal-trim-note { margin: 0.2rem 0; font-size: 0.92rem; }
+.ingredient-line.kcal-trimmed-line { background: #fff9e6; }
+.cook-trim-note { margin: 0.4rem 0.8rem; }

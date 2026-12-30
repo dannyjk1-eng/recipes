@@ -35,6 +35,8 @@ const ASSETS = [
   "./js/freezer.js",
   "./js/plan-search.js",
   "./js/cook-timers.js",
+  "./js/calories.js",
+  "./data/kcal-uk.json",
   "./data/weaning.json",
   "./data/weaning-recipes.json",
   "./data/van-lunches.json",

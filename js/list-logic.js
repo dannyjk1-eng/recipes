@@ -8,7 +8,8 @@ export function scaleIngredients(ingredients, fromServings, toServings) {
   const to = Number(toServings) || from;
   const factor = to / from;
   return (ingredients || []).map((ing) => {
-    if (ing.quantity == null || !Number.isFinite(Number(ing.quantity))) return { ...ing };
+    // v43: a blank amount ("") is "no amount", not 0 (it showed as "0 Black pepper" in Cook mode).
+    if (ing.quantity == null || (typeof ing.quantity === "string" && ing.quantity.trim() === "") || !Number.isFinite(Number(ing.quantity))) return { ...ing };
     return { ...ing, quantity: roundQty(Number(ing.quantity) * factor) };
   });
 }

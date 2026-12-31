@@ -1430,3 +1430,25 @@ a.recipe-card.has-meal-thumb { display: flow-root !important; }
 .meal-viewer .btn { color: #1f1f1f; background: #fff; border-color: #fff; }
 .meal-viewer .btn-danger { color: #a3262a; }
 .meal-viewer .btn[disabled] { background: #8a8a8a; border-color: #8a8a8a; color: #fff; opacity: 0.6; }
+
+/* v43: calorie breakdown fixes and pack-size assumptions */
+.kcal-lines li, .kcal-nc-lines li { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.kcal-line-name { min-width: 0; overflow-wrap: anywhere; }
+.kcal-line-val { flex: 0 0 auto; white-space: nowrap; }
+.kcal-assumed { display: block; font-size: 0.78rem; color: var(--muted, #6b6b6b); }
+.kcal-fix-btn { padding: 0 0.2rem; margin-left: 0.3rem; font-size: 0.85rem; }
+.kcal-nc-lines { list-style: none; margin: 0.2rem 0 0; padding: 0; }
+.kcal-nc-lines li { padding: 0.15rem 0; }
+.kcal-fix { margin: 0.6rem 0; padding: 0.7rem; border: 1px solid var(--line); }
+.kcal-fix label { display: block; font-weight: 600; margin-top: 0.4rem; }
+.kcal-fix input[type="search"], .kcal-fix input[type="number"] { width: 100%; max-width: 100%; box-sizing: border-box; min-height: 44px; }
+.kcal-fix-results { list-style: none; margin: 0.3rem 0; padding: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.kcal-fix-results li { display: block; }
+.kcal-fix-option { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0.5rem 0.6rem; font: inherit; color: inherit; cursor: pointer; min-height: 40px; }
+.kcal-fix-option.is-chosen { background: #e6f2ea; font-weight: 600; }
+.kcal-fix-row { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.4rem; align-items: center; }
+.kcal-fix-row label { grid-column: 1 / -1; }
+.kcal-fix-row select { min-height: 44px; }
+.kcal-fix-row input[type="number"] { width: 100%; }
+.kcal-fix-btn { white-space: nowrap; flex: 0 0 auto; }
+.kcal-nc-lines li > span:first-child { min-width: 0; overflow-wrap: anywhere; }

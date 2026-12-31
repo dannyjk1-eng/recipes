@@ -59,7 +59,20 @@ export function buildIndex(table) {
       if (!alias.has(s)) alias.set(s, f);
     }
   }
-  return { table, foods, byKey, alias, swaps: (table && table.swaps) || [] };
+  for (const f of foods) f._packs = (table && table.packSizes) || null;
+  return { table, foods, byKey, alias, swaps: (table && table.swaps) || [], packs: (table && table.packSizes) || null };
+}
+
+const LIGHT_WORDS = /\b(light|lighter|lite|reduced fat|reduced-fat|half fat|half-fat|low fat|low-fat|less fat|fat free|fat-free)\b/;
+
+/** v43: "lighter cream cheese" etc. use the lighter food when the table has one. */
+function preferLight(food, text, index) {
+  if (!food || !food.lightVariant || !index.byKey.has(food.lightVariant)) return food;
+  const t = normaliseName(text).replace(/-/g, " ");
+  if (!LIGHT_WORDS.test(t) && !LIGHT_WORDS.test(normaliseName(text))) return food;
+  // Already a light food (e.g. "light coconut milk" matched directly).
+  if (/\b(light|reduced|half|low)\b/.test(normaliseName(food.name))) return food;
+  return index.byKey.get(food.lightVariant);
 }
 
 function lookup(index, text) {
@@ -74,6 +87,13 @@ function lookup(index, text) {
  * that appears as whole words inside the name.
  */
 export function matchFood(name, index) {
+  const m = matchFoodRaw(name, index);
+  if (!m) return null;
+  const food = preferLight(m.food, name, index);
+  return food === m.food ? m : { food, how: m.how, light: true };
+}
+
+function matchFoodRaw(name, index) {
   const raw = normaliseName(name);
   if (!raw) return null;
   // "pepper" on its own is ambiguous: black pepper is a spice, a pepper is a vegetable.
@@ -209,6 +229,8 @@ export function gramsFor(ing, food) {
     if (unit === "tin" || /\btins?\b/.test(unitRaw.toLowerCase()) || /\btins?\b/.test(normaliseName(name))) {
       const t = tinGrams(food, allText);
       if (t != null) return { grams: qty * t, basis: "tin" };
+      const pk = packGrams(food, "tin", qty);
+      if (pk) return pk;
     }
     if (unit === "stick" || unit === "sticks") {
       if (Number.isFinite(portions.stick)) return { grams: qty * portions.stick, basis: "stick" };
@@ -246,15 +268,31 @@ export function gramsFor(ing, food) {
         const t = tinGrams(food, allText);
         if (t != null) return { grams: qty * t, basis: "tin" };
       }
+      // v43: typical pack sizes / counts (sheets, steaks, meatballs, sachets, small loaf...).
+      {
+        const pk = countPack(food, qty, name, original, unitRaw);
+        if (pk) return pk;
+      }
       // A whole seasoning sachet has no known weight, so list it as not counted.
       if (food && food.key === "seasoning-sachet") return { grams: null, reason: "no weight for a sachet" };
       // Count of a spice or herb with no weight: small, counted as ~0.
       if (isSpiceLike(food)) return { grams: 0, basis: "small amount" };
       return { grams: null, reason: "no weight for a count" };
     }
+    // v43: typical UK pack sizes and counts (pot, tub, pack, loaf, sheet, steak, meatball...).
+    const packUnit = packUnitOf(unitRaw, name, original);
+    if (packUnit) {
+      const pk = packGrams(food, packUnit.unit, qty, packUnit.index);
+      if (pk) return pk;
+    }
     if (unit === "handful" || unit === "handfuls" || unit === "bunch" || unit === "nest" || unit === "loaf" || unit === "pack") {
       if (isSpiceLike(food)) return { grams: 0, basis: "small amount" };
       return { grams: null, reason: "no weight for " + unit };
+    }
+    // Count with no unit: a pack word in the name ("1 garlic baguette" is not a pack) or item words.
+    if (unit === "" || unit === "each" || unit === "item" || unit === "items") {
+      const pk = countPack(food, qty, name, original, unitRaw);
+      if (pk) return pk;
     }
     return { grams: null, reason: "unit not understood" };
   }
@@ -270,6 +308,91 @@ export function gramsFor(ing, food) {
     if (t != null) return { grams: t, basis: "tin" };
   }
   return { grams: null, reason: "no amount" };
+}
+
+
+// ---------- v43: typical pack sizes and counts ----------
+const PACK_BASIS = "typical pack size, assumed";
+
+function packsOf(food) {
+  return (food && food._packs) || null;
+}
+
+function canonPackUnit(word, packs) {
+  const w = String(word || "").toLowerCase().trim();
+  if (!w) return "";
+  if (packs.units && packs.units[w]) return w;
+  if (packs.unitAliases && packs.unitAliases[w]) return packs.unitAliases[w];
+  const singularW = w.replace(/s$/, "");
+  if (packs.units && packs.units[singularW]) return singularW;
+  if (["sheet", "steak", "meatball", "ball", "nest"].includes(singularW)) return singularW;
+  return "";
+}
+
+/** Pack unit written in the unit field, e.g. "pot", "× 400 g tin" is handled earlier. */
+function packUnitOf(unitRaw, name, original) {
+  const u = String(unitRaw || "").toLowerCase().replace(/[^a-z ]+/g, " ").trim();
+  if (!u) return null;
+  const words = u.split(/\s+/);
+  for (const w of words) {
+    const c = canonPackUnit(w, { units: PACK_UNIT_NAMES, unitAliases: PACK_UNIT_ALIASES });
+    if (c) return { unit: c };
+  }
+  return null;
+}
+
+const PACK_UNIT_NAMES = Object.fromEntries(["pot", "tub", "carton", "pack", "packet", "punnet", "bag", "jar", "tin", "can", "loaf", "sachet", "handful", "block", "bottle", "sheet", "steak", "meatball", "ball", "nest"].map((u) => [u, 1]));
+const PACK_UNIT_ALIASES = { pots: "pot", tubs: "tub", cartons: "carton", packs: "pack", packets: "packet", pkt: "pack", punnets: "punnet", bags: "bag", jars: "jar", tins: "tin", cans: "can", loaves: "loaf", sachets: "sachet", handfuls: "handful", blocks: "block", bottles: "bottle", sheets: "sheet", steaks: "steak", meatballs: "meatball", balls: "ball", nests: "nest" };
+
+function packEntry(food, unit) {
+  const packs = packsOf(food);
+  if (!packs || !food) return null;
+  const perFood = (packs.foods && packs.foods[food.key]) || {};
+  if (perFood[unit]) return perFood[unit];
+  if (unit === "can" && perFood.tin) return perFood.tin;
+  if (unit === "tin" && perFood.can) return perFood.can;
+  if (unit === "packet" && perFood.pack) return perFood.pack;
+  if (unit === "pack" && perFood.packet) return perFood.packet;
+  // Item words only make sense for the foods that define them.
+  if (["sheet", "steak", "meatball", "ball", "nest", "each"].includes(unit)) return null;
+  return (packs.units && packs.units[unit]) || null;
+}
+
+function packGrams(food, unit, qty, _index) {
+  const e = packEntry(food, unit);
+  if (!e) return null;
+  const label = e.label || unit;
+  if (Number.isFinite(e.g)) return { grams: qty * e.g, basis: PACK_BASIS, assumed: `${formatAmount(qty)} ${label}${qty === 1 ? "" : "s"} ≈ ${formatAmount(qty * e.g)} g, ${PACK_BASIS}` };
+  if (Number.isFinite(e.ml)) {
+    const g = qty * e.ml * densityOf(food);
+    return { grams: g, basis: PACK_BASIS, assumed: `${formatAmount(qty)} ${label}${qty === 1 ? "" : "s"} ≈ ${formatAmount(qty * e.ml)} ml, ${PACK_BASIS}` };
+  }
+  if (Number.isFinite(e.each)) {
+    const inner = packEntry(food, "each");
+    if (inner && Number.isFinite(inner.g)) {
+      const g = qty * e.each * inner.g;
+      return { grams: g, basis: PACK_BASIS, assumed: `${formatAmount(qty)} ${label} ≈ ${formatAmount(qty * e.each)} × ${formatAmount(inner.g)} g, ${PACK_BASIS}` };
+    }
+  }
+  return null;
+}
+
+/** Count with no unit: look for item words (sheets, steaks, meatballs, nest, loaf, sachet) or use the food's "each". */
+function countPack(food, qty, name, original, unitRaw) {
+  const text = normaliseName([name, original, unitRaw].join(" "));
+  const words = [["sheets?", "sheet"], ["steaks?", "steak"], ["meatballs?", "meatball"], ["nests?", "nest"], ["balls?", "ball"], ["loaf|loaves", "loaf"], ["sachets?", "sachet"], ["packs?|packets?", "pack"]];
+  for (const [re, unit] of words) {
+    if (new RegExp("\\b(" + re + ")\\b").test(text)) {
+      const pk = packGrams(food, unit, qty);
+      if (pk) return pk;
+    }
+  }
+  const e = packEntry(food, "each");
+  if (e && Number.isFinite(e.g)) {
+    const label = e.label || "";
+    return { grams: qty * e.g, basis: PACK_BASIS, assumed: `${formatAmount(qty)}${label ? " " + label + (qty === 1 ? "" : "s") : ""} ≈ ${formatAmount(qty * e.g)} g, ${PACK_BASIS}` };
+  }
+  return null;
 }
 
 function tinGrams(food, text) {
@@ -307,7 +430,7 @@ export function formatAmount(n) {
 /**
  * Estimate kcal for a list of ingredient lines (already scaled to `servings`).
  */
-export function estimateRecipe(ingredients, servings, table) {
+export function estimateRecipe(ingredients, servings, table, fixes = null) {
   const index = table && table.byKey ? table : buildIndex(table);
   const lines = [];
   let total = 0;
@@ -315,18 +438,38 @@ export function estimateRecipe(ingredients, servings, table) {
   let notCounted = 0;
   (ingredients || []).forEach((ing, i) => {
     if (!ing || !String(ing.name || "").trim()) return;
-    const m = matchFood(ing.name, index);
-    const food = m ? m.food : null;
     const label = lineLabel(ing);
+    // v43: a saved Fix for this ingredient name (global, by normalised name).
+    const fix = fixes ? fixes[fixKey(ing.name)] : null;
+    if (fix && Number.isFinite(Number(fix.kcal)) && fix.kcal !== null && fix.kcal !== "") {
+      const kcal = Number(fix.kcal) * fixScale(ing, fix);
+      counted += 1;
+      total += kcal;
+      lines.push({ index: i, ing, label, food: null, grams: null, kcal, counted: true, basis: "your kcal", fixed: true });
+      return;
+    }
+    let food = null;
+    if (fix && fix.food && index.byKey.has(fix.food)) food = index.byKey.get(fix.food);
+    else {
+      const m = matchFood(ing.name, index);
+      food = m ? m.food : null;
+    }
+    const fixedFood = Boolean(fix && fix.food && food && fix.food === food.key);
     if (!food) {
       notCounted += 1;
       lines.push({ index: i, ing, label, food: null, grams: null, kcal: null, counted: false, reason: "not in the calorie table" });
       return;
     }
-    const g = gramsFor(ing, food);
+    let g;
+    if (fix && Number.isFinite(Number(fix.grams)) && fix.grams !== null && fix.grams !== "" && Number(fix.grams) > 0) {
+      const grams = Number(fix.grams) * fixScale(ing, fix);
+      g = { grams, basis: "your amount" };
+    } else {
+      g = gramsFor(ing, food);
+    }
     if (g.grams == null) {
       notCounted += 1;
-      lines.push({ index: i, ing, label, food, grams: null, kcal: null, counted: false, reason: g.reason });
+      lines.push({ index: i, ing, label, food, grams: null, kcal: null, counted: false, reason: g.reason, fixed: fixedFood });
       return;
     }
     let kcal = (g.grams * (Number(food.kcal) || 0)) / 100;
@@ -334,7 +477,7 @@ export function estimateRecipe(ingredients, servings, table) {
     if (food.tier === "zero") kcal = 0;
     counted += 1;
     total += kcal;
-    lines.push({ index: i, ing, label, food, grams: g.grams, kcal, counted: true, basis: g.basis });
+    lines.push({ index: i, ing, label, food, grams: g.grams, kcal, counted: true, basis: g.basis, assumed: g.assumed || "", fixed: fixedFood || g.basis === "your amount" });
   });
   const n = counted + notCounted;
   const s = Number(servings) > 0 ? Number(servings) : 1;
@@ -418,11 +561,11 @@ function tspInUnit(unit, food) {
  * Trim a recipe towards a per-person kcal target.
  * `ingredients` are the lines as shown (scaled to `servings`).
  */
-export function trimToTarget(recipe, ingredients, servings, target, table) {
+export function trimToTarget(recipe, ingredients, servings, target, table, fixes = null) {
   const index = table && table.byKey ? table : buildIndex(table);
   const s = Number(servings) > 0 ? Number(servings) : 1;
   const goal = Number(target);
-  const base = estimateRecipe(ingredients, s, index);
+  const base = estimateRecipe(ingredients, s, index, fixes);
   const fries = methodFries(recipe && recipe.method);
   const work = base.lines.map((l) => ({
     ...l,
@@ -596,3 +739,69 @@ export function trimFactors(originalIngredients, trimmedIngredients) {
 }
 
 export { parseNumber };
+
+// ---------- v43: tap-to-fix mappings ----------
+
+/** Key used to remember a Fix globally: the normalised ingredient name. */
+export function fixKey(name) {
+  return normaliseName(name);
+}
+
+function qtyOf(ing) {
+  if (!ing || ing.quantity == null || ing.quantity === "") return null;
+  const q = typeof ing.quantity === "number" ? ing.quantity : parseNumber(String(ing.quantity));
+  return Number.isFinite(q) && q > 0 ? q : null;
+}
+
+/**
+ * A Fix amount or kcal is stored for the line as it was when saved (fix.qty / fix.unit).
+ * If the line's quantity has since been scaled (servings changed), scale the Fix the same way.
+ */
+export function fixScale(ing, fix) {
+  if (!fix) return 1;
+  const now = qtyOf(ing);
+  const then = fix.qty == null || fix.qty === "" ? null : Number(fix.qty);
+  if (now == null || then == null || !(then > 0)) return 1;
+  const u1 = normaliseUnit(String(ing.unit || ""));
+  const u2 = normaliseUnit(String(fix.unit || ""));
+  if (u1 !== u2) return 1;
+  return now / then;
+}
+
+/** Clean a stored fixes object (drops invalid entries). */
+export function cleanFixes(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!k || !v || typeof v !== "object") continue;
+    const f = {};
+    if (typeof v.food === "string" && v.food) f.food = v.food;
+    if (v.grams != null && Number.isFinite(Number(v.grams)) && Number(v.grams) > 0) f.grams = Number(v.grams);
+    if (v.kcal != null && v.kcal !== "" && Number.isFinite(Number(v.kcal)) && Number(v.kcal) >= 0) f.kcal = Number(v.kcal);
+    if (!f.food && f.grams == null && f.kcal == null) continue;
+    f.qty = v.qty == null || v.qty === "" ? null : (Number.isFinite(Number(v.qty)) ? Number(v.qty) : null);
+    f.unit = typeof v.unit === "string" ? v.unit : "";
+    if (typeof v.name === "string") f.name = v.name;
+    out[normaliseName(k)] = f;
+  }
+  return out;
+}
+
+/** Search the calorie table for the Fix picker. */
+export function searchFoods(query, table, limit = 30) {
+  const index = table && table.byKey ? table : buildIndex(table);
+  const q = normaliseName(query);
+  const foods = index.foods.filter((f) => !f.hidden);
+  if (!q) return [...foods].sort((a, b) => a.name.localeCompare(b.name, "en-GB")).slice(0, limit);
+  const words = q.split(" ").filter(Boolean);
+  const scored = [];
+  for (const f of foods) {
+    const hay = normaliseName([f.name, f.key.replace(/-/g, " "), ...(f.aliases || [])].join(" | "));
+    if (!words.every((w) => hay.includes(w))) continue;
+    const name = normaliseName(f.name);
+    const score = name === q ? 0 : name.startsWith(q) ? 1 : (f.aliases || []).some((a) => normaliseName(a) === q) ? 1 : 2;
+    scored.push({ f, score });
+  }
+  scored.sort((a, b) => a.score - b.score || a.f.name.localeCompare(b.f.name, "en-GB"));
+  return scored.slice(0, limit).map((x) => x.f);
+}

@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(42, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(43, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(42, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(43, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(42, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(43, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(42, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(43, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(42, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(43, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(42, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(43, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(42, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(43, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3456,8 +3456,9 @@ section("v20 Choose and share, no limit, suggestions and similarity");
     { name: "Mystery paste", quantity: 2, unit: "tbsp" },
     { name: "Crusty bread", quantity: 1, unit: "" },
   ], 2, idx);
-  assert(unk.notCounted === 2 && unk.notCountedLabels.includes("2 tbsp Mystery paste") && unk.lowConfidence, "v41: unmatched and unweighable lines are listed and lower confidence", JSON.stringify(unk.notCountedLabels));
-  const okConf = cal.estimateRecipe([...soup.ingredients, { name: "Crusty bread", quantity: 1, unit: "" }], 4, idx);
+  // v43: "1 Crusty bread" is now counted with a typical small loaf, so use a line with no amount for the unweighable case.
+  assert(unk.notCounted === 1 && unk.notCountedLabels.includes("2 tbsp Mystery paste") && unk.lowConfidence, "v41: unmatched lines are listed and lower confidence", JSON.stringify(unk.notCountedLabels));
+  const okConf = cal.estimateRecipe([...soup.ingredients, { name: "Mystery paste", quantity: "", unit: "" }], 4, idx);
   assert(okConf.notCounted === 1 && !okConf.lowConfidence, "v41: 1 of 6 lines not counted is not low confidence");
 
   // Trimming order and floors
@@ -3535,7 +3536,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(appSrc.includes("METHOD_NOTE") && cal.METHOD_NOTE === "Method amounts may still mention the original quantities.", "v41: method note");
   assert(appSrc.includes("cookTrim ?") && appSrc.includes("kcalShownIngredients(recipe, servings).map(convertIng)"), "v41: Cook mode shows session trimmed amounts");
   assert(swSrc.includes("./js/calories.js") && swSrc.includes("./data/kcal-uk.json"), "v41: calories.js and kcal-uk.json precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
   assert(/DB_VERSION = 4/.test(readFileSync("js/storage.js", "utf8")), "v41: IndexedDB version only raised additively (v42 meal_photos)");
 }
 
@@ -3650,7 +3651,93 @@ section("v42: meal photos");
   assert(appSrc.includes('id="backup-include-photos"') && appSrc.includes("Include meal photos (bigger file)"), "v42: backup tick box for meal photos");
   assert(/revokeObjectURL/.test(appSrc) && /revokeMealUrls\(\);\s*\n\s*const html = viewHtml\(route\);/.test(appSrc), "v42: object URLs revoked before the new render creates photo URLs");
   assert(swSrc.includes("./js/meal-photos.js"), "v42: meal-photos.js precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 42, "app version is 42");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+}
+
+section("v43: calorie coverage, pack sizes, fixes");
+{
+  const cal = await import("./js/calories.js");
+  const ll = await import("./js/list-logic.js");
+  const idx = cal.buildIndex(JSON.parse(readFileSync("data/kcal-uk.json", "utf8")));
+  const table = JSON.parse(readFileSync("data/kcal-uk.json", "utf8"));
+  const key = (n) => { const m = cal.matchFood(n, idx); return m ? m.food.key : null; };
+  assert(key("whipped cream") === "whipping-cream", "v43: whipped cream matches whipping cream", key("whipped cream"));
+  assert(key("squirty cream") === "squirty-cream" && key("aerosol cream") === "squirty-cream" && idx.byKey.get("squirty-cream").kcal === 252, "v43: squirty/aerosol cream uses CoFID canned spray cream (252 kcal)");
+  assert(key("cream") === "double-cream", "v43: generic cream uses double cream");
+  assert(key("Philadelphia") === "cream-cheese" && key("cream cheese") === "cream-cheese", "v43: Philadelphia and cream cheese use full-fat soft cheese");
+  assert(key("yoghurt") === "yogurt" && key("greek yoghurt") === "greek-yogurt", "v43: yoghurt spellings, Greek yoghurt uses Greek-style yogurt");
+  assert(key("mozzarella") === "mozzarella" && key("parmesan cheese") === "parmesan" && key("mature cheddar") === "cheddar" && key("feta cheese") === "feta", "v43: cheese names match their own cheese");
+  assert(key("lighter cream cheese") === "reduced-fat-soft-cheese" && key("light cream cheese") === "reduced-fat-soft-cheese" && key("Philadelphia Light") === "reduced-fat-soft-cheese", "v43: light/lighter picks the lighter variant");
+  assert(key("half fat cheese") === "half-fat-cheddar", "v43: half fat cheese still uses half-fat Cheddar");
+  const usda = table.foods.filter((f) => String(f.code).startsWith("USDA"));
+  assert(table.foods.every((f) => Number.isFinite(f.kcal) && f.kcal >= 0 && ((f.code && f.cofid) || (f.kcal === 0 && ["salt", "black-pepper", "water"].includes(f.key)))) && usda.every((f) => /USDA/.test(f.cofid)), "v43: every food has a kcal value and a CoFID or USDA source");
+  assert(/Open Government Licence/.test(table.source.kcal) && /USDA/.test(table.source.v43 || ""), "v43: data file keeps OGL attribution and notes USDA sources");
+  assert(table.packSizes && /assumed/.test(table.packSizes.note) && table.packSizes.foods["double-cream"].pot.ml === 300 && table.packSizes.units.loaf.g === 800 && table.packSizes.units.tin.g === 400, "v43: typical pack sizes documented in the data file");
+
+  const one = (ing, fixes) => cal.estimateRecipe([ing], 1, idx, fixes).lines[0];
+  let l = one({ name: "whipped cream", quantity: 1, unit: "pot" });
+  assert(l.counted && Math.abs(l.grams - 288) < 0.5 && /typical pack size, assumed/.test(l.assumed) && /300 ml/.test(l.assumed), "v43: 1 pot whipped cream uses a 300 ml pot, shown as assumed", JSON.stringify(l));
+  l = one({ name: "bread", quantity: 1, unit: "loaf" });
+  assert(l.counted && l.grams === 800, "v43: 1 loaf bread = 800 g assumed", JSON.stringify(l.grams));
+  l = one({ name: "Lasagne sheets", quantity: 9, unit: "" });
+  assert(l.counted && l.grams === 135, "v43: 9 lasagne sheets counted", JSON.stringify(l.grams));
+  l = one({ name: "Gammon steaks", quantity: 2, unit: "" });
+  assert(l.counted && l.grams === 400, "v43: 2 gammon steaks counted");
+  l = one({ name: "Pork meatballs", quantity: 24, unit: "" });
+  assert(l.counted && l.grams === 720, "v43: 24 meatballs counted");
+  l = one({ name: "Parsnips", quantity: 3, unit: "" });
+  assert(l.counted && l.grams === 480, "v43: 3 parsnips counted");
+  l = one({ name: "frozen sliced peppers", quantity: 1, unit: "handful" });
+  assert(l.counted && l.grams === 50, "v43: a handful of peppers counted");
+  l = one({ name: "chilli con carne seasoning sachet", quantity: 1, unit: "" });
+  assert(l.counted && l.grams === 40, "v43: seasoning sachet counted");
+  l = one({ name: "cream cheese", quantity: 1, unit: "tub" });
+  assert(l.counted && l.grams === 180, "v43: 1 tub cream cheese counted");
+  l = one({ name: "chopped tomatoes", quantity: 1, unit: "tin" });
+  assert(l.counted && l.grams === 400 && l.basis === "tin", "v43: tins still use the tin weight");
+  l = one({ name: "Mystery paste", quantity: 1, unit: "pot" });
+  assert(!l.counted, "v43: unknown foods are still not counted");
+
+  // Fixes
+  const fixes = cal.cleanFixes({
+    "mystery paste": { food: "tomato-puree", qty: 2, unit: "tbsp", name: "Mystery paste" },
+    "double cream": { grams: 100, qty: 1, unit: "pot" },
+    "cream cheese": { kcal: 120, qty: 1, unit: "tub" },
+    "bad": { food: 5 },
+  });
+  assert(Object.keys(fixes).length === 3, "v43: invalid saved fixes are dropped");
+  l = one({ name: "Mystery paste", quantity: 2, unit: "tbsp" }, fixes);
+  assert(l.counted && l.food.key === "tomato-puree" && l.fixed, "v43: a saved food fix counts an unmatched line", JSON.stringify(l));
+  l = one({ name: "Double cream", quantity: 2, unit: "pot" }, fixes);
+  assert(l.counted && Math.abs(l.grams - 200) < 0.01 && l.basis === "your amount", "v43: a grams override scales with the line quantity", JSON.stringify(l));
+  l = one({ name: "Cream cheese", quantity: 1, unit: "tub" }, fixes);
+  assert(l.counted && l.kcal === 120 && l.basis === "your kcal", "v43: a direct kcal fix is used");
+  l = one({ name: "Cream cheese", quantity: 2, unit: "tub" }, fixes);
+  assert(l.counted && l.kcal === 240, "v43: a direct kcal fix scales with the line quantity");
+  const trimmed = cal.trimToTarget({ title: "x", method: "" }, [{ name: "Double cream", quantity: 2, unit: "pot" }, { name: "Mystery paste", quantity: 2, unit: "tbsp" }], 2, 100, idx, fixes);
+  assert(trimmed && !trimmed.error, "v43: Fit recipe runs with saved fixes");
+  const baseFixed = cal.estimateRecipe([{ name: "Double cream", quantity: 2, unit: "pot" }, { name: "Mystery paste", quantity: 2, unit: "tbsp" }], 2, idx, fixes);
+  assert(Math.abs(trimmed.beforePerServing - baseFixed.perServing) < 0.01, "v43: Fit recipe starts from the fixed estimate", `${trimmed.beforePerServing} vs ${baseFixed.perServing}`);
+  assert(cal.searchFoods("cream", idx).some((f) => f.key === "whipping-cream") && cal.searchFoods("philadelphia", idx)[0].key === "cream-cheese", "v43: Fix picker search finds foods by name and alias");
+
+  // Stored in meta, included in backups
+  await storage.setMeta("kcal_fixes", { "whipped cream": { food: "double-cream", qty: 1, unit: "pot" } });
+  const backup = JSON.parse(JSON.stringify(await storage.exportAll()));
+  assert(backup.meta.some((m) => m.id === "kcal_fixes" && m.value["whipped cream"].food === "double-cream"), "v43: saved fixes are in the backup export");
+  await storage.setMeta("kcal_fixes", {});
+  await storage.importAll(backup);
+  const restored = await storage.getMeta("kcal_fixes", {});
+  assert(restored["whipped cream"] && restored["whipped cream"].food === "double-cream", "v43: saved fixes come back on import");
+  const db = await storage.openDb();
+  assert(db.version === 4, "v43: no IndexedDB version bump");
+
+  // Cook mode blank amount
+  const scaled = ll.scaleIngredients([{ name: "Black pepper", quantity: "", unit: "" }], 4, 2);
+  assert(scaled[0].quantity === "", "v43: a blank amount stays blank when scaling", JSON.stringify(scaled[0]));
+  const appSrc = readFileSync("js/app.js", "utf8");
+  assert(/function cookAmountHtml/.test(appSrc) && /cookAmountHtml\(ing\)/.test(appSrc), "v43: Cook mode hides blank amounts");
+  assert(appSrc.includes('data-action="kcal-fix-open"') && appSrc.includes('id="kcal-fix-search"') && appSrc.includes("Or kcal for this line"), "v43: breakdown has Fix with a searchable picker and kcal entry");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -49,6 +49,9 @@ const state = {
   kcalTarget: {},
   kcalResult: {},
   kcalTrim: {},
+  // v43: tap-to-fix calorie mappings, remembered globally by ingredient name (meta key kcal_fixes).
+  kcalFixes: {},
+  kcalFix: null,
   // v29: location dropdown — day whose inline "+ Add location…" box is open, its draft, and the Edit list panel.
   // v30: open recipe picker on Plan — { day, mode: "add" | "swap", index }.
   planPick: null,
@@ -287,6 +290,8 @@ async function refresh() {
   } catch { state.recentPicks = state.recentPicks || {}; }
   // v26: replies to shared weekly plans.
   try { state.planReplies = await storage.getPlanReplies(); } catch { state.planReplies = state.planReplies || {}; }
+  // v43: saved calorie fixes.
+  try { state.kcalFixes = calories.cleanFixes(await storage.getMeta("kcal_fixes", {})); } catch { state.kcalFixes = state.kcalFixes || {}; }
 }
 
 let swipeLeaveAllowed = false;
@@ -2025,17 +2030,20 @@ function kcalPanelHtml(recipe, info, servings, shownIngredients) {
     void ensureKcalTable();
     return "";
   }
-  const est = calories.estimateRecipe(shownIngredients, servings, state.kcalTable);
+  const est = calories.estimateRecipe(shownIngredients, servings, state.kcalTable, state.kcalFixes);
   if (!est.lines.length) return "";
   const trim = state.kcalTrim[recipe.id];
   const open = Boolean(state.kcalOpen[recipe.id]);
   const baby = info.kind === "baby";
   const perLabel = info.kind === "base" ? "for the whole batch" : "per serving";
   const perValue = info.kind === "base" ? est.totalKcal : est.perServing;
+  const fixBtn = (l) => `<button type="button" class="link-btn kcal-fix-btn" data-action="kcal-fix-open" data-id="${escapeHtml(recipe.id)}" data-index="${l.index}" aria-label="Fix ${escapeHtml(kcalAmountText(shownIngredients[l.index]) || l.ing.name)}">Fix</button>`;
+  const lineText = (l) => escapeHtml(kcalAmountText(shownIngredients[l.index]) || l.ing.name);
   const rows = est.lines.filter((l) => l.counted).map((l) => `
-        <li><span>${escapeHtml(kcalAmountText(shownIngredients[l.index]))}</span><span>≈ ${calories.roundKcal(l.kcal)} kcal</span></li>`).join("");
-  const nc = est.notCountedLabels.length
-    ? `<p class="kcal-nc">Not counted: ${escapeHtml(est.notCountedLabels.join(", "))}</p>` : "";
+        <li class="kcal-line${l.fixed ? " is-fixed" : ""}"><span class="kcal-line-name">${lineText(l)}${l.assumed ? `<span class="kcal-assumed">${escapeHtml(l.assumed)}</span>` : ""}${l.fixed ? `<span class="kcal-assumed">Fixed by you${l.food ? `: ${escapeHtml(l.food.name)}` : ""}</span>` : (l.food && l.counted && l.basis !== "your kcal" ? "" : "")}</span><span class="kcal-line-val">≈ ${calories.roundKcal(l.kcal)} kcal ${fixBtn(l)}</span></li>`).join("");
+  const ncLines = est.lines.filter((l) => !l.counted);
+  const nc = ncLines.length
+    ? `<div class="kcal-nc"><span>Not counted:</span><ul class="kcal-nc-lines">${ncLines.map((l) => `<li><span>${lineText(l)} <span class="muted">(${escapeHtml(l.reason || "")})</span></span>${fixBtn(l)}</li>`).join("")}</ul></div>` : "";
   const conf = est.lowConfidence
     ? `<p class="kcal-confidence">More than 1 in 5 ingredient lines could not be counted, so this estimate may be low.</p>` : "";
   const breakdown = open ? `
@@ -2044,6 +2052,7 @@ function kcalPanelHtml(recipe, info, servings, shownIngredients) {
         <p class="kcal-total">Total ≈ ${calories.roundKcal(est.totalKcal)} kcal (estimate)${info.kind === "base" ? "" : ` · Serves ${escapeHtml(servings)}`}</p>
         ${nc}
         ${conf}
+        ${kcalFixPanelHtml(recipe, shownIngredients)}
         <p class="kcal-credit">${escapeHtml(calories.CREDIT)}. Amounts are worked out from the ingredient lines using typical weights, so treat them as estimates.</p>
       </div>` : "";
   const targetValue = state.kcalTarget[recipe.id] ?? "";
@@ -2065,6 +2074,65 @@ function kcalPanelHtml(recipe, info, servings, shownIngredients) {
       ${baby ? `<p class="kcal-credit">${escapeHtml(calories.CREDIT)}.</p>` : targetHtml}
       ${baby || targetHtml ? "" : ""}
     </section>`;
+}
+
+
+
+function kcalFixReadInputs() {
+  const fx = state.kcalFix;
+  if (!fx) return;
+  const q = document.getElementById("kcal-fix-search");
+  const a = document.getElementById("kcal-fix-amount");
+  const u = document.getElementById("kcal-fix-amount-unit");
+  const k = document.getElementById("kcal-fix-kcal");
+  if (q) fx.query = q.value;
+  if (a) fx.amount = a.value;
+  if (u) fx.amountUnit = u.value;
+  if (k) fx.kcal = k.value;
+}
+
+// ---------- v43: tap-to-fix ----------
+function kcalFixPanelHtml(recipe, shownIngredients) {
+  const fx = state.kcalFix;
+  if (!fx || fx.recipeId !== recipe.id || !state.kcalTable) return "";
+  const ing = shownIngredients[fx.index];
+  if (!ing) return "";
+  const key = calories.fixKey(ing.name);
+  const saved = state.kcalFixes[key];
+  const results = calories.searchFoods(fx.query, state.kcalTable, 25);
+  const chosen = fx.food ? state.kcalTable.byKey.get(fx.food) : null;
+  return `
+        <div class="kcal-fix card" id="kcal-fix" role="dialog" aria-label="Fix calorie line">
+          <p class="kcal-subhead">Fix: ${escapeHtml(kcalAmountText(ing) || ing.name)}</p>
+          <p class="hint">Remembered for "${escapeHtml(ing.name)}" in every recipe.</p>
+          <label for="kcal-fix-search">Food from the calorie table</label>
+          <input id="kcal-fix-search" type="search" autocomplete="off" placeholder="Search foods, e.g. cream" value="${escapeHtml(fx.query)}">
+          ${chosen ? `<p class="kcal-fix-chosen">Chosen: <strong>${escapeHtml(chosen.name)}</strong> (${escapeHtml(chosen.kcal)} kcal/100 g)</p>` : ""}
+          <ul class="kcal-fix-results" id="kcal-fix-results">
+            ${results.map((f) => `<li><button type="button" class="kcal-fix-option${fx.food === f.key ? " is-chosen" : ""}" data-action="kcal-fix-pick" data-food="${escapeHtml(f.key)}">${escapeHtml(f.name)} <span class="muted">${escapeHtml(f.kcal)} kcal/100 g</span></button></li>`).join("") || `<li class="muted">No foods match.</li>`}
+          </ul>
+          <div class="kcal-fix-row">
+            <label for="kcal-fix-amount">Amount (optional)</label>
+            <input id="kcal-fix-amount" type="number" inputmode="decimal" min="0" step="any" value="${escapeHtml(fx.amount)}">
+            <select id="kcal-fix-amount-unit" aria-label="Amount unit"><option value="g"${fx.amountUnit === "g" ? " selected" : ""}>g</option><option value="ml"${fx.amountUnit === "ml" ? " selected" : ""}>ml</option></select>
+          </div>
+          <div class="kcal-fix-row">
+            <label for="kcal-fix-kcal">Or kcal for this line</label>
+            <input id="kcal-fix-kcal" type="number" inputmode="decimal" min="0" step="any" value="${escapeHtml(fx.kcal)}">
+          </div>
+          <p class="kcal-warning" id="kcal-fix-error" ${fx.error ? "" : "hidden"}>${escapeHtml(fx.error || "")}</p>
+          <div class="toolbar kcal-actions">
+            <button type="button" class="btn btn-primary" data-action="kcal-fix-save" data-id="${escapeHtml(recipe.id)}">Save fix</button>
+            <button type="button" class="btn" data-action="kcal-fix-cancel">Cancel</button>
+            ${saved ? `<button type="button" class="btn" data-action="kcal-fix-clear" data-id="${escapeHtml(recipe.id)}">Remove fix</button>` : ""}
+          </div>
+        </div>`;
+}
+
+function kcalFixQty(ing) {
+  if (!ing || ing.quantity == null || ing.quantity === "") return null;
+  const q = Number(ing.quantity);
+  return Number.isFinite(q) ? q : null;
 }
 
 function kcalResultHtml(recipe, info, servings) {
@@ -2118,7 +2186,7 @@ function kcalRunTarget(recipe, rawTarget) {
   const shown = kcalShownIngredients(recipe, servings);
   // Trim from what is shown; if a session trim is active, start again from the original amounts.
   const original = scaleIngredients(recipe.ingredients, recipe.servings, servings);
-  const result = calories.trimToTarget(recipe, original, servings, target, state.kcalTable);
+  const result = calories.trimToTarget(recipe, original, servings, target, state.kcalTable, state.kcalFixes);
   state.kcalResult[recipe.id] = { ...result, servings, original };
   void shown;
 }
@@ -5551,6 +5619,89 @@ async function handleAction(action, btn, e) {
     render();
     return;
   }
+  if (action === "kcal-fix-open") {
+    const id = btn.getAttribute("data-id");
+    const index = Number(btn.getAttribute("data-index"));
+    const recipe = state.recipes.find((r) => r.id === id);
+    if (!recipe) return;
+    const servings = state.servings || recipe.servings || 4;
+    const ing = kcalShownIngredients(recipe, servings)[index];
+    if (!ing) return;
+    const saved = state.kcalFixes[calories.fixKey(ing.name)];
+    state.kcalFix = {
+      recipeId: id, index, query: saved && saved.food ? "" : String(ing.name || ""),
+      food: saved && saved.food ? saved.food : "",
+      amount: "", amountUnit: "g", kcal: saved && saved.kcal != null ? String(saved.kcal) : "", error: "",
+    };
+    if (!saved || !saved.food) {
+      // Start with the ingredient name if it finds something, otherwise its last word.
+      const name = String(ing.name || "");
+      state.kcalFix.query = calories.searchFoods(name, state.kcalTable, 1).length ? name : (name.split(/\s+/).slice(-1)[0] || "");
+    }
+    render();
+    document.getElementById("kcal-fix")?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (action === "kcal-fix-pick") {
+    if (!state.kcalFix) return;
+    kcalFixReadInputs();
+    state.kcalFix.food = btn.getAttribute("data-food");
+    render();
+    return;
+  }
+  if (action === "kcal-fix-cancel") {
+    state.kcalFix = null;
+    render();
+    return;
+  }
+  if (action === "kcal-fix-save" || action === "kcal-fix-clear") {
+    const fx = state.kcalFix;
+    if (!fx) return;
+    const recipe = state.recipes.find((r) => r.id === fx.recipeId);
+    if (!recipe) return;
+    const servings = state.servings || recipe.servings || 4;
+    const ing = kcalShownIngredients(recipe, servings)[fx.index];
+    if (!ing) return;
+    const key = calories.fixKey(ing.name);
+    const next = { ...state.kcalFixes };
+    if (action === "kcal-fix-clear") {
+      delete next[key];
+    } else {
+      kcalFixReadInputs();
+      const amount = fx.amount === "" ? null : Number(fx.amount);
+      const kcal = fx.kcal === "" ? null : Number(fx.kcal);
+      const entry = { qty: kcalFixQty(ing), unit: String(ing.unit || ""), name: String(ing.name || "") };
+      if (kcal != null && Number.isFinite(kcal) && kcal >= 0) {
+        entry.kcal = kcal;
+      } else {
+        if (fx.food) entry.food = fx.food;
+        if (amount != null && Number.isFinite(amount) && amount > 0) {
+          const food = fx.food ? state.kcalTable.byKey.get(fx.food) : (calories.matchFood(ing.name, state.kcalTable) || {}).food;
+          const density = fx.amountUnit === "ml" ? (food && Number.isFinite(food.density) ? food.density : 1) : 1;
+          entry.grams = Math.round(amount * density * 10) / 10;
+        }
+        if (!entry.food && entry.grams == null) {
+          fx.error = "Choose a food, enter an amount, or enter kcal for this line.";
+          render();
+          return;
+        }
+      }
+      next[key] = entry;
+    }
+    try {
+      await storage.setMeta("kcal_fixes", next);
+    } catch (err) {
+      fx.error = "The fix could not be saved on this phone.";
+      render();
+      return;
+    }
+    state.kcalFixes = calories.cleanFixes(next);
+    state.kcalFix = null;
+    delete state.kcalResult[recipe.id];
+    state.flash = action === "kcal-fix-clear" ? "Calorie fix removed." : "Calorie fix saved.";
+    render();
+    return;
+  }
   if (action === "kcal-toggle") {
     const id = btn.getAttribute("data-id");
     state.kcalOpen[id] = !state.kcalOpen[id];
@@ -7299,6 +7450,16 @@ function onLocationKeydown(e) {
 }
 
 function onInput(e) {
+  if (e.target && e.target.id === "kcal-fix-search" && state.kcalFix && state.kcalTable) {
+    // v43: filter the food picker in place so the search box keeps focus.
+    state.kcalFix.query = e.target.value;
+    const list = document.getElementById("kcal-fix-results");
+    if (list) {
+      const results = calories.searchFoods(state.kcalFix.query, state.kcalTable, 25);
+      list.innerHTML = results.map((f) => `<li><button type="button" class="kcal-fix-option${state.kcalFix.food === f.key ? " is-chosen" : ""}" data-action="kcal-fix-pick" data-food="${escapeHtml(f.key)}">${escapeHtml(f.name)} <span class="muted">${escapeHtml(f.kcal)} kcal/100 g</span></button></li>`).join("") || `<li class="muted">No foods match.</li>`;
+    }
+    return;
+  }
   if (e.target && e.target.id === "freezer-search") {
     // v36: filter in place so the search box keeps focus and the typed text.
     freezerFilter().query = e.target.value;
@@ -8489,6 +8650,13 @@ function cookStepTimersHtml(recipeId, stepIndex, durations) {
   return chips || buttons ? `<div class="cook-step-timers">${chips}${buttons}</div>` : "";
 }
 
+// v43: an ingredient with no amount shows just its name (not "0 Black pepper").
+function cookAmountHtml(ing) {
+  const blank = ing.quantity == null || (typeof ing.quantity === "string" && ing.quantity.trim() === "");
+  const text = blank ? String(ing.unit || "").trim() : String(ing.display || "");
+  return text ? `<strong>${escapeHtml(text)}</strong>` : "";
+}
+
 function cookModeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
   if (!recipe) return recipeNotFoundHtml();
@@ -8501,7 +8669,7 @@ function cookModeView(id) {
   const ingHtml = scaled.map((ing, i) => `
       <label class="cook-ing${cook.ings.has(i) ? " is-done" : ""}">
         <input type="checkbox" data-cook-ing="${i}" ${cook.ings.has(i) ? "checked" : ""}>
-        <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
+        <span>${cookAmountHtml(ing)} ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
       </label>`).join("") || `<p class="muted">No ingredients.</p>`;
   const stepsHtml = steps.map((step, i) => {
     const durations = cookTimers.findDurations(step);

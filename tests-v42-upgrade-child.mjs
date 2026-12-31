@@ -1,0 +1,34 @@
+import "/tmp/fidb/node_modules/fake-indexeddb/auto/index.mjs";
+const stores = ["profiles","recipes","recipe_ingredients","tags","recipe_tags","shopping_lists","shopping_list_items","pantry_items","meal_plans","recipe_shares","aisle_orders","price_book","receipt_aliases","scan_log","pending_shares","meta","weekly_picks","swipe_results"];
+await new Promise((res, rej) => {
+  const req = indexedDB.open("djk-recipes", 3);
+  req.onupgradeneeded = () => { for (const n of stores) req.result.createObjectStore(n, { keyPath: "id" }); };
+  req.onsuccess = () => {
+    const db = req.result;
+    const tx = db.transaction(stores, "readwrite");
+    tx.objectStore("recipes").put({ id: "r1", title: "Kept recipe", servings: 4, image: "data:image/jpeg;base64,AAAA" });
+    tx.objectStore("recipe_ingredients").put({ id: "i1", recipe_id: "r1", name: "Onion", quantity: 1 });
+    tx.objectStore("tags").put({ id: "t1", name: "curry" });
+    tx.objectStore("recipe_tags").put({ id: "rt1", recipe_id: "r1", tag_id: "t1" });
+    tx.objectStore("shopping_list_items").put({ id: "s1", name: "Milk" });
+    tx.objectStore("pantry_items").put({ id: "p1", name: "Rice" });
+    tx.objectStore("meal_plans").put({ id: "m1", day: "Monday", recipe_id: "r1" });
+    tx.objectStore("meta").put({ id: "settings", value: { units: "metric" } });
+    tx.objectStore("weekly_picks").put({ id: "w1", recipe_id: "r1" });
+    tx.objectStore("swipe_results").put({ id: "sw1", picks: ["r1"] });
+    tx.objectStore("profiles").put({ id: "me", name: "Danny" });
+    tx.oncomplete = () => { db.close(); res(); };
+  };
+  req.onerror = () => rej(req.error);
+});
+const storage = await import("/workspace/recipe-app/js/storage.js");
+const db = await storage.openDb();
+const out = { version: db.version, stores: [...db.objectStoreNames].sort() };
+const all = async (n) => new Promise((res) => { const r = db.transaction(n).objectStore(n).getAll(); r.onsuccess = () => res(r.result); });
+out.kept = {};
+for (const n of stores) out.kept[n] = (await all(n)).length;
+out.recipe = (await all("recipes"))[0];
+const photo = await storage.addMealPhoto("r1", { blob: new Blob(["abc"], { type: "image/jpeg" }), taken_at: "2026-12-31T12:00:00.000Z" });
+out.photos = (await storage.listMealPhotos("r1")).length;
+out.photoIsBlob = photo.blob instanceof Blob;
+console.log(JSON.stringify(out));

@@ -12,7 +12,7 @@ import { REMEMBERED_AISLES_META, normaliseRememberedAisles, rememberedAisleFor, 
 import { aliasKey } from "./shop-name.js";
 
 const DB_NAME = "djk-recipes";
-const DB_VERSION = 3; // v17 adds weekly_picks and swipe_results; existing stores are only created when missing.
+const DB_VERSION = 4; // v17 adds weekly_picks and swipe_results; v42 adds meal_photos. Existing stores are only created when missing.
 
 const STORES = [
   "profiles",
@@ -33,6 +33,7 @@ const STORES = [
   "meta",
   "weekly_picks",
   "swipe_results",
+  "meal_photos", // v42: meal photos (Blobs), kept out of normal backups
 ];
 
 let dbPromise = null;
@@ -389,6 +390,8 @@ export async function deleteRecipe(id) {
   for (const link of links) await remove("recipe_tags", link.id);
   for (const share of shares) await remove("recipe_shares", share.id);
   await remove("recipes", id);
+  // v42: a deleted recipe loses its meal photos.
+  try { await deleteMealPhotosForRecipe(id); } catch { /* photos store missing on very old databases */ }
 }
 
 export async function listTags() {
@@ -1007,11 +1010,28 @@ export async function seedVanLunches(data) {
   return { added, installed: nextInstalled.length };
 }
 
-export async function exportAll() {
+export async function exportAll(options = {}) {
   const data = {};
   for (const name of STORES) {
-    if (name === "pending_shares") continue;
+    if (name === "pending_shares" || name === "meal_photos") continue;
     data[name] = await getAll(name);
+  }
+  // v42: meal photos only when asked for, as base64 data URLs.
+  if (options.includeMealPhotos) {
+    const photos = await getAll("meal_photos");
+    data.meal_photos = [];
+    for (const p of photos) {
+      if (!p || !p.blob) continue;
+      data.meal_photos.push({
+        id: p.id,
+        recipe_id: p.recipe_id,
+        taken_at: p.taken_at,
+        width: p.width,
+        height: p.height,
+        blob: await blobToDataUrlSafe(p.blob),
+        thumb: p.thumb ? await blobToDataUrlSafe(p.thumb) : "",
+      });
+    }
   }
   data.exported_at = nowIso();
   data.app = "djk-recipes";
@@ -1021,10 +1041,104 @@ export async function exportAll() {
 export async function importAll(data) {
   if (!data || data.app !== "djk-recipes") throw new Error("This file is not a Recipes backup.");
   for (const name of STORES) {
-    if (!data[name] || name === "pending_shares") continue;
+    if (!data[name] || name === "pending_shares" || name === "meal_photos") continue;
     await clearStore(name);
     for (const row of data[name]) await withStore(name, "readwrite", (s) => s.put(row));
   }
+  // v42: restore meal photos only if the backup has them. Older backups leave existing photos alone.
+  if (Array.isArray(data.meal_photos)) {
+    for (const row of data.meal_photos) {
+      if (!row || !row.id || !row.recipe_id) continue;
+      const blob = typeof row.blob === "string" ? dataUrlToBlobSafe(row.blob) : (row.blob instanceof Blob ? row.blob : null);
+      if (!blob) continue;
+      const thumb = typeof row.thumb === "string" && row.thumb ? dataUrlToBlobSafe(row.thumb) : (row.thumb instanceof Blob ? row.thumb : null);
+      await put("meal_photos", {
+        id: String(row.id),
+        recipe_id: String(row.recipe_id),
+        taken_at: row.taken_at || nowIso(),
+        width: row.width || null,
+        height: row.height || null,
+        blob,
+        thumb: thumb || blob,
+      });
+    }
+  }
+}
+
+async function blobToDataUrlSafe(blob) {
+  if (typeof FileReader !== "function") {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:${blob.type || "image/jpeg"};base64,${btoa(bin)}`;
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlobSafe(dataUrl) {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(String(dataUrl || ""));
+  if (!m) return null;
+  try {
+    if (m[2]) {
+      const bin = atob(m[3]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: m[1] || "image/jpeg" });
+    }
+    return new Blob([decodeURIComponent(m[3])], { type: m[1] || "image/jpeg" });
+  } catch {
+    return null;
+  }
+}
+
+// ---------- v42: meal photos ----------
+export async function addMealPhoto(recipeId, photo) {
+  const row = {
+    id: photo.id || newId(),
+    recipe_id: recipeId,
+    taken_at: photo.taken_at || nowIso(),
+    width: photo.width || null,
+    height: photo.height || null,
+    blob: photo.blob,
+    thumb: photo.thumb || photo.blob,
+  };
+  await put("meal_photos", row);
+  return row;
+}
+
+export async function listMealPhotos(recipeId) {
+  const all = await getAll("meal_photos");
+  return all
+    .filter((p) => p.recipe_id === recipeId)
+    .sort((a, b) => String(b.taken_at || "").localeCompare(String(a.taken_at || "")));
+}
+
+/** Latest photo per recipe, thumbnails only (no full blobs kept in memory). */
+export async function latestMealPhotoThumbs() {
+  const all = await getAll("meal_photos");
+  const latest = {};
+  for (const p of all) {
+    if (!p || !p.recipe_id) continue;
+    const cur = latest[p.recipe_id];
+    if (!cur || String(p.taken_at || "") > String(cur.taken_at || "")) {
+      latest[p.recipe_id] = { id: p.id, taken_at: p.taken_at, thumb: p.thumb || p.blob };
+    }
+  }
+  return latest;
+}
+
+export async function deleteMealPhoto(id) {
+  await remove("meal_photos", id);
+}
+
+export async function deleteMealPhotosForRecipe(recipeId) {
+  const all = await getAll("meal_photos");
+  for (const p of all) if (p.recipe_id === recipeId) await remove("meal_photos", p.id);
 }
 
 export async function getMeta(key, fallback = null) {

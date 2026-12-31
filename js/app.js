@@ -24,6 +24,7 @@ import * as planSearch from "./plan-search.js";
 import * as savedItems from "./saved-items.js";
 import * as cookTimers from "./cook-timers.js";
 import * as calories from "./calories.js";
+import * as mealPhotos from "./meal-photos.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -34,6 +35,13 @@ const SHOPS = [
 ];
 
 const state = {
+  // v42: meal photos. Object URLs are revoked on every re-render.
+  mealPhotos: {},
+  mealThumbs: null,
+  mealViewer: null,
+  mealMenuOpen: null,
+  mealBusy: "",
+  cookPhotoPrompt: null,
   // v41: calorie estimates and calorie targets. Session trims live in memory only.
   kcalTable: null,
   kcalLoading: false,
@@ -294,10 +302,20 @@ window.addEventListener("hashchange", async () => {
   }
   swipeLeaveAllowed = false;
   const prevRoute = (() => { try { const raw = (lastHash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean); return { view: raw[0], id: raw[1] }; } catch { return {}; } })();
+  const prevHash = lastHash;
   lastHash = location.hash;
   const nextRoute = routeFromHash();
+  // v42: each visit to cook mode is a new session for the meal-photo offer.
+  {
+    const wasCook = /#\/recipe\/[^/?]+\/cook/.test(prevHash || "");
+    const isCook = nextRoute.view === "recipe" && nextRoute.extra === "cook";
+    if (isCook && !wasCook) cook.photoOffered = false;
+    if (!isCook && wasCook) state.cookPhotoPrompt = null;
+  }
   if (!(prevRoute.view === "recipe" && nextRoute.view === "recipe" && prevRoute.id === nextRoute.id)) state.servings = null;
   state.freezePanel = null;
+  state.mealViewer = null;
+  state.mealMenuOpen = null;
   state.flash = "";
   state.recipeShareFallback = "";
   state.syncShareFallback = "";
@@ -510,9 +528,13 @@ function render() {
       else el.removeAttribute("aria-label");
     }
   });
+  // v42: revoke the previous render's photo URLs before this render creates new ones.
+  revokeMealUrls();
   const html = viewHtml(route);
-  root.innerHTML = updateBannerHtml() + html + toastHtml();
+  root.innerHTML = updateBannerHtml() + html + toastHtml() + mealViewerHtml() + cookPhotoPromptHtml();
   bind(root, route);
+  if (route.view === "recipes") addMealThumbsToCards(root);
+  document.body.classList.toggle("meal-viewer-open", Boolean(state.mealViewer || state.cookPhotoPrompt));
   document.body.classList.toggle("swipe-mode", route.view === "swipe" || route.view === "s");
   // v40: cook mode hides the bottom tab bar and keeps the screen awake.
   const cooking = route.view === "recipe" && route.extra === "cook";
@@ -2101,6 +2123,164 @@ function kcalRunTarget(recipe, rawTarget) {
   void shown;
 }
 
+// ---------- v42: meal photos ----------
+const mealUrls = new Set();
+
+function mealUrl(blob) {
+  if (!blob) return "";
+  const url = URL.createObjectURL(blob);
+  mealUrls.add(url);
+  return url;
+}
+
+function revokeMealUrls() {
+  for (const u of mealUrls) URL.revokeObjectURL(u);
+  mealUrls.clear();
+}
+
+async function loadMealPhotos(recipeId) {
+  try {
+    state.mealPhotos[recipeId] = await storage.listMealPhotos(recipeId);
+  } catch {
+    state.mealPhotos[recipeId] = [];
+  }
+}
+
+async function loadMealThumbs() {
+  try {
+    state.mealThumbs = await storage.latestMealPhotoThumbs();
+  } catch {
+    state.mealThumbs = {};
+  }
+}
+
+function mealPhotoSectionHtml(recipe) {
+  const photos = state.mealPhotos[recipe.id];
+  if (!photos) {
+    void loadMealPhotos(recipe.id).then(() => {
+      if (currentRoute().view === "recipe" && currentRoute().id === recipe.id) render();
+    });
+  }
+  const list = photos || [];
+  const latest = list[0];
+  const older = list.slice(1);
+  const menuOpen = state.mealMenuOpen === recipe.id;
+  const banner = latest ? `
+      <button type="button" class="meal-banner-btn" data-action="meal-photo-open" data-id="${escapeHtml(latest.id)}" data-recipe="${escapeHtml(recipe.id)}" aria-label="Open meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
+        <img class="meal-banner" src="${mealUrl(latest.blob)}" alt="Meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
+      </button>
+      <p class="meal-banner-date muted">Meal photo · ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}</p>` : "";
+  const strip = older.length ? `
+      <div class="meal-strip" aria-label="Older meal photos">
+        ${older.map((ph) => `
+          <button type="button" class="meal-strip-item" data-action="meal-photo-open" data-id="${escapeHtml(ph.id)}" data-recipe="${escapeHtml(recipe.id)}">
+            <img src="${mealUrl(ph.thumb || ph.blob)}" alt="Meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(ph.taken_at))}" loading="lazy">
+            <span>${escapeHtml(mealPhotos.ukPhotoDate(ph.taken_at))}</span>
+          </button>`).join("")}
+      </div>` : "";
+  return `
+    <section class="meal-photos" id="meal-photos">
+      ${banner}
+      ${strip}
+      <div class="meal-add">
+        <button type="button" class="btn btn-small" data-action="meal-photo-menu" data-id="${escapeHtml(recipe.id)}" aria-expanded="${menuOpen ? "true" : "false"}">📷 Add meal photo</button>
+        ${menuOpen ? `<div class="meal-add-menu" role="group" aria-label="Add meal photo">
+          <button type="button" class="btn btn-small" data-action="meal-photo-camera" data-id="${escapeHtml(recipe.id)}">Take photo</button>
+          <button type="button" class="btn btn-small" data-action="meal-photo-gallery" data-id="${escapeHtml(recipe.id)}">Choose from gallery</button>
+        </div>` : ""}
+      </div>
+      ${state.mealBusy === recipe.id ? `<p class="hint">Saving photo…</p>` : ""}
+      <input type="file" id="meal-photo-camera" accept="image/*" capture="environment" class="meal-file-input" tabindex="-1" aria-hidden="true" data-recipe="${escapeHtml(recipe.id)}">
+      <input type="file" id="meal-photo-gallery" accept="image/*" class="meal-file-input" tabindex="-1" aria-hidden="true" data-recipe="${escapeHtml(recipe.id)}">
+    </section>`;
+}
+
+function mealViewerHtml() {
+  const v = state.mealViewer;
+  if (!v) return "";
+  const photos = state.mealPhotos[v.recipeId] || [];
+  if (!photos.length) return "";
+  const i = Math.min(Math.max(0, v.index), photos.length - 1);
+  const ph = photos[i];
+  return `
+    <div class="meal-viewer" id="meal-viewer" role="dialog" aria-modal="true" aria-label="Meal photo">
+      <div class="meal-viewer-top">
+        <span class="meal-viewer-count">${i + 1} / ${photos.length}</span>
+        <button type="button" class="btn btn-small meal-viewer-close" data-action="meal-viewer-close">Close</button>
+      </div>
+      <div class="meal-viewer-stage" id="meal-viewer-stage">
+        <img src="${mealUrl(ph.blob)}" alt="Meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(ph.taken_at))}">
+      </div>
+      <div class="meal-viewer-bottom">
+        <button type="button" class="btn meal-viewer-arrow" data-action="meal-viewer-prev" ${i === 0 ? "disabled" : ""} aria-label="Newer photo">‹</button>
+        <span class="meal-viewer-date">${escapeHtml(mealPhotos.ukPhotoDate(ph.taken_at))}</span>
+        <button type="button" class="btn meal-viewer-arrow" data-action="meal-viewer-next" ${i >= photos.length - 1 ? "disabled" : ""} aria-label="Older photo">›</button>
+      </div>
+      <div class="meal-viewer-actions">
+        <button type="button" class="btn btn-danger" data-action="meal-photo-delete" data-id="${escapeHtml(ph.id)}" data-recipe="${escapeHtml(v.recipeId)}">Delete photo</button>
+      </div>
+    </div>`;
+}
+
+function cookPhotoPromptHtml() {
+  const pr = state.cookPhotoPrompt;
+  if (!pr) return "";
+  return `
+    <div class="meal-prompt-backdrop" id="cook-photo-prompt" role="dialog" aria-modal="true" aria-labelledby="cook-photo-title">
+      <div class="card meal-prompt">
+        <h2 id="cook-photo-title">Take a photo of your meal?</h2>
+        <div class="toolbar">
+          <button type="button" class="btn btn-primary" data-action="cook-photo-take">Take photo</button>
+          <button type="button" class="btn" data-action="cook-photo-skip">Not now</button>
+        </div>
+        <input type="file" id="cook-photo-camera" accept="image/*" capture="environment" class="meal-file-input" tabindex="-1" aria-hidden="true" data-recipe="${escapeHtml(pr.recipeId)}">
+        <input type="file" id="cook-photo-gallery" accept="image/*" class="meal-file-input" tabindex="-1" aria-hidden="true" data-recipe="${escapeHtml(pr.recipeId)}">
+        <button type="button" class="link-btn" data-action="cook-photo-gallery">Choose from gallery instead</button>
+      </div>
+    </div>`;
+}
+
+function mealThumbHtml(recipeId) {
+  const t = state.mealThumbs && state.mealThumbs[recipeId];
+  if (!t) return "";
+  return `<img class="meal-card-thumb" src="${mealUrl(t.thumb)}" alt="" loading="lazy" decoding="async">`;
+}
+
+function addMealThumbsToCards(root) {
+  if (!state.mealThumbs) {
+    void loadMealThumbs().then(() => render());
+    return;
+  }
+  root.querySelectorAll("a.recipe-card[href^='#/recipe/']").forEach((card) => {
+    const id = decodeURIComponent(card.getAttribute("href").slice("#/recipe/".length).split(/[/?]/)[0]);
+    if (!state.mealThumbs[id] || card.querySelector(".meal-card-thumb")) return;
+    card.classList.add("has-meal-thumb");
+    // Sit beside the title, below the Hello Fresh card thumbnail if the card has one.
+    const hf = card.querySelector(":scope > .recipe-thumb");
+    if (hf) hf.insertAdjacentHTML("afterend", mealThumbHtml(id));
+    else card.insertAdjacentHTML("afterbegin", mealThumbHtml(id));
+  });
+}
+
+async function saveMealPhotoFile(recipeId, file) {
+  if (!file || !recipeId) return;
+  state.mealBusy = recipeId;
+  render();
+  try {
+    const out = await mealPhotos.compressMealPhoto(file);
+    await storage.addMealPhoto(recipeId, { blob: out.blob, thumb: out.thumb, width: out.width, height: out.height, taken_at: new Date(file.lastModified || Date.now()).toISOString() });
+    await loadMealPhotos(recipeId);
+    await loadMealThumbs();
+    state.flash = `Meal photo saved (${Math.round(out.blob.size / 1024)} KB).`;
+  } catch (err) {
+    state.flash = mealPhotos.isQuotaError(err) ? mealPhotos.QUOTA_MESSAGE : `The photo could not be saved. ${err && err.message ? err.message : ""}`.trim();
+  } finally {
+    state.mealBusy = "";
+    state.mealMenuOpen = null;
+    render();
+  }
+}
+
 function recipeView(id) {
   const recipe = state.recipes.find((r) => r.id === id);
   if (!recipe) return recipeNotFoundHtml();
@@ -2157,6 +2337,7 @@ function recipeView(id) {
       ${unitsToggleHtml()}
     </header>
     ${flashHtml()}
+    ${mealPhotoSectionHtml(recipe)}
     <div class="recipe-cook-actions">
       <a class="btn btn-primary" href="#/recipe/${escapeHtml(recipe.id)}/cook">👩‍🍳 Cook mode</a>
       <button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(recipe.id)}">❄ Freeze portions</button>
@@ -4412,6 +4593,10 @@ function moreView() {
     <h2 class="aisle-heading">Backup</h2>
     <div class="card">
       <p class="muted" style="margin-top:0">Save a copy of your recipes, shopping list, plan, stock and settings, or restore from a backup file.</p>
+      <label class="backup-photos-opt">
+        <input type="checkbox" id="backup-include-photos">
+        Include meal photos (bigger file)
+      </label>
       <div class="toolbar">
         <button type="button" class="btn" data-action="export">Export backup</button>
         <button type="button" class="btn" data-action="import-backup">Import backup</button>
@@ -4970,6 +5155,14 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "cook-exit") {
+    // v42: offer a meal photo once per cook-mode session if anything was ticked.
+    const cookedSomething = cook.recipeId === state.id && (cook.steps.size > 0 || cook.ings.size > 0);
+    if (cookedSomething && !cook.photoOffered && state.recipes.some((r) => r.id === state.id)) {
+      cook.photoOffered = true;
+      state.cookPhotoPrompt = { recipeId: state.id, exit: true };
+      render();
+      return;
+    }
     cookReleaseWakeLock();
     go("/recipe/" + (state.id || ""));
     return;
@@ -4979,6 +5172,12 @@ async function handleAction(action, btn, e) {
     cookEnsure(state.id);
     if (cook.steps.has(i)) cook.steps.delete(i);
     else cook.steps.add(i);
+    // v42: offer a meal photo once when the last step is ticked.
+    const stepCount = document.querySelectorAll(".cook-step").length;
+    if (stepCount > 0 && cook.steps.size >= stepCount && !cook.photoOffered && state.recipes.some((r) => r.id === state.id)) {
+      cook.photoOffered = true;
+      state.cookPhotoPrompt = { recipeId: state.id };
+    }
     render();
     return;
   }
@@ -5289,6 +5488,67 @@ async function handleAction(action, btn, e) {
     const typed = addSection.typedDraftForSection(ctx.section, ctx.stage, { blankIng, onTheGoTags: storage.ON_THE_GO_TAGS, defaultPotSize: storage.DEFAULT_POT_SIZE, hfTag: HF_TAG });
     if (typed) state.draft = typed;
     go("/edit/new");
+    return;
+  }
+  if (action === "meal-photo-menu") {
+    const id = btn.getAttribute("data-id");
+    state.mealMenuOpen = state.mealMenuOpen === id ? null : id;
+    render();
+    return;
+  }
+  if (action === "meal-photo-camera" || action === "meal-photo-gallery") {
+    const input = document.getElementById(action === "meal-photo-camera" ? "meal-photo-camera" : "meal-photo-gallery");
+    input?.click();
+    return;
+  }
+  if (action === "meal-photo-open") {
+    const recipeId = btn.getAttribute("data-recipe");
+    const photos = state.mealPhotos[recipeId] || [];
+    const index = Math.max(0, photos.findIndex((ph) => ph.id === btn.getAttribute("data-id")));
+    state.mealViewer = { recipeId, index };
+    render();
+    return;
+  }
+  if (action === "meal-viewer-close") {
+    state.mealViewer = null;
+    render();
+    return;
+  }
+  if (action === "meal-viewer-prev" || action === "meal-viewer-next") {
+    if (state.mealViewer) {
+      state.mealViewer.index += action === "meal-viewer-next" ? 1 : -1;
+      render();
+    }
+    return;
+  }
+  if (action === "meal-photo-delete") {
+    if (!window.confirm("Delete this meal photo?")) return;
+    const recipeId = btn.getAttribute("data-recipe");
+    await storage.deleteMealPhoto(btn.getAttribute("data-id"));
+    await loadMealPhotos(recipeId);
+    await loadMealThumbs();
+    if (state.mealViewer) {
+      const left = (state.mealPhotos[recipeId] || []).length;
+      if (!left) state.mealViewer = null;
+      else state.mealViewer.index = Math.min(state.mealViewer.index, left - 1);
+    }
+    state.flash = "Meal photo deleted.";
+    render();
+    return;
+  }
+  if (action === "cook-photo-take" || action === "cook-photo-gallery") {
+    document.getElementById(action === "cook-photo-take" ? "cook-photo-camera" : "cook-photo-gallery")?.click();
+    return;
+  }
+  if (action === "cook-photo-skip") {
+    const pr = state.cookPhotoPrompt;
+    state.cookPhotoPrompt = null;
+    // Shown after the last step while still cooking: stay in cook mode. Shown on Exit: leave.
+    if (pr && pr.exit) {
+      cookReleaseWakeLock();
+      go("/recipe/" + (pr.recipeId || state.id || ""));
+    }
+    render();
     return;
   }
   if (action === "kcal-toggle") {
@@ -6008,7 +6268,7 @@ async function handleAction(action, btn, e) {
     return;
   }
   if (action === "export") {
-    const data = await storage.exportAll();
+    const data = await storage.exportAll({ includeMealPhotos: Boolean(document.getElementById("backup-include-photos")?.checked) });
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -6746,10 +7006,33 @@ async function onChange(e) {
     await storage.saveSettings({ receipt_reminder: e.target.checked });
     await refresh();
   }
+  if (e.target && /^meal-photo-(camera|gallery)$/.test(e.target.id || "") && e.target.files?.[0]) {
+    const recipeId = e.target.getAttribute("data-recipe") || currentRoute().id;
+    const file = e.target.files[0];
+    e.target.value = "";
+    await saveMealPhotoFile(recipeId, file);
+    return;
+  }
+  if (e.target && /^cook-photo-(camera|gallery)$/.test(e.target.id || "") && e.target.files?.[0]) {
+    const pr = state.cookPhotoPrompt;
+    const recipeId = e.target.getAttribute("data-recipe") || (pr && pr.recipeId);
+    const file = e.target.files[0];
+    e.target.value = "";
+    const leave = Boolean(state.cookPhotoPrompt && state.cookPhotoPrompt.exit);
+    state.cookPhotoPrompt = null;
+    if (leave) {
+      cookReleaseWakeLock();
+      go("/recipe/" + (recipeId || ""));
+    }
+    await saveMealPhotoFile(recipeId, file);
+    return;
+  }
   if (e.target.id === "backup-file" && e.target.files?.[0]) {
     const text = await e.target.files[0].text();
     await storage.importAll(JSON.parse(text));
     await refresh();
+    state.mealPhotos = {};
+    state.mealThumbs = null;
     try { await ensureSavedLocations(); } catch (err) { console.warn("Saved locations were not updated.", err); }
     state.flash = "Backup imported.";
     render();
@@ -8077,6 +8360,7 @@ const cook = {
   timers: [],
   wakeLock: null,
   wakeSupported: typeof navigator !== "undefined" && "wakeLock" in navigator,
+  photoOffered: false,
   tickHandle: null,
   audio: null,
 };
@@ -8092,6 +8376,7 @@ function cookEnsure(id) {
     cook.recipeId = id;
     cook.ings = new Set();
     cook.steps = new Set();
+    cook.photoOffered = false;
   }
 }
 
@@ -8303,5 +8588,32 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     if (cookModeOpen()) void cookAcquireWakeLock();
     if (cook.timers.length) cookTickDom();
+  }
+});
+
+// v42: swipe between meal photos in the full-screen viewer.
+let mealSwipeStart = null;
+document.addEventListener("touchstart", (e) => {
+  if (!state.mealViewer || !e.target.closest || !e.target.closest("#meal-viewer-stage")) return;
+  const t = e.changedTouches[0];
+  mealSwipeStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!mealSwipeStart || !state.mealViewer) { mealSwipeStart = null; return; }
+  const t = e.changedTouches[0];
+  const dx = t.clientX - mealSwipeStart.x;
+  const dy = t.clientY - mealSwipeStart.y;
+  mealSwipeStart = null;
+  if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+  const photos = state.mealPhotos[state.mealViewer.recipeId] || [];
+  const next = state.mealViewer.index + (dx < 0 ? 1 : -1);
+  if (next < 0 || next >= photos.length) return;
+  state.mealViewer.index = next;
+  render();
+}, { passive: true });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.mealViewer) {
+    state.mealViewer = null;
+    render();
   }
 });

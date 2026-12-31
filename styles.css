@@ -1452,3 +1452,6 @@ a.recipe-card.has-meal-thumb { display: flow-root !important; }
 .kcal-fix-row input[type="number"] { width: 100%; }
 .kcal-fix-btn { white-space: nowrap; flex: 0 0 auto; }
 .kcal-nc-lines li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* v44: assumption notes must wrap inside the 360 px breakdown. */
+.kcal-lines li .kcal-line-name span.kcal-assumed { white-space: normal; overflow-wrap: anywhere; }

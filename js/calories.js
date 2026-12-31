@@ -1,9 +1,9 @@
 // v41: calorie estimates and calorie-target trimming.
-// Pure functions, no DOM and no storage. kcal values come from data/kcal-uk.json
+// Pure functions, no DOM and no storage. kcal values come from data/kcal-uk.json (UK CoFID, Open Government Licence; USDA FoodData Central, public domain), with the source recorded on each food.
 // (UK CoFID, Open Government Licence); per-unit weights from USDA SR Legacy (public domain).
 import { normaliseUnit, toBaseAmount, parseNumber } from "./units.js";
 
-export const CREDIT = "Calorie estimates use UK CoFID data (Open Government Licence)";
+export const CREDIT = "Calorie estimates use UK CoFID data (Open Government Licence) and USDA FoodData Central data (public domain)";
 export const METHOD_NOTE = "Method amounts may still mention the original quantities.";
 
 const TBSP_ML = 15;
@@ -81,6 +81,218 @@ function lookup(index, text) {
   return index.alias.get(n) || index.alias.get(singularPhrase(n)) || null;
 }
 
+// ---------- v44: stop partial matches turning one kind of food into another ----------
+
+// Aliases that are fine on their own but too generic to match inside a longer name.
+const EXACT_ONLY_ALIASES = new Set(["leaves", "leave", "leaf", "squash"]);
+
+const DAIRY_MEAT = new Set([
+  "butter", "spreadable-butter", "light-spreadable-butter", "ghee", "lard", "dripping", "suet",
+  "double-cream", "single-cream", "soured-cream", "light-soured-cream", "creme-fraiche",
+  "half-fat-creme-fraiche", "whipping-cream", "clotted-cream", "squirty-cream", "light-squirty-cream",
+  "extra-thick-cream", "cheddar", "cheddar-reduced", "half-fat-cheddar", "mozzarella", "parmesan",
+  "feta", "halloumi", "cream-cheese", "reduced-fat-soft-cheese", "cottage-cheese", "red-leicester",
+  "lancashire", "brie", "camembert", "stilton", "edam", "emmental", "goats-cheese", "mascarpone",
+  "ricotta", "quark", "paneer", "gouda", "gruyere", "processed-cheese",
+  "milk", "whole-milk", "skimmed-milk", "evaporated-milk", "one-percent-milk", "goats-milk",
+  "condensed-milk", "buttermilk", "yogurt", "low-fat-yogurt", "greek-yogurt", "fromage-frais",
+  "custard", "ice-cream", "milk-chocolate", "white-chocolate", "white-sauce", "cheese-sauce",
+  "dried-milk-whole", "dried-milk-skimmed", "chocolate-milk", "honey", "mayonnaise", "light-mayonnaise",
+]);
+
+const hasPhrase = (hay, phrase) => hay.includes(" " + phrase + " ");
+
+function foodVocabulary(food) {
+  return " " + singularPhrase(normaliseName([food.key.replace(/-/g, " "), food.name, ...(food.aliases || [])]
+    .join(" ").replace(/[()]/g, " "))) + " ";
+}
+
+// Words that name a processed product. If the ingredient ends in one of these, a partial
+// match to a different base ingredient is wrong (fish sauce is not fish).
+const PRODUCT_WORDS = new Set(singularPhrase([
+  "sauce", "soup", "stock", "broth", "bouillon", "gravy", "dressing", "relish", "chutney",
+  "jam", "jelly", "curd", "marmalade", "preserve", "syrup", "cordial", "juice", "squash drink",
+  "flour", "powder", "granule", "extract", "essence", "paste", "puree", "purée",
+  "milk", "drink", "beverage", "water", "soda", "cider", "liqueur", "wine", "vinegar",
+  "butter", "cream", "cheese", "yogurt", "yoghurt", "custard",
+  "oil", "spread", "mayo", "mayonnaise", "dip", "pesto", "tapenade", "pate", "pâté",
+  "cake", "biscuit", "cracker", "crisp", "chip", "bread", "loaf", "bun", "roll", "naan",
+  "pie", "pasty", "pastry", "batter", "dough", "wrapper", "paper", "noodle", "pasta",
+  "nugget", "fritter", "burger", "sausage", "waffle", "fry", "fries", "egg",
+  "sugar", "salt", "seasoning", "substitute", "alternative",
+  "kefir", "scratchings", "ring", "kiev", "goujon", "toast", "fat", "frosting", "icing", "pudding", "curry", "dhal", "dal", "stew", "pickle", "glaze", "marinade",
+].join(" ")).split(" "));
+
+// Interchangeable words for the same kind of food.
+const EQUIVALENT_WORDS = [
+  ["yogurt", "yoghurt", "yogourt"],
+  ["milk", "drink", "beverage"],
+  ["stock", "broth", "bouillon"],
+  ["powder", "granule", "ground"],
+  ["bread", "loaf"],
+  ["chip", "fry", "frie"],
+  ["sugar", "demerara", "muscovado"],
+  ["paste", "puree"],
+  ["mayonnaise", "mayo"],
+  ["bun", "roll"],
+];
+
+
+// Generic foods that become something else when a different ingredient modifies them.
+const MODIFIER_GUARDS = [
+  { foods: ["water"], allow: /^(cold|hot|warm|boiling|boiled|tap|filtered|drinking|plain|fresh|mineral|sparkling|still|lukewarm|tepid|iced|ice|cooled|running|chilled|clean|and|or|of|with|in|plus|some|carbonated)$/ },
+  { foods: ["plain-flour"], deny: /^(coconut|lentil|buckwheat|potato|tapioca|banana|almond|oat|oats|rye|rice|corn|maize|gram|chickpea|soy|soya|spelt|barley|chestnut|cassava|sorghum|quinoa|semolina|khorasan|pea|hazelnut|walnut|millet|arrowroot|tapioca)$/ },
+  { foods: ["bread-roll"], deny: /^(sausage|spring|egg|cabbage|swiss|cinnamon|prawn|pancake|mince|beef|chicken|pork|lamb|vegetable|veggie|rice|seaweed|sea|sushi|summer|turkish|stock)$/ },
+  { foods: ["golden-syrup"], deny: /^(rose|coconut|date|sugar|maple|agave|chocolate|elderflower|strawberry|raspberry|lemon|ginger|corn|rice|malt|cane|pomegranate|caramel|toffee)$/ },
+  { foods: ["spread", "low-fat-spread"], deny: /^(hazelnut|sunflower|seed|seeds|nut|nuts|chocolate|almond|cashew|peanut|pea|coconut|salmon|cheese|garlic|tofu|lentil|avocado|beef)$/ },
+  { foods: ["pasta", "egg-noodles", "rice-noodles", "wholewheat-pasta"], deny: /^(chickpea|lentil|potato|courgette|zucchini|carrot|bean|konjac|shirataki|kelp|oat|buckwheat|soy|soya|pea|edamame|quinoa|cucumber|broccoli|cauliflower|sweet|udon|vermicelli)$/ },
+  { foods: ["sausages", "beef-mince", "pork-meatballs", "beef-burger"], deny: /^(tofu|lentil|bean|beans|chickpea|quorn|soy|soya|mushroom|walnut|vegetable|pea|seitan|tempeh|falafel)$/ },
+  { foods: ["bread-white"], deny: /^(banana|corn|soda|fruit|raisin|cheese|onion|date|pumpkin|ginger|almond|coconut|gluten|rye|flat|crisp|spelt)$/ },
+  { foods: ["milk", "whole-milk", "skimmed-milk"], deny: /^(banana|strawberry|chocolate|oat|soy|soya|coconut|almond|cashew|rice|hemp|pea|hazelnut|macadamia|nut|walnut|pistachio|potato|quinoa|barley|tiger|seed|sesame|plant)$/ },
+  { foods: ["cheddar", "cheddar-reduced"], deny: /^(manchego|comte|comté|raclette|taleggio|camembert|brie|parmesan|pecorino|gorgonzola|roquefort|stilton|havarti|edam|gouda|gruyere|asiago|paneer|quark|burrata|provolone|jarlsberg|monterey|leerdammer|cauliflower|nut|cashew)$/ },
+  { foods: ["egg", "egg-yolk", "egg-white"], deny: /^(duck|quail|goose|turkey|ostrich|scotch|flax|flaxseed|chia|vegan|fish)$/ },
+  { foods: ["yogurt", "greek-yogurt", "low-fat-yogurt"], deny: /^(goat|goats|goat's|sheep|sheeps|oat|soy|soya|coconut|almond|cashew)$/ },
+  { foods: ["milk-chocolate"], deny: /^(hot)$/ },
+];
+
+function deniedModifier(t, food) {
+  const words = t.split(" ");
+  for (const rule of MODIFIER_GUARDS) {
+    if (!rule.foods.includes(food.key)) continue;
+    let heads;
+    if (rule.foods.includes("water")) heads = ["water"];
+    else if (rule.foods[0] === "plain-flour") heads = ["flour"];
+    else if (rule.foods[0] === "bread-roll") heads = ["roll"];
+    else if (rule.foods[0] === "golden-syrup") heads = ["syrup"];
+    else if (rule.foods[0] === "spread") heads = ["spread"];
+    else if (rule.foods[0] === "pasta") heads = ["pasta", "noodle", "spaghetti", "vermicelli"];
+    else if (rule.foods[0] === "sausages") heads = ["sausage", "mince", "meatball", "burger"];
+    else if (rule.foods[0] === "bread-white") heads = ["bread", "loaf"];
+    else if (rule.foods[0] === "milk") heads = ["milk"];
+    else if (rule.foods[0] === "cheddar") heads = ["cheese"];
+    else if (rule.foods[0] === "egg") heads = ["egg", "egg yolk", "egg white"];
+    else if (rule.foods[0] === "yogurt") heads = ["yogurt", "yoghurt"];
+    else heads = ["chocolate"];
+
+    // If the modifier is part of this food's own name, it is intentional.
+    for (let i = 1; i < words.length; i++) {
+      const head = words[i];
+      const pair = head + " " + (words[i + 1] || "");
+      if (!heads.includes(head) && !heads.includes(pair)) continue;
+      const prev = words[i - 1];
+      if (/^\d/.test(prev)) continue;
+      if (rule.allow) {
+        // Water in phrases such as "stock or water" is still water.
+        if (!rule.allow.test(prev)) return true;
+      } else if (rule.deny.test(prev)) {
+        const own = " " + singularPhrase(normaliseName(food.key.replace(/-/g, " "))) + " ";
+        if (own.includes(" " + prev + " ")) continue;
+        // "red" only blocks red cheeses when followed by Leicester etc.; keep generic red cheese? 
+        return true;
+      }
+    }
+  }
+  return false;
+}
+/** Return true when a partial match is a different kind of food from the ingredient. */
+function unsafePartial(text, food, alias) {
+  const t = singularPhrase(text);
+  const hay = " " + t + " ";
+  const vocab = foodVocabulary(food);
+  const fv = (w) => hasPhrase(vocab, singularPhrase(w));
+
+  if (deniedModifier(t, food)) return true;
+
+  // Sugar-free products must not inherit the full-sugar value.
+  if (/\b(sugar free|no sugar|zero sugar|diet)\b/.test(t) && !/\b(sugar free|no sugar|zero sugar|diet)\b/.test(vocab)
+      && (food.tier === "sugar" || ["sugar", "golden-syrup", "ketchup", "fruit-squash"].includes(food.key) || /chocolate|jam|syrup|squash/.test(food.key))) return true;
+
+  // Extra qualifiers that describe a different product.
+  if (/\bcrispy (onion|onions|shallot|shallots)\b/.test(t) && ["onion", "red-onion", "spring-onion", "shallots"].includes(food.key)) return true;
+  if (/\bvanilla (pod|pods|bean|beans)\b/.test(t) && food.key === "vanilla-extract") return true;
+  if (/\bhot chocolate\b/.test(t) && ["milk-chocolate", "plain-chocolate", "white-chocolate"].includes(food.key)) return true;
+  if (/\bcoconut (sugar|flour|butter)\b/.test(t) && ["sugar", "plain-flour", "butter"].includes(food.key)) return true;
+
+  // Plant-based or vegetarian alternatives must not become the dairy or meat they replace.
+  const animal = food.tier === "meat" || DAIRY_MEAT.has(food.key);
+  if (animal && /\b(vegan|vegetarian|veggie|plant based|dairy free|non dairy|nondairy|meat free|meatless|mock|imitation)\b/.test(t)) return true;
+  if (animal) {
+    const re = /\b(oat|oats|soy|soya|coconut|almond|cashew|rice|hemp|pea|nut|macadamia|hazelnut|quorn)\b(?: protein)?(?: (?:double|single|sour|soured|whipping|whipped|cream|soft|hard|greek|plain|natural|natural style))* (milk|cream|yogurt|yoghurt|butter|cheese|custard|mince|sausage|bacon|burger|meatball|chicken|beef|frappe|ice cream)\b/g;
+    let m;
+    while ((m = re.exec(t))) {
+      if (!fv(m[1])) return true;
+    }
+  }
+
+  // The reverse mistake: "oat yoghurt natural" is neither dairy yoghurt nor dry oats.
+  {
+    const re = /\b(oat|oats|soy|soya|coconut|almond|cashew|rice|hemp|pea|nut|macadamia|hazelnut|sunflower|seed)\b(?: seed| seeds| protein)? (milk|cream|yogurt|yoghurt|butter|cheese|drink)\b/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const head = singular(m[2]);
+      const heads = head === "yogurt" || head === "yoghurt" ? ["yogurt", "yoghurt"]
+        : head === "milk" || head === "drink" ? ["milk", "drink", "beverage"] : [head];
+      if (!heads.some((h) => fv(h))) return true;
+    }
+  }
+
+  // Leaves used as herbs or wrappers are not the fruit of the same plant.
+  if (/\b(lime|lemon|banana|vine|orange|cherry|pandan|kaffir|makrut)\b.*\b(leaf|leave|leaves)\b/.test(t)
+      && ["lime","lemon","banana","clementine","grapes"].includes(food.key)) return true;
+  if (/\bwhite chocolate\b/.test(t) && food.key === "chocolate-syrup") return true;
+  if (/\b(goat|goats|goat's|sheep|sheeps|buffalo)\b.*\b(yogurt|yoghurt)\b/.test(t)
+      && ["yogurt","greek-yogurt","low-fat-yogurt"].includes(food.key)) return true;
+  if (/\b(duck|quail|goose|turkey)\b.*\begg (yolk|white)\b/.test(t)) return true;
+
+  // Nut, seed and fruit "butters" are not dairy butter.
+  if (food.key === "butter" && /\b(almond|cashew|hazelnut|walnut|pecan|pistachio|nut|seed|sunflower|sesame|cocoa|cacao|apple|pumpkin|peanut|shea|macadamia)\b/.test(t)) return true;
+
+  // A flavoured or dried product is different from the fresh food.
+  if (hasPhrase(hay, "dried") && !fv("dried") && !/\b(dry|dried|dehydrated)\b/.test(vocab)) {
+    // Dried herbs/chillies are still dried forms; block dried fruit and vegetables.
+    if (/\b(tomato|tomatoes|mango|apricot|apple|pear|banana|pineapple|strawberry|strawberries|cranberry|cranberries|fig|figs|cherry|cherries|peach|plum|mushroom|milk|egg|onion|garlic)\b/.test(t)) return true;
+  }
+
+  // Look at the main product, ignoring trailing preparation notes and quantities.
+  const main = t.replace(/\b(\d\S*|g|kg|ml|l)\b/g, " ").replace(/\s+/g, " ").trim();
+  let words = main.split(" ").filter(Boolean);
+  const ignoreEnd = new Set([
+    ...PREP_WORDS, "finely", "sliced", "melted", "softened", "cold", "warm", "hot", "organic",
+    "unsweetened", "sweetened", "plain", "smooth", "crunchy", "reduced", "fat", "light", "lighter",
+    "low", "full", "no", "added", "plus", "needed", "as", "required", "taste", "according",
+    "slice", "slices", "leaf", "leaves", "piece", "pieces", "bit", "bits", "amount", "some",
+    "thick", "thin", "thinly", "rough", "jar", "tin", "tinned", "pack", "packet", "pot",
+  ]);
+  // "orange juice" ends in juice; keep it. Only trailing preparation words are removed.
+  while (words.length > 1 && ignoreEnd.has(words[words.length - 1])) words.pop();
+  // "Fat free" etc.
+  const last = singular(words[words.length - 1] || "");
+  if (!last) return false;
+
+  const compatible = (word) => {
+    if (fv(word)) return true;
+    for (const group of EQUIVALENT_WORDS) {
+      if (group.includes(word) && group.some((g) => fv(g))) return true;
+    }
+    // Cheeses: "Brie cheese" is still Brie.
+    if (word === "cheese" && /\bcheese\b|\b(cheddar|mozzarella|parmesan|feta|halloumi|brie|camembert|stilton|edam|emmental|leicester|lancashire|mascarpone|ricotta|paneer|gouda|gruyere)\b/.test(vocab)) return true;
+    if (word === "flour" && (food.key === "almonds" || food.key === "cornflour")) return true;
+    if (word === "butter" && food.key === "ghee") return true;
+    if ((word === "bread" || word === "loaf") && ["naan", "pitta", "french-stick", "ciabatta", "sourdough"].includes(food.key)) return true;
+    if (word === "paste" && ["curry-paste", "tomato-puree", "tahini"].includes(food.key)) return true;
+    if (word === "spread" && ["chocolate-spread", "peanut-butter", "marmite"].includes(food.key)) return true;
+    return false;
+  };
+
+  if (PRODUCT_WORDS.has(last) && !compatible(last)) return true;
+
+  // "cream of tartar", "cream soda": the first part changes the meaning.
+  if (/^cream of (?!.*soup)/.test(t) || /^cream of /.test(t)) {
+    if (!/\bcream of\b/.test(vocab)) return true;
+  }
+  return false;
+}
+
 /**
  * Match an ingredient name to a food. Returns { food, how } or null.
  * Tries the whole name, then the name without preparation words, then the longest alias
@@ -93,6 +305,15 @@ export function matchFood(name, index) {
   return food === m.food ? m : { food, how: m.how, light: true };
 }
 
+/** Separate a main ingredient from bracketed notes and text after the first comma. */
+function mainIngredient(name) {
+  return normaliseName(String(name || "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").split(/[,;]/)[0]);
+}
+
+function stripPrep(text) {
+  return text.split(" ").filter((w) => w && !PREP_WORDS.has(w) && !/^\d/.test(w) && !/^(g|kg|ml|l)$/.test(w)).join(" ");
+}
+
 function matchFoodRaw(name, index) {
   const raw = normaliseName(name);
   if (!raw) return null;
@@ -100,30 +321,106 @@ function matchFoodRaw(name, index) {
   let hit = lookup(index, raw);
   if (hit) return { food: hit, how: "exact" };
 
+  // Harissa and sun-dried tomato paste have no verified generic calorie value.
+  // Leave them uncounted unless the user saves a Fix.
+  if (/\bharissa\b/.test(raw) || /\b(sun dried|sundried|dried) tomato(es)? paste\b/.test(raw)) return null;
+
+  // v44: normaliseName removes punctuation, so split the original text before normalising.
+  // "chopped tomatoes, 400 g" should keep "chopped tomatoes" rather than become fresh tomato.
+  const main = mainIngredient(name);
+  if (main && main !== raw) {
+    const qualifier = /\b(vegan|vegetarian|veggie|plant based|dairy free|non dairy|nondairy|meat free|meatless|mock|imitation|dried|sundried|sugar free|in oil|in brine|oat|soya|soy|coconut|almond|cashew|rice milk)\b/;
+    // Separate the notes from the main ingredient using the original punctuation.
+    const original = String(name || "");
+    const suffixParts = [];
+    for (const m of original.matchAll(/\(([^)]*)\)|\[([^\]]*)\]/g)) suffixParts.push(m[1] ?? m[2] ?? "");
+    const outside = original.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").split(/[,;]/).slice(1);
+    suffixParts.push(...outside);
+    const meaningful = suffixParts.map(normaliseName).filter((x) => x && qualifier.test(x));
+    if (meaningful.length) {
+      const q = meaningful.join(" ");
+      for (const candidate of [`${q} ${main}`, `${main} ${q}`]) {
+        hit = lookup(index, candidate);
+        if (hit) return { food: hit, how: "stripped" };
+      }
+      hit = lookup(index, main);
+      if (hit) {
+        // An unknown but meaningful qualifier: don't silently use the unqualified food.
+        if (!unsafePartial(raw, hit, main)) {
+          // Plant name written only as a note, e.g. "milk (oat)".
+          const plantNote = /\b(oat|soya|soy|coconut|almond|cashew|rice milk)\b/.test(q);
+          if (!(plantNote && (hit.tier === "meat" || DAIRY_MEAT.has(hit.key))) && !/\bin (olive |sunflower )?oil\b/.test(q)) {
+            return { food: hit, how: "exact" };
+          }
+        }
+        return null;
+      }
+    } else {
+      hit = lookup(index, main);
+      if (hit) return { food: hit, how: "exact" };
+    }
+  }
+
   // Drop bracketed notes and text after a comma.
   const noBrackets = raw.replace(/\([^)]*\)/g, " ").split(",")[0].replace(/\s+/g, " ").trim();
   hit = lookup(index, noBrackets);
   if (hit) return { food: hit, how: "exact" };
 
-  const words = noBrackets.split(" ").filter((w) => w && !PREP_WORDS.has(w) && !/^\d/.test(w) && !/^(g|kg|ml|l)$/.test(w));
-  const stripped = words.join(" ");
+  const stripped = stripPrep(noBrackets);
   hit = lookup(index, stripped);
-  if (hit) return { food: hit, how: "stripped" };
+  if (hit) {
+    return unsafePartial(noBrackets, hit, stripped) ? null : { food: hit, how: "stripped" };
+  }
+  if (main && main !== raw) {
+    const sm = stripPrep(main);
+    hit = lookup(index, sm);
+    if (hit && !unsafePartial(main, hit, sm)) return { food: hit, how: "stripped" };
+  }
 
   // Longest alias contained in the name, as whole words.
-  let best = null;
-  let bestLen = 0;
+  const candidates = [];
   const hay = " " + singularPhrase(noBrackets) + " ";
   const hay2 = " " + noBrackets + " ";
   for (const [a, f] of index.alias) {
-    if (a.length <= bestLen || a.length < 3) continue;
-    if (hay.includes(" " + a + " ") || hay2.includes(" " + a + " ")) {
-      // "pepper" inside "black pepper" must not pick the vegetable if the spice alias is longer; longest wins.
-      best = f;
-      bestLen = a.length;
+    if (a.length < 3 || EXACT_ONLY_ALIASES.has(a)) continue;
+    if (hay.includes(" " + a + " ") || hay2.includes(" " + a + " ")) candidates.push({ a, f });
+  }
+  // Stable sort: equal lengths keep the table's original order.
+  candidates.sort((x, y) => y.a.length - x.a.length);
+
+  // Stock cubes are counted using their special cube convention, even when a longer
+  // alias such as "mushroom stock" is also present.
+  if (/\b(stock|bouillon) (cube|cubes|pot|pots)\b/.test(noBrackets) && index.byKey.has("stock-cube")) {
+    const cube = index.byKey.get("stock-cube");
+    return unsafePartial(noBrackets, cube, "stock cube") ? null : { food: cube, how: "contains" };
+  }
+
+  // "chicken breast in garlic sauce": the main food comes before "in".
+  // Specific packed foods (e.g. tuna in oil) already matched exactly above.
+  const packed = /^(.+?) in (.+)$/.exec(stripped);
+  if (packed) {
+    const prefix = packed[1].trim();
+    const medium = packed[2].trim();
+    const pre = lookup(index, prefix);
+    if (pre) {
+      // Unknown combination with a different medium: don't count the medium as the food,
+      // and don't ignore a medium that changes the food substantially.
+      if (/\b(oil|brine|sauce|syrup|gravy|batter|juice|water|tomato|tomatoes|cream|butter|vinegar|stock|curry|marinade|pickle)\b/.test(medium)) {
+        return null;
+      }
+    } else {
+      // Still prevent the packing medium alone from becoming the matched food.
+      const prefixHay = " " + singularPhrase(prefix) + " ";
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        const c = candidates[i];
+        if (!prefixHay.includes(" " + singularPhrase(c.a) + " ")) candidates.splice(i, 1);
+      }
     }
   }
-  if (best) return { food: best, how: "contains" };
+
+  for (const c of candidates) {
+    if (!unsafePartial(noBrackets, c.f, c.a)) return { food: c.f, how: "contains" };
+  }
   return null;
 }
 
@@ -268,6 +565,22 @@ export function gramsFor(ing, food) {
         const t = tinGrams(food, allText);
         if (t != null) return { grams: qty * t, basis: "tin" };
       }
+      // v44: a bread or baguette count with no unit means a small loaf for the whole recipe.
+      if (unit === "" && food && BREAD_LOAVES.has(food.key)) {
+        const breadText = normaliseName(name + " " + original);
+        if (!/\b(loaf|loaves|slices?|packs?|packets?)\b/.test(breadText)) {
+          const e = packEntry(food, "each");
+          if (e && Number.isFinite(e.g)) {
+            const label = e.label || "small loaf";
+            const plural = qty === 1 ? label : label.replace(/loaf$/, "loaves").replace(/baguette$/, "baguettes");
+            return {
+              grams: qty * e.g,
+              basis: PACK_BASIS,
+              assumed: `No unit given — assumed ${formatAmount(qty)} ${plural} (${formatAmount(e.g)} g${qty === 1 ? "" : " each"}) ≈ ${formatAmount(qty * e.g)} g for the whole recipe. Use Fix to change.`,
+            };
+          }
+        }
+      }
       // v43: typical pack sizes / counts (sheets, steaks, meatballs, sachets, small loaf...).
       {
         const pk = countPack(food, qty, name, original, unitRaw);
@@ -313,6 +626,7 @@ export function gramsFor(ing, food) {
 
 // ---------- v43: typical pack sizes and counts ----------
 const PACK_BASIS = "typical pack size, assumed";
+const BREAD_LOAVES = new Set(["bread-white", "bread-wholemeal", "brown-bread", "seeded-bread", "rye-bread", "ciabatta", "french-stick", "garlic-bread"]);
 
 function packsOf(food) {
   return (food && food._packs) || null;

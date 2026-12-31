@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(43, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(44, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(43, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(44, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(43, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(44, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(43, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(44, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(43, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(44, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(43, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(44, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(43, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(44, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3536,7 +3536,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(appSrc.includes("METHOD_NOTE") && cal.METHOD_NOTE === "Method amounts may still mention the original quantities.", "v41: method note");
   assert(appSrc.includes("cookTrim ?") && appSrc.includes("kcalShownIngredients(recipe, servings).map(convertIng)"), "v41: Cook mode shows session trimmed amounts");
   assert(swSrc.includes("./js/calories.js") && swSrc.includes("./data/kcal-uk.json"), "v41: calories.js and kcal-uk.json precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
   assert(/DB_VERSION = 4/.test(readFileSync("js/storage.js", "utf8")), "v41: IndexedDB version only raised additively (v42 meal_photos)");
 }
 
@@ -3651,7 +3651,7 @@ section("v42: meal photos");
   assert(appSrc.includes('id="backup-include-photos"') && appSrc.includes("Include meal photos (bigger file)"), "v42: backup tick box for meal photos");
   assert(/revokeObjectURL/.test(appSrc) && /revokeMealUrls\(\);\s*\n\s*const html = viewHtml\(route\);/.test(appSrc), "v42: object URLs revoked before the new render creates photo URLs");
   assert(swSrc.includes("./js/meal-photos.js"), "v42: meal-photos.js precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
 }
 
 section("v43: calorie coverage, pack sizes, fixes");
@@ -3737,7 +3737,73 @@ section("v43: calorie coverage, pack sizes, fixes");
   const appSrc = readFileSync("js/app.js", "utf8");
   assert(/function cookAmountHtml/.test(appSrc) && /cookAmountHtml\(ing\)/.test(appSrc), "v43: Cook mode hides blank amounts");
   assert(appSrc.includes('data-action="kcal-fix-open"') && appSrc.includes('id="kcal-fix-search"') && appSrc.includes("Or kcal for this line"), "v43: breakdown has Fix with a searchable picker and kcal entry");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 43, "app version is 43");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "app version is 44");
+}
+
+section("v44: calorie mismatch fixes and bread defaults");
+{
+  const cal = await import("./js/calories.js");
+  const table = JSON.parse(readFileSync("data/kcal-uk.json", "utf8"));
+  const idx = cal.buildIndex(table);
+  const cases = [["chopped tomatoes, 400 g","chopped-tomatoes",19],["coconut yoghurt","coconut-yogurt",108],["oat milk","oat-milk",45],["fish sauce","fish-sauce",35],["sun dried tomatoes","sun-dried-tomatoes",258],["sundried tomatoes","sun-dried-tomatoes",258],["udon noodles",null,null],["microwave rice","microwave-rice",131],["oat drink","oat-milk",45],["pepper and salt","black-pepper",0],["almond butter","almond-butter",614],["cashew butter","cashew-butter",587],["hazelnut butter",null,null],["nut butter",null,null],["seed butter",null,null],["sunflower butter","sunflower-butter",617],["sun butter","sunflower-butter",617],["sunflower seed butter","sunflower-butter",617],["cocoa butter","cocoa-butter",896],["apple butter",null,null],["pumpkin butter",null,null],["olive spread","olive-oil-spread",537],["olive oil spread","olive-oil-spread",537],["vegan butter",null,null],["vegan cheese","cheese-substitute",248],["dairy free cheese","cheese-substitute",248],["vegan cream",null,null],["oat cream",null,null],["soya cream",null,null],["soy cream",null,null],["almond cream",null,null],["cashew cream",null,null],["coconut yogurt","coconut-yogurt",108],["soya yogurt","soya-yogurt",66],["soya yoghurt","soya-yogurt",66],["soy yoghurt","soya-yogurt",66],["oat yoghurt",null,null],["oat yogurt",null,null],["almond yoghurt","almond-yogurt",128],["vegan yoghurt",null,null],["dairy free yoghurt",null,null],["dairy-free yoghurt",null,null],["rice milk","rice-milk",47],["coconut milk drink","coconut-drink",31],["cashew milk",null,null],["hemp milk",null,null],["macadamia milk",null,null],["pea milk",null,null],["hazelnut milk",null,null],["barista oat milk","oat-milk",45],["coconut water","coconut-water",18],["rice water",null,null],["rose water",null,null],["orange blossom water",null,null],["lime cordial","lime-cordial",112],["black bean sauce","black-bean-sauce",168],["duck sauce",null,null],["tomato sauce","tomato-sauce",70],["garlic sauce","garlic-sauce",683],["salmon pâté",null,null],["mushroom stock","stock",12],["pesto rouge","red-pesto",317],["red pepper pesto","red-pesto",317],["sun-dried tomato pesto","red-pesto",317],["chilli paste",null,null],["anchovy paste",null,null],["onion relish","onion-relish",144],["lemon curd","lemon-curd",266],["apple sauce","apple-sauce",79],["mint jelly",null,null],["chocolate sauce","chocolate-syrup",279],["coconut flour",null,null],["oat flour","oat-flour",404],["coconut sugar",null,null],["mustard powder","mustard-powder",452],["mustard seeds","mustard-seeds",0],["coriander powder","coriander-ground",0],["curry leaves","curry-leaves",97],["kaffir lime leaves",null,null],["lime leaves",null,null],["lemon thyme","thyme",276],["lemon grass","lemongrass",99],["pepper sauce","hot-pepper-sauce",11],["onion powder","onion-powder",341],["onion granules",null,null],["garlic salt","salt",0],["celery salt","salt",0],["stock powder","stock-powder",213],["beef gravy","made-up-gravy",30],["salad cream","salad-cream",326],["honey mustard","honey-mustard",464],["sweet chilli jam","jam",261],["lime pickle",null,null],["vegan cream cheese",null,null],["gouda cheese","gouda",377],["brie cheese","brie",343],["burger cheese","processed-cheese",297],["cheese slices","processed-cheese",297],["processed cheese","processed-cheese",297],["vegetarian mince",null,null],["vegan mince",null,null],["soya mince",null,null],["veggie sausages","vegetarian-sausages",179],["vegetarian sausages","vegetarian-sausages",179],["vegan sausages","vegetarian-sausages",179],["chickpea pasta",null,null],["lentil pasta",null,null],["sweet potato noodles",null,null],["glass noodles","glass-noodles",351],["rice paper",null,null],["spring roll wrappers",null,null],["egg wrappers","wonton-wrappers",291],["garlic croutons","seasoned-croutons",465],["crispy onions",null,null],["fried onions","fried-onions",95],["caramelised onions","fried-onions",95],["pickled onions","pickled-onions",24],["pickled red onions","pickled-onions",24],["olive tapenade",null,null],["dried tomatoes","sun-dried-tomatoes",258],["sun dried tomatoes in oil","sun-dried-tomatoes-oil",213],["dried mango","dried-mango",319],["apple cider","cider",36],["lemon squash","fruit-squash",34],["beer batter",null,null],["milk powder","dried-milk-whole",496],["dried milk powder","dried-milk-whole",496],["powdered milk","dried-milk-whole",496],["chocolate milk","chocolate-milk",83],["drinking chocolate","drinking-chocolate",377],["hot chocolate","hot-chocolate",74],["dark chocolate chips","plain-chocolate",510],["white chocolate chips","white-chocolate",529],["light soured cream","light-soured-cream",181],["half fat soured cream","light-soured-cream",181],["cream of tartar","cream-of-tartar",239],["cream cheese frosting",null,null],["sugar free syrup","sugar-free-syrup",51],["sugar-free squash",null,null],["agave syrup","agave-syrup",310],["date syrup",null,null],["brown sugar syrup",null,null],["chicken wings","chicken-wings",193],["chicken nuggets","chicken-nuggets",268],["turkey rashers","turkey-bacon",226],["turkey bacon","turkey-bacon",226],["beef burger","beef-burger",219],["beef burgers","beef-burger",219],["pork belly","pork-belly",258],["prawn crackers","prawn-crackers",570],["crab sticks","crab-sticks",95],["fish fingers","fish-fingers",223],["tuna in oil","tuna-in-oil",159],["tuna in sunflower oil","tuna-in-oil",159],["tuna in olive oil","tuna-in-oil",159],["duck egg","duck-egg",163],["quail eggs","quail-egg",151],["quail egg","quail-egg",151],["sweetcorn fritters",null,null],["corn tortillas","corn-tortilla",218],["tortilla chips","tortilla-chips",504],["rice cakes","rice-cakes",387],["water biscuits","water-biscuits",384],["garlic naan","naan",285],["rye bread","rye-bread",259],["potato waffles",null,null],["roast potatoes","roast-potatoes",161],["mashed potato","mashed-potatoes",102],["sweet potato fries","sweet-potato-fries",182],["cream of mushroom soup","cream-of-mushroom",46],["tomato soup","tomato-soup",37],["lentil soup","lentil-soup",46],["chickpea curry",null,null],["lentil dhal",null,null],["fennel seeds","fennel-seeds",0],["fresh thyme leaves","thyme",276],["sage leaves","sage",315],["mint leaves","mint",34],["beef steak pie","beef-pie",220],["chicken pie","chicken-pie",288],["cream soda","cream-soda",51],["egg fried rice","fried-rice",174],["fish pie",null,null],["snow peas","mangetout",32],["water chestnuts","water-chestnuts",46],["chilli con carne","chilli-con-carne",120],["chicken breast in garlic sauce",null,null],["breaded chicken","breadcrumb-chicken",256],["battered fish","battered-fish",229],["tomato and basil sauce","napoletana-sauce",65],["parsley sauce",null,null],["onion gravy","made-up-gravy",30],["mushroom sauce",null,null],["peppercorn sauce",null,null],["vanilla sugar","sugar",394],["vanilla pod",null,null],["vanilla pods",null,null],["almond extract",null,null],["salt and pepper","black-pepper",0],["oat milk unsweetened","unsweetened-oat-milk",48.3],["unsweetened oat milk","unsweetened-oat-milk",48.3],["milk (oat)","oat-milk",45],["yoghurt (coconut)","coconut-yogurt",108],["cheese (vegan)","cheese-substitute",248],["vegan cheddar",null,null],["vegan butter spread","spread",552],["plant based milk",null,null],["dairy free milk",null,null],["non dairy cream",null,null],["pea protein milk",null,null],["coconut yogurt alternative",null,null],["soya cream alternative",null,null],["almond cream cheese",null,null],["coconut cream cheese",null,null],["oat yoghurt natural",null,null],["goat milk yoghurt",null,null],["rice pudding",null,null],["banana milk",null,null],["strawberry milk",null,null],["lemon juice cordial",null,null],["orange cordial",null,null],["rose syrup",null,null],["coconut syrup",null,null],["date paste",null,null],["almond paste","almond-paste",458],["anchovy butter","butter",744],["hazelnut spread",null,null],["sunflower spread",null,null],["vegan mayonnaise",null,null],["red lentil flour",null,null],["buckwheat flour","buckwheat-flour",335],["potato flour",null,null],["tapioca flour",null,null],["banana flour",null,null],["strawberry ice cream","ice-cream",169],["chocolate ice cream","ice-cream",169],["vegetable stock powder","stock-powder",213],["beef stock pot","stock-cube",12],["prawn stock","stock",12],["chicken bouillon","stock",12],["onion soup",null,null],["leek soup",null,null],["pea soup",null,null],["chicken soup",null,null],["pumpkin soup",null,null],["sweetcorn soup",null,null],["tomato relish","tomato-relish",114],["lemon pickle",null,null],["strawberry jam","jam",261],["apricot jam","jam",261],["orange curd",null,null],["apple jelly",null,null],["chilli jam","jam",261],["pepper paste",null,null],["potato puree","mashed-potatoes",102],["apple puree","apple-sauce",79],["lemon pepper seasoning",null,null],["chicken seasoning",null,null],["garlic seasoning","garlic-granules",246],["onion salt","salt",0],["dried onion","dried-onion",309],["dried garlic","garlic-granules",246],["dried apples",null,null],["dried pineapple",null,null],["dried mushrooms",null,null],["dried mushroom",null,null],["dried banana",null,null],["tomato powder",null,null],["pepper powder",null,null],["paprika powder",null,null],["cheese powder",null,null],["hot chocolate powder","drinking-chocolate",377],["chocolate drink","hot-chocolate",74],["white chocolate sauce",null,null],["butter sauce",null,null],["lemon sauce",null,null],["orange sauce",null,null],["soy sauce alternative",null,null],["chicken sauce",null,null],["beef sauce",null,null],["prawn sauce",null,null],["crab cakes",null,null],["fish cakes",null,null],["salmon cakes",null,null],["potato cakes",null,null],["oat cakes","oatcakes",453],["chicken burgers",null,null],["lamb burgers",null,null],["quorn sausages",null,null],["tofu sausages",null,null],["lentil sausages",null,null],["chicken pies","chicken-pie",288],["sausage rolls","sausage-roll",352],["spring rolls","spring-roll",242],["egg rolls",null,null],["cabbage rolls",null,null],["pork scratchings","pork-scratchings",606],["chicken fat","chicken-fat",900],["courgette spaghetti","courgette",16],["carrot noodles",null,null],["bean noodles","glass-noodles",351],["corn bread",null,null],["banana bread","banana-bread",331],["soda bread","soda-bread",261],["fruit bread",null,null],["raisin bread",null,null],["onion bread",null,null],["cheese bread",null,null],["lemon thyme leaves","thyme",276],["banana leaves",null,null],["vine leaves",null,null],["collard leaves",null,null],["kale leaves","kale",33],["pork in batter",null,null],["salmon in brine",null,null],["mackerel in oil",null,null],["sardines in olive oil","sardines-in-oil",220],["anchovies in olive oil","anchovies",191],["olives in oil",null,null],["mushrooms in oil",null,null],["chicken in tomato sauce",null,null],["tuna in tomato sauce",null,null],["beans in tomato sauce",null,null],["lentils in tomato sauce",null,null],["tomatoes (sun-dried)","sun-dried-tomatoes",258],["tomatoes, sun-dried","sun-dried-tomatoes",258],["yoghurt, coconut","coconut-yogurt",108],["milk, oat","oat-milk",45],["tonic water","tonic-water",22],["elderflower water",null,null],["barley water",null,null],["potato water",null,null],["chickpea water",null,null],["coconut butter",null,null],["seed spread",null,null],["pea butter",null,null],["pistachio butter",null,null],["walnut butter",null,null],["macadamia butter",null,null],["shea butter",null,null],["turkey eggs",null,null],["chicken eggs","egg",131],["goose egg",null,null],["duck egg yolk",null,null],["scotch egg",null,null],["smoked cheese slices","processed-cheese",297],["wensleydale cheese","wensleydale",381],["cheshire cheese","cheshire",387],["manchego cheese",null,null],["comte cheese",null,null],["raclette cheese",null,null],["taleggio cheese",null,null],["paneer cheese","paneer",328],["vegan parmesan",null,null],["dairy free butter",null,null],["sugar free jam",null,null],["sugar free ketchup",null,null],["sugar free cordial",null,null],["sugar free chocolate",null,null],["no sugar squash",null,null],["onion rings",null,null],["chicken kievs",null,null],["fish goujons",null,null],["prawn toast",null,null],["bread pudding",null,null],["lemon curd cake",null,null],["carrot cake",null,null],["chocolate cake",null,null],["cheese cake",null,null],["cranberry juice",null,null],["apple drink",null,null],["milk kefir",null,null],["harissa",null,null],["harissa paste",null,null],["oyster sauce","oyster-sauce",51],["leaves","lettuce",11],["squash","butternut",36],["salad leaves","lettuce",11],["butter beans","butter-beans",77],["butter lettuce","lettuce",11],["coconut milk","coconut-milk",169],["almond milk","almond-milk",15],["peanut butter","peanut-butter",607]];
+  for (const [name, expected, kcal] of cases) {
+    const m = cal.matchFood(name, idx);
+    const got = m ? m.food.key : null;
+    assert(got === expected && (!m || m.food.kcal === kcal), `v44: ${name} matches ${expected || "nothing (not counted)"}`, JSON.stringify({ got, kcal: m && m.food.kcal }));
+  }
+  const sources = [["fish-sauce","USDA 174531",35],["oyster-sauce","USDA 174529",51],["oat-milk","USDA 2705412",45],["unsweetened-oat-milk","USDA 2257046",48.3],["coconut-yogurt","USDA 2707569",108],["soya-yogurt","USDA 175227",66],["almond-yogurt","USDA 2707570",128],["rice-milk","USDA 171942",47],["coconut-drink","USDA 174116",31],["coconut-water","USDA 174831",18],["almond-butter","USDA 168588",614],["cashew-butter","USDA 170163",587],["sunflower-butter","USDA 170155",617],["cocoa-butter","17-002",896],["cheese-substitute","USDA 172198",248],["light-soured-cream","USDA 173442",181],["olive-oil-spread","12-505",537],["salad-cream","17-703",326],["cream-of-tartar","17-358",239],["cream-soda","USDA 173199",51],["tomato-sauce","17-834",70],["napoletana-sauce","17-619",65],["plum-sauce","USDA 172879",184],["black-bean-sauce","USDA 2707404",168],["garlic-sauce","USDA 2710169",683],["hot-pepper-sauce","USDA 174527",11],["lemon-curd","17-762",266],["apple-sauce","17-851",79],["onion-relish","17-708",144],["tomato-soup","17-636",37],["cream-of-tomato","17-652",51],["cream-of-mushroom","17-713",46],["lentil-soup","17-698",46],["honey-mustard","USDA 171043",464],["lime-cordial","17-200",112],["fruit-squash","17-738",34],["oat-flour","USDA 169741",404],["mustard-powder","17-362",452],["mustard-seeds","13-839",0],["onion-powder","USDA 171327",341],["fennel-seeds","13-827",0],["sun-dried-tomatoes","USDA 168567",258],["sun-dried-tomatoes-oil","USDA 169384",213],["dried-mango","USDA 169091",319],["curry-leaves","13-821",97],["lemongrass","USDA 168573",99],["gouda","12-358",377],["gruyere","12-164",409],["processed-cheese","12-527",297],["pickled-onions","13-309",24],["fried-onions","13-501",95],["croutons","USDA 172751",407],["seasoned-croutons","USDA 172752",465],["water-chestnuts","13-394",46],["water-biscuits","USDA 171856",384],["prawn-crackers","11-1023",570],["fish-fingers","16-405",223],["chicken-nuggets","USDA 172111",268],["chicken-wings","18-295",193],["chocolate-milk","USDA 170879",83],["drinking-chocolate","17-498",377],["dried-milk-whole","USDA 170876",496],["dried-milk-skimmed","12-521",348],["stock-powder","USDA 171560",213],["made-up-gravy","17-725",30],["tortilla-chips","17-644",504],["corn-tortilla","USDA 175036",218],["wonton-wrappers","USDA 172802",291],["rice-cakes","USDA 170250",387],["rye-bread","USDA 172684",259],["sugar-free-syrup","USDA 169878",51],["agave-syrup","USDA 170277",310],["duck-egg","12-920",163],["quail-egg","12-815",151],["crab-sticks","USDA 174203",95],["beef-burger","19-651",219],["pork-belly","18-557",258],["turkey-bacon","USDA 174592",226],["vegetarian-sausages","15-658",179],["tuna-in-oil","16-417",159],["sardines-in-oil","16-440",220],["microwave-rice","11-862",131],["microwave-basmati","11-858",117],["microwave-brown-rice","11-869",132],["fried-rice","USDA 167668",174],["glass-noodles","USDA 174258",351],["roast-potatoes","13-492",161],["mashed-potatoes","13-553",102],["sweet-potato-fries","USDA 167606",182],["breadcrumb-chicken","18-503",256],["battered-fish","16-369",229],["chicken-pie","19-515",288],["beef-pie","18-505",220],["chilli-con-carne","19-478",120],["wensleydale","12-489",381],["cheshire","USDA 173415",387],["tonic-water","17-736",22],["tomato-relish","17-354",114],["sausage-roll","19-468",352],["spring-roll","19-327",242],["chicken-fat","USDA 173564",900],["goose-fat","USDA 173572",900],["pork-scratchings","17-132",606],["buckwheat-flour","USDA 170687",335],["dried-onion","13-590",309],["almond-paste","USDA 170160",458],["banana-bread","11-1029",331],["soda-bread","11-1117",261],["hot-chocolate","17-790",74],["chocolate-syrup","USDA 174117",279],["reduced-sugar-jam","17-075",123]];
+  assert(sources.every(([k, code, kcal]) => {
+    const f = idx.byKey.get(k);
+    return f && f.code === code && f.kcal === kcal && f.cofid && (/^\d+-\d+$/.test(code) || /^USDA \d+$/.test(code));
+  }), "v44: every added food records its CoFID or USDA source");
+  assert(/FNDDS/.test(table.source.v44 || ""), "v44: data notes explain USDA FNDDS use");
+  assert(["almond-milk","almonds","anchovies","apple","apple-juice","asparagus","aubergine","avocado","back-bacon","bacon","bagel","baked-beans","baking-powder","banana","barbecue-sauce","basil","basil-dried","basmati-rice","bay","beansprouts","beef","beef-brisket","beef-mince","beef-mince-lean","beef-rump","beef-sirloin","beef-stewing","beef-strips","beer","beetroot","bicarbonate","black-beans","black-pepper","black-pudding","blueberries","bread-roll","bread-white","bread-wholemeal","breadcrumbs","brie","broad-beans","broccoli","brown-basmati","brown-bread","brown-flour","brown-rice","brown-sugar","brussels","bulgur","burger-bun","butter","butter-beans","buttermilk","butternut","cabbage","camembert","cannellini","capers","carrot","cashews","cauliflower","celery","cheddar","cheddar-reduced","cheese-sauce","chia-seeds","chicken","chicken-breast","chicken-liver","chicken-mince","chicken-thigh","chicken-thigh-skin","chickpeas","chilli","chilli-powder","chilli-sauce","chinese-cabbage","chipolata","chives","chocolate-spread","chopped-tomatoes","chorizo","ciabatta","cider","cinnamon","clementine","clotted-cream","cocoa","coconut-cream","coconut-milk","coconut-oil","cod","coley","condensed-milk","cooking-apple","cooking-spray","coriander","coriander-ground","corn-cob","cornflour","cornmeal","cottage-cheese","courgette","couscous","crab","cranberry-sauce","cream-cheese","cream-crackers","cream-of-chicken","creme-fraiche","crisps","croissant","crumpets","cucumber","cumin","currants","curry-paste","curry-powder","custard","custard-powder","dates","desiccated-coconut","digestives","dill","double-cream","dried-apricots","dried-chickpeas","dried-cranberries","dried-figs","dried-kidney-beans","dried-yeast","dripping","duck","dumplings","easy-cook-brown-rice","edam","edamame","egg","egg-noodles","egg-white","egg-yolk","emmental","evaporated-milk","extra-thick-cream","fennel","feta","filo","french-stick","fromage-frais","frozen-berries","frozen-spinach","gammon","garam-masala","garlic","garlic-bread","garlic-granules","ghee","gherkins","ginger","goats-cheese","goats-milk","golden-syrup","gram-flour","grapes","gravy-granules","greek-yogurt","green-beans","green-lentils","green-pepper","ground-ginger","haddock","half-fat-cheddar","half-fat-creme-fraiche","halloumi","ham","haricot","hazelnuts","hoisin","honey","horseradish","hummus","ice-cream","icing-sugar","jalapenos","jam","kale","ketchup","kidney-beans","lamb-leg","lamb-liver","lamb-mince","lamb-shoulder","lamb-stewing","lancashire","lard","lasagne-sheets","leek","lemon","lettuce","light-coconut-milk","light-mayonnaise","light-spreadable-butter","light-squirty-cream","lime","low-fat-spread","low-fat-yogurt","mackerel","mangetout","mango","mango-chutney","maple-syrup","margarine","marmalade","mascarpone","mayonnaise","melon","middle-bacon","milk","milk-chocolate","mint","mint-fresh","mint-sauce","mixed-herbs","mozzarella","mushroom","mussels","mustard","naan","nutmeg","oatcakes","oats","olive-oil","olives","one-percent-milk","onion","orange-juice","oregano","oven-chips","pak-choi","paneer","paprika","parmesan","parsley","parsnip","passata","pasta","pasta-sauce","peanut-butter","pear","pearl-barley","peas","peas-sweetcorn","pecans","pepper","pesto","pickled-beetroot","pine-nuts","pineapple","pineapple-juice","pitta","plain-chocolate","plain-flour","plantain","polenta","pork","pork-loin","pork-meatballs","pork-mince","porridge-oats","potatoes","prawns","puff-pastry","pumpkin","pumpkin-seeds","purple-broccoli","quark","quinoa","quorn","radish","raisins","rapeseed-oil","raspberries","red-cabbage","red-leicester","red-lentils","red-onion","red-pesto","red-wine","reduced-fat-soft-cheese","rice","rice-flour","rice-noodles","ricotta","risotto-rice","rocket","rosemary","rosemary-fresh","runner-beans","rye-flour","sage","salmon","salt","sardines","sausages","scone","seasoning-sachet","seeded-bread","self-raising-flour","semolina","sesame-oil","sesame-seeds","shallots","shortcrust","single-cream","skimmed-milk","smoked-haddock","smoked-mackerel","smoked-salmon","soft-roll","soured-cream","soy-sauce","soya-milk","spinach","split-peas","spread","spreadable-butter","spring-onion","squirty-cream","stilton","stock","stock-cube","strawberries","strong-flour","stuffing-mix","suet","sugar","sultanas","sunflower-oil","sunflower-seeds","swede","sweet-potato","sweetcorn","tahini","teriyaki","thyme","tinned-potatoes","tofu","tomato","tomato-puree","tortilla","treacle","trout","tuna","turkey-breast","turkey-mince","turmeric","turnip","vanilla-extract","vegetable-oil","venison","vinegar","walnuts","water","watercress","watermelon","whipping-cream","white-chocolate","white-fish","white-sauce","white-wine","whole-milk","wholegrain-mustard","wholemeal-flour","wholemeal-roll","wholewheat-pasta","worcestershire","yeast-extract","yogurt","yorkshire"].every((k) => idx.byKey.has(k)), "v44: all previous food keys remain for saved fixes");
+
+  const one = (name, quantity, unit, fixes = null) => cal.estimateRecipe([{ name, quantity, unit }], 4, idx, fixes).lines[0];
+  let l = one("fish sauce", 15, "g");
+  assert(l.counted && Math.abs(l.kcal - 5.25) < 0.001, "v44: 15 g fish sauce = 5.25 kcal", JSON.stringify(l));
+  l = one("harissa", 1, "tbsp");
+  assert(!l.counted, "v44: harissa remains not counted");
+
+  for (const [name, grams] of [["crusty bread",400],["wholemeal bread",400],["brown bread",400],["seeded bread",400],["rye bread",400],["ciabatta",400],["baguette",250],["garlic baguette",260]]) {
+    l = one(name, 1, "");
+    assert(l.counted && l.grams === grams && /No unit given/.test(l.assumed) && /small (loaf|baguette|garlic baguette)/.test(l.assumed) && /for the whole recipe/.test(l.assumed), `v44: no-unit ${name} assumes and shows a small loaf`, JSON.stringify(l));
+  }
+  l = one("crusty bread", 2, "");
+  assert(l.grams === 800 && /2 small loaves/.test(l.assumed), "v44: multiple no-unit breads scale and use correct plural", JSON.stringify(l));
+  l = one("crusty bread", 1, "loaf");
+  assert(l.grams === 800, "v44: explicit loaf of bread still uses 800 g");
+  l = one("crusty bread", 2, "slices");
+  assert(l.grams === 50 && !l.assumed, "v44: explicit bread slices unchanged");
+  l = one("baguette", 100, "g");
+  assert(l.grams === 100 && !l.assumed, "v44: weighed baguette unchanged");
+  l = one("bread roll", 1, "");
+  assert(l.grams === 38, "v44: bread rolls are not treated as loaves");
+
+  l = one("coconut yoghurt", 1, "pot");
+  assert(l.counted && l.grams === 150, "v44: plant yoghurt keeps the 150 g pot size");
+  l = one("duck egg", 1, "");
+  assert(l.counted && l.grams === 70, "v44: counted duck egg uses USDA egg weight");
+
+  const fixes = cal.cleanFixes({
+    "fish sauce": { food: "soy-sauce", qty: 1, unit: "tbsp" },
+    "harissa": { kcal: 30, qty: 1, unit: "tbsp" },
+    "crusty bread": { grams: 120, qty: 1, unit: "" },
+    "miso": { food: "tomato-puree", qty: 1, unit: "tbsp" },
+  });
+  l = one("fish sauce", 1, "tbsp", fixes);
+  assert(l.fixed && l.food.key === "soy-sauce", "v44: saved food fix overrides the corrected match");
+  l = one("harissa", 2, "tbsp", fixes);
+  assert(l.fixed && l.kcal === 60, "v44: saved kcal fix counts an unmatched food");
+  l = one("crusty bread", 1, "", fixes);
+  assert(l.fixed && l.grams === 120 && !l.assumed, "v44: saved grams fix overrides bread default");
+  await storage.setMeta("kcal_fixes", fixes);
+  const stored = await storage.getMeta("kcal_fixes", null);
+  assert(stored && stored["crusty bread"].grams === 120 && stored.harissa.kcal === 30, "v44: kcal_fixes persist in IndexedDB");
+  await storage.setMeta("kcal_fixes", {});
+  const db = await storage.openDb();
+  assert(db.version === 4, "v44: IndexedDB remains at version 4");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 44, "v44: app version is 44");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -25,7 +25,7 @@ import * as savedItems from "./saved-items.js";
 import * as cookTimers from "./cook-timers.js";
 import * as calories from "./calories.js";
 import * as mealPhotos from "./meal-photos.js";
-import { isWashing, withoutWashing, WASHING_SUBTYPES, washingSubtype, washingLabel, washingYield, washingMatches, washingShopName } from "./washing-up.js";
+import { isWashing, withoutWashing, WASHING_SUBTYPES, washingSubtype, washingLabel, washingYield, washingQuantity, washingMatches, washingShopName } from "./washing-up.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -2384,7 +2384,7 @@ function recipeView(id) {
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
   const washing = info.kind === "washing";
   const shownBase = washing ? (recipe.ingredients || []) : kcalShownIngredients(recipe, servings);
-  const scaled = washing ? shownBase.map((ing) => ({ ...ing, display: formatQuantity(ing.quantity, ing.unit) })) : shownBase.map(convertIng);
+  const scaled = washing ? shownBase.map((ing) => ({ ...ing, display: washingQuantity(ing.quantity, ing.unit, formatQuantity(ing.quantity, ing.unit)) })) : shownBase.map(convertIng);
   const methodText = washing ? String(recipe.method || "") : convertMethodText(recipe.method || "", unitsSystem());
   const ings = scaled.map((ing, i) => `
     <label class="ingredient-line${ing._trimmed ? " kcal-trimmed-line" : ""}">
@@ -2446,7 +2446,7 @@ function recipeView(id) {
     </div>
     ${freezePanelHtml(recipe.id)}
     ${babyDisclaimer}
-    ${recipe.description && (info.kind === "baby" || washing) ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
+    ${recipe.description && (info.kind === "baby" || washing) ? `<p class="hint${washing ? " washing-description" : ""}">${escapeHtml(recipe.description)}</p>` : ""}
     ${babySourceHtml}
     ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
@@ -8756,7 +8756,7 @@ function cookModeView(id) {
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
   if (info.kind === "washing") {
     const simpleSteps = cookTimers.splitMethodSteps(String(recipe.method || ""));
-    const items = (recipe.ingredients || []).map((ing) => `<li>${escapeHtml(formatQuantity(ing.quantity, ing.unit))} ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</li>`).join("");
+    const items = (recipe.ingredients || []).map((ing) => `<li>${escapeHtml(washingQuantity(ing.quantity, ing.unit, formatQuantity(ing.quantity, ing.unit)))} ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</li>`).join("");
     return `
     <div class="cook-mode washing-steps">
       <header class="cook-top">

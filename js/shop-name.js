@@ -270,7 +270,7 @@ function dropMinorDescriptors(text) {
 
 export function isPlainWaterOrIce(name) {
   const n = clean(name).toLowerCase().replace(/[.,]$/, "");
-  return /^(?:(?:cold|hot|boiling|warm|iced|tap|filtered|lukewarm|cool|freshly boiled|just boiled|kettle)\s+)*(?:water|ice|ice cubes?|crushed ice)$/.test(n);
+  return /^(?:(?:cold|hot|boiling|boiled|warm|iced|tap|filtered|lukewarm|cool|freshly boiled|freshly-boiled|just boiled|just-boiled|kettle)\s+)*(?:water|ice|ice cubes?|crushed ice)$/.test(n);
 }
 
 /* --------------------------------------------------------------- main */

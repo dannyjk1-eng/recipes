@@ -6,7 +6,7 @@ import { dataUrlBytes, imageDimensions } from "./image-prep.js";
 
 import { convertQuantity, convertMethodText, formatQuantity, METRIC } from "./units.js";
 import { scaleIngredients } from "./list-logic.js";
-import { washingLabel, washingYield } from "./washing-up.js";
+import { washingLabel, washingYield, washingQuantity } from "./washing-up.js";
 import { normaliseComments, formatCommentDate } from "./storage.js";
 
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -33,7 +33,7 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
   const ingredients = scaled.map((ing) => {
     const conv = convertQuantity(ing.quantity, ing.unit, system, ing.name);
     return {
-      display: formatQuantity(conv.quantity, conv.unit, { approx: conv.approx }),
+      display: recipe.kind === "washing" ? washingQuantity(ing.quantity, ing.unit, formatQuantity(ing.quantity, ing.unit)) : formatQuantity(conv.quantity, conv.unit, { approx: conv.approx }),
       name: ing.name || "",
       note: ing.note || "",
     };

@@ -1050,10 +1050,11 @@ const WASH_TITLE_ALIASES = {
   "washing-v45-dishwasher-detergent": ["Homemade dishwasher detergent"],
   "washing-v45-emma-bridgewater-soft-wash": ["Emma Bridgewater soft-wash detergent", "Emma Bridgewater glaze care plan", "Dishwasher Detergent - Emma Bridgewater Glaze Care Plan", "Soft-wash dishwasher detergent"],
   "washing-v45-nancys-rinse-aid": ["Rinse aid"],
+  "washing-v46-laundry-liquid": ["Homemade laundry liquid"],
   "washing-v45-eco-eraser": ["Eco-eraser", "The Eco-Eraser", "Eco-Eraser (To remove silvery metallic marks)"],
 };
 
-/** v45: add the four cleaning recipes once. Never changes or removes existing recipes. */
+/** v45 onwards: add the bundled cleaning recipes once. Never changes or removes existing recipes. */
 let washingSeedRun = null;
 export function seedWashingRecipes(seeds = WASHING_RECIPES) {
   if (washingSeedRun) return washingSeedRun;

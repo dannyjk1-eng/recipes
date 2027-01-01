@@ -34,6 +34,9 @@ export function washingMatches(recipe, subtype = "") {
 }
 
 const PLAIN = [
+  [/^marseille\b.*\bsoap\b/, "Marseille soap"],
+  [/^washing[- ]?up liquid\b|^(?:(?:unperfumed|unscented|eco[- ]friendly|liquid)\s+)*washing[- ]?up liquid$/, "Washing-up liquid"],
+  [/^washing soda crystals\b/, "Washing soda crystals"],
   [/^(green bleach|sodium percarbonate)\b/, "Green bleach"],
   [/^(washing soda|soda ash|sodium carbonate)\b/, "Washing soda"],
   [/^(bicarb|bicarbonate of soda|bicarbonate|baking soda|sodium bicarbonate)\b/, "Bicarbonate of soda"],
@@ -43,6 +46,14 @@ const PLAIN = [
   [/^vegetable glycer(i)?ne|^vegetable glycerin/, "Vegetable glycerine"],
   [/^lemon essential oil/, "Lemon essential oil"],
 ];
+
+/** Decimal litres for Washing Up (2.6 litres, not an approximation like 2⅝). */
+export function washingQuantity(quantity, unit, fallback) {
+  if (/^(l|litres?|liters?)$/i.test(String(unit || "")) && quantity != null && quantity !== "" && Number.isFinite(Number(quantity))) {
+    return `${Number(quantity)} ${unit}`;
+  }
+  return fallback;
+}
 
 /** Plain shopping name for an item from a Washing Up recipe. */
 export function washingShopName(name) {
@@ -151,6 +162,29 @@ export const WASHING_RECIPES = [
       "The action: rub the paste onto the grey streaks with the cork. The cork is firm enough to lift the metal but too soft to scratch your Emma Bridgewater glaze.",
       "Maintenance — apply caps: slide silicone caps over any dishwasher prongs where you can see metal or rust.",
       "Maintenance — load carefully: make sure your Emma Bridgewater pieces aren't touching metal pots, pans or the dishwasher's own metal walls.",
+    ].join("\n"),
+  }),
+  base({
+    id: "washing-v46-laundry-liquid",
+    subtype: "washing-machine",
+    title: "Laundry liquid",
+    yieldText: "about 3.75 litres (5 × 1 litre bottles, each three-quarters full), about 37 washes at 100 ml",
+    description: "Socks worn for a normal day are fine on a 20°C eco wash.\nSports kit or very smelly or muddy socks need a washing soda pre-soak (washing soda is naturally anti-bacterial).",
+    kitNeeded: "Knife and board or grater, large pan or bowl, spatula or wooden spoon, hand blender, 5 × 1 litre plastic bottles and a funnel",
+    ingredients: [
+      ing(150, "g", "Marseille unperfumed soap bar or flakes"),
+      ing(1, "litre", "Just-boiled water"),
+      ing(150, "g", "Washing soda crystals"),
+      ing(20, "ml", "Unperfumed eco-friendly washing-up liquid"),
+      ing(2.6, "litres", "Cold water"),
+    ],
+    method: [
+      "Cut or grate the soap into the smallest pieces possible and add them to the large pan or bowl. Skip this if using soap flakes.",
+      "Pour over the just-boiled water and stir well to dissolve. A few lumps are fine.",
+      "Add the washing soda crystals and the washing-up liquid and stir through.",
+      "Blitz with the hand blender to a smooth cream, then add the cold water 1 litre at a time, blitzing between each addition. It will be thick but still pourable.",
+      "Funnel it into the bottles until each is three-quarters full, leaving head space because it thickens once cold after a day or two. If it seems almost solid, shake it, top up with water to fill and shake again.",
+      "Use 100 ml per load, put straight into the drum in a cup, on a long eco 20°C cycle.",
     ].join("\n"),
   }),
 ];

@@ -1477,3 +1477,4 @@ a.recipe-card.has-meal-thumb { display: flow-root !important; }
 .washing-steps, .washing-step-ings { overflow-wrap: anywhere; }
 .washing-step-ings { margin: 0; padding: 0.8rem 1rem 0.8rem 2rem; }
 .washing-step-ings li + li { margin-top: 0.4rem; }
+.washing-description { white-space: pre-line; }

@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(45, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(46, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(45, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(46, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(45, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(46, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(45, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(46, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(45, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(46, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(45, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(46, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(45, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(46, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3536,7 +3536,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(appSrc.includes("METHOD_NOTE") && cal.METHOD_NOTE === "Method amounts may still mention the original quantities.", "v41: method note");
   assert(appSrc.includes("cookTrim ?") && appSrc.includes("kcalShownIngredients(recipe, servings).map(convertIng)"), "v41: Cook mode shows session trimmed amounts");
   assert(swSrc.includes("./js/calories.js") && swSrc.includes("./data/kcal-uk.json"), "v41: calories.js and kcal-uk.json precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
   assert(/DB_VERSION = 4/.test(readFileSync("js/storage.js", "utf8")), "v41: IndexedDB version only raised additively (v42 meal_photos)");
 }
 
@@ -3651,7 +3651,7 @@ section("v42: meal photos");
   assert(appSrc.includes('id="backup-include-photos"') && appSrc.includes("Include meal photos (bigger file)"), "v42: backup tick box for meal photos");
   assert(/revokeObjectURL/.test(appSrc) && /revokeMealUrls\(\);\s*\n\s*const html = viewHtml\(route\);/.test(appSrc), "v42: object URLs revoked before the new render creates photo URLs");
   assert(swSrc.includes("./js/meal-photos.js"), "v42: meal-photos.js precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 section("v43: calorie coverage, pack sizes, fixes");
@@ -3737,7 +3737,7 @@ section("v43: calorie coverage, pack sizes, fixes");
   const appSrc = readFileSync("js/app.js", "utf8");
   assert(/function cookAmountHtml/.test(appSrc) && /cookAmountHtml\(ing\)/.test(appSrc), "v43: Cook mode hides blank amounts");
   assert(appSrc.includes('data-action="kcal-fix-open"') && appSrc.includes('id="kcal-fix-search"') && appSrc.includes("Or kcal for this line"), "v43: breakdown has Fix with a searchable picker and kcal entry");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "app version is 46");
 }
 
 section("v44: calorie mismatch fixes and bread defaults");
@@ -3803,7 +3803,7 @@ section("v44: calorie mismatch fixes and bread defaults");
   await storage.setMeta("kcal_fixes", {});
   const db = await storage.openDb();
   assert(db.version === 4, "v44: IndexedDB remains at version 4");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 45, "v45: app version is 45");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 46, "v46: app version is 46");
 }
 
 {
@@ -3820,7 +3820,8 @@ section("v44: calorie mismatch fixes and bread defaults");
   const amounts = (r) => r.ingredients.map((i) => [i.quantity, i.unit, i.name]);
   const [det, emma, rinse, eco] = w.WASHING_RECIPES;
 
-  assert(w.WASHING_RECIPES.length === 4 && w.WASHING_RECIPES.every((r) => r.kind === "washing" && r.subtype === "dishwasher"), "v45: four bundled dishwasher recipes");
+  const v45Recipes = w.WASHING_RECIPES.filter((r) => r.id.startsWith("washing-v45-"));
+  assert(v45Recipes.length === 4 && v45Recipes.every((r) => r.kind === "washing" && r.subtype === "dishwasher"), "v45: four bundled dishwasher recipes");
   assert(eq(amounts(det), [[100,"g","Green bleach"],[300,"g","Washing soda"],[100,"g","Bicarbonate of soda"]]) && det.yieldText === "500 g (25 washes)", "v45: dishwasher detergent batch amounts");
   assert(/4 g green bleach, 12 g washing soda and 4 g bicarbonate/.test(det.method) && /20 g/.test(det.method) && /top of the jar/.test(det.method) && /15-minute rinse/.test(det.method) && /500 g jar/.test(det.kitNeeded), "v45: dishwasher detergent dose and tips");
   assert(eq(amounts(emma).slice(0,3), [[220,"g","Bicarbonate of soda"],[170,"g","Washing soda"],[110,"g","Green bleach"]]) && emma.ingredients[3].name === "Citric acid", "v45: Emma Bridgewater soft-wash amounts");
@@ -3847,26 +3848,26 @@ section("v44: calorie mismatch fixes and bread defaults");
   await storage.saveAislesForShop(shopName, ["cupboard","fruit and veg","other","meat"]);
   const beforeRecipes = await storage.getAll("recipes");
   const beforeIngs = await storage.getAll("recipe_ingredients");
-  const [first, parallel] = await Promise.all([storage.seedWashingRecipes(), storage.seedWashingRecipes()]);
+  const [first, parallel] = await Promise.all([storage.seedWashingRecipes(v45Recipes), storage.seedWashingRecipes(v45Recipes)]);
   const afterRecipes = await storage.getAll("recipes");
   const afterIngs = await storage.getAll("recipe_ingredients");
   assert(first.added === 3 && parallel === first && afterRecipes.length === beforeRecipes.length + 3, "v45: update adds missing recipes once, even when run twice together", JSON.stringify(first));
   assert(beforeRecipes.every((r) => eq(afterRecipes.find((x) => x.id === r.id), r)) && beforeIngs.every((i) => eq(afterIngs.find((x) => x.id === i.id), i)), "v45: update leaves existing recipes and ingredients unchanged");
   assert((await storage.listRecipes()).filter((r) => /rinse aid/i.test(r.title) && (r.id === own.id || r.id === rinse.id)).length === 1, "v45: existing same-title recipe is not duplicated");
-  assert((await storage.seedWashingRecipes()).added === 0, "v45: repeated update adds nothing");
+  assert((await storage.seedWashingRecipes(v45Recipes)).added === 0, "v45: repeated update adds nothing");
   await storage.migrateRecipeKinds();
   assert((await storage.getRecipe(det.id)).kind === "washing", "v45: startup migration keeps Washing Up");
   const aislesNow = await storage.getAislesForShop(shopName);
   assert(eq(aislesNow, ["cupboard","fruit and veg","household","other","meat"]), "v45: Household is added to a custom aisle order without reordering it", JSON.stringify(aislesNow));
   assert(eq(defaultAisleList().slice(-2), ["household","other"]), "v45: Household sits just before Other by default");
   await storage.saveAislesForShop(shopName, moveAisle(aislesNow, 2, -1).list);
-  await storage.seedWashingRecipes();
+  await storage.seedWashingRecipes(v45Recipes);
   assert((await storage.getAislesForShop(shopName))[1] === "household", "v45: user's edited aisle order persists");
 
   const edited = await storage.saveRecipe({...(await storage.getRecipe(emma.id)), title:"My edited soft wash"});
-  assert((await storage.seedWashingRecipes()).added === 0 && (await storage.getRecipe(emma.id)).title === edited.title, "v45: edited bundled recipe stays edited");
+  assert((await storage.seedWashingRecipes(v45Recipes)).added === 0 && (await storage.getRecipe(emma.id)).title === edited.title, "v45: edited bundled recipe stays edited");
   await storage.deleteRecipe(eco.id);
-  assert((await storage.seedWashingRecipes()).added === 0 && !(await storage.getRecipe(eco.id)), "v45: deleted bundled recipe is not restored");
+  assert((await storage.seedWashingRecipes(v45Recipes)).added === 0 && !(await storage.getRecipe(eco.id)), "v45: deleted bundled recipe is not restored");
 
   const laundry = await storage.saveRecipe({title:"v45 laundry liquid", kind:"washing", subtype:"washing-machine", yieldText:"1 litre", description:"For clothes", ingredients:[{name:"Washing soda (sodium carbonate)",quantity:100,unit:"g",aisle:"cupboard"}], method:"Stir together."});
   assert(laundry.kind === "washing" && laundry.subtype === "washing-machine" && laundry.ingredients[0].aisle === "household" && !laundry.groupMethods.length && !laundry.groupTypes.length, "v45: custom washing machine recipe saves with Household ingredients and no food tags");
@@ -3921,7 +3922,7 @@ section("v44: calorie mismatch fixes and bread defaults");
   const restored = await storage.getRecipe(laundry.id);
   assert(restored && restored.kind === "washing" && restored.subtype === "washing-machine" && restored.yieldText === "1 litre" && restored.description === "For clothes", "v45: backup export and import preserve washing recipes");
   assert((await storage.getActiveList()).items.some((i) => i.washing && i.aisle === "Cleaning"), "v45: backup preserves Household shopping items");
-  assert((await storage.seedWashingRecipes()).added === 0 && !(await storage.getRecipe(eco.id)), "v45: restoring a backup doesn't duplicate or resurrect seeds");
+  assert((await storage.seedWashingRecipes(v45Recipes)).added === 0 && !(await storage.getRecipe(eco.id)), "v45: restoring a backup doesn't duplicate or resurrect seeds");
 
   const printed = renderPrintHtml(await storage.getRecipe(det.id), {system:IMPERIAL, servings:8});
   assert(printed.includes("Makes 500 g (25 washes)") && printed.includes("100 g") && !/Serves|kcal/.test(printed), "v45: printed cleaning recipe shows metric yield, not servings");
@@ -3937,6 +3938,77 @@ section("v44: calorie mismatch fixes and bread defaults");
   assert(sw.includes('"./js/washing-up.js"'), "v45: service worker precaches the Washing Up module");
   assert((await storage.openDb()).version === 4, "v45: IndexedDB remains at version 4");
   assert(readFileSync("index.html","utf8").includes("Built by DJK"), "v45: Built by DJK footer kept");
+  await storage.importAll(original);
+}
+
+{
+  section("v46 Laundry liquid");
+  const w = await import("./js/washing-up.js");
+  const shop = await import("./js/shop-name.js");
+  const lib = await import("./js/library-sync.js");
+  const saved = await import("./js/saved-items.js");
+  const original = JSON.parse(JSON.stringify(await storage.exportAll()));
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const id = "washing-v46-laundry-liquid";
+  const v45 = w.WASHING_RECIPES.filter((r) => r.id.startsWith("washing-v45-"));
+
+  for (const r of await storage.listRecipes()) {
+    if (r.kind === "washing" || r.id.startsWith("washing-v45-") || r.id === id || /laundry liquid/i.test(r.title)) await storage.deleteRecipe(r.id);
+  }
+  await storage.setMeta("washing_recipe_seeds", []);
+  await storage.seedWashingRecipes(v45);
+  await storage.saveRecipe({...(await storage.getRecipe(v45[0].id)), title:"My v45 dishwasher detergent"});
+  await storage.deleteRecipe(v45[3].id);
+  const before = await storage.getAll("recipes");
+  const beforeIngs = await storage.getAll("recipe_ingredients");
+
+  const res = await storage.seedWashingRecipes();
+  const after = await storage.getAll("recipes");
+  assert(res.added === 1 && after.length === before.length + 1 && Boolean(await storage.getRecipe(id)), "v46: existing v45 user gets laundry liquid on update", JSON.stringify(res));
+  assert(before.every((r) => eq(after.find((x) => x.id === r.id), r)) && eq(beforeIngs, (await storage.getAll("recipe_ingredients")).filter((i) => i.recipe_id !== id)), "v46: existing recipes and ingredients are unchanged");
+  assert(!(await storage.getRecipe(v45[3].id)), "v46: previously deleted v45 recipe stays deleted");
+  assert((await storage.seedWashingRecipes()).added === 0 && (await storage.listRecipes()).filter((r) => r.title === "Laundry liquid").length === 1, "v46: laundry liquid is not duplicated on later starts");
+
+  const r = await storage.getRecipe(id);
+  assert(r && r.kind === "washing" && r.subtype === "washing-machine" && w.washingMatches(r, "washing-machine") && !w.washingMatches(r, "dishwasher"), "v46: laundry liquid is a Washing machine recipe");
+  const wash = await storage.listRecipes();
+  assert(wash.filter((x) => w.washingMatches(x, "washing-machine")).some((x) => x.id === id), "v46: Washing machine filter includes laundry liquid");
+  assert(eq(r.ingredients.map((i) => [i.quantity,i.unit,i.name]), [
+    [150,"g","Marseille unperfumed soap bar or flakes"],
+    [1,"litre","Just-boiled water"],
+    [150,"g","Washing soda crystals"],
+    [20,"ml","Unperfumed eco-friendly washing-up liquid"],
+    [2.6,"litres","Cold water"],
+  ]), "v46: laundry liquid has the five metric ingredients");
+  assert(r.method.split("\n").length === 6 && /Skip this if using soap flakes/.test(r.method) && /100 ml per load/.test(r.method) && /funnel/.test(r.kitNeeded) && /pre-soak/.test(r.description), "v46: laundry liquid has its method, equipment and notes");
+  assert(!/\b(oz|fl oz)\b/.test(JSON.stringify(r)), "v46: laundry liquid contains no imperial figures");
+  assert(w.washingYield(r) === "Makes about 3.75 litres (5 × 1 litre bottles, each three-quarters full), about 37 washes at 100 ml", "v46: laundry liquid yield");
+
+  const items = listIngredientsFromRecipe(r);
+  const skipped = shop.prepareListIngredients(items, {skipWater:true});
+  assert(eq(skipped.items.map((i) => i.name), ["Marseille soap","Washing soda crystals","Washing-up liquid"]) && skipped.items.every((i) => i.aisle === "household"), "v46: laundry ingredients use plain names in Household", JSON.stringify(skipped.items));
+  assert(skipped.skipped.length === 2 && shop.shoppingName("Just-boiled water", {quantity:1,unit:"l"}).skip, "v46: both types of water are skipped when the water toggle skips water");
+  const kept = shop.prepareListIngredients(items, {skipWater:false});
+  assert(kept.items.length === 5 && kept.skipped.length === 0, "v46: water is kept when the water toggle includes it");
+  assert(saved.tidySavedCandidates(items, {skipWater:true}).length === 3, "v46: Saved items also leave out laundry water");
+
+  const printed = renderPrintHtml(r, {system:METRIC});
+  assert(printed.includes("2.6 litres") && !printed.includes("2⅝"), "v46: cold water amount prints as 2.6 litres");
+  const packed = lib.packRecipe(r);
+  assert(packed.kind === "washing" && packed.subtype === "washing-machine" && packed.yieldText === r.yieldText && packed.description === r.description, "v46: library sync keeps laundry liquid details");
+
+  await storage.deleteRecipe(id);
+  assert((await storage.seedWashingRecipes()).added === 0 && !(await storage.getRecipe(id)), "v46: deleted laundry liquid is not restored");
+
+  const installed = (await storage.getMeta("washing_recipe_seeds", [])).filter((x) => x !== id);
+  await storage.setMeta("washing_recipe_seeds", installed);
+  const mine = await storage.saveRecipe({title:"  LAUNDRY   liquid ", kind:"washing", subtype:"washing-machine", ingredients:[], method:"My own recipe."});
+  const dup = await storage.seedWashingRecipes();
+  assert(dup.added === 0 && !(await storage.getRecipe(id)) && (await storage.getRecipe(mine.id)).method === "My own recipe.", "v46: existing same-title laundry recipe is kept and not duplicated");
+
+  const appVersion = Number((readFileSync("js/version.js","utf8").match(/APP_VERSION\s*=\s*(\d+)/)||[])[1]);
+  assert(appVersion === 46, "v46: app version is 46");
+  assert((await storage.openDb()).version === 4, "v46: IndexedDB remains at version 4");
   await storage.importAll(original);
 }
 

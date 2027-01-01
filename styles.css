@@ -1455,3 +1455,25 @@ a.recipe-card.has-meal-thumb { display: flow-root !important; }
 
 /* v44: assumption notes must wrap inside the 360 px breakdown. */
 .kcal-lines li .kcal-line-name span.kcal-assumed { white-space: normal; overflow-wrap: anywhere; }
+
+/* v45: Washing Up */
+.chip-scroll.recipes-segments {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.25rem;
+  overflow-x: visible;
+}
+.chip-scroll.recipes-segments .seg-chip {
+  grid-column: span 2;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+}
+.chip-scroll.recipes-segments .seg-chip:nth-child(n+4) { grid-column: span 3; }
+.washing-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.8rem; }
+.washing-filters .chip { display: inline-flex; align-items: center; min-height: 36px; text-decoration: none; }
+.washing-empty { text-align: center; }
+.washing-empty h2 { margin-top: 0; font-size: 1.15rem; }
+.washing-steps, .washing-step-ings { overflow-wrap: anywhere; }
+.washing-step-ings { margin: 0; padding: 0.8rem 1rem 0.8rem 2rem; }
+.washing-step-ings li + li { margin-top: 0.4rem; }

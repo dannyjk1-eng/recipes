@@ -214,7 +214,7 @@ export function statusText(record, name = "your partner") {
 export function findExistingRecipe(incoming, recipes, findSimilar) {
   if (!incoming || !incoming.title) return null;
   const k = titleKey(incoming.title);
-  const same = (recipes || []).find((r) => titleKey(r.title) === k);
+  const same = (recipes || []).find((r) => titleKey(r.title) === k && ((r.kind === "washing") === (incoming.kind === "washing")));
   if (same) return same;
   if ((incoming.ingredients || []).length && typeof findSimilar === "function") {
     const dup = findSimilar(incoming, recipes || []);

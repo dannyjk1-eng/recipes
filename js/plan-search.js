@@ -88,7 +88,7 @@ export function searchPlanRecipes(recipes, query, limit = MAX_SUGGESTIONS) {
   const words = q.split(" ").filter(Boolean);
   const out = [];
   for (const r of recipes || []) {
-    if (!r) continue;
+    if (!r || r.kind === "washing") continue;
     const title = normaliseSearch(r.title);
     const tags = recipeTags(r).map((t) => ({ raw: t, text: normaliseSearch(t) }));
     const ings = (Array.isArray(r.ingredients) ? r.ingredients : []).map((i) => {
@@ -143,7 +143,8 @@ export function searchPlanRecipes(recipes, query, limit = MAX_SUGGESTIONS) {
 }
 
 /** The recipe whose title is the same as the typed text, ignoring case and punctuation. */
-export function exactTitleMatch(recipes, query) {
+export function exactTitleMatch(allRecipes, query) {
+  const recipes = (allRecipes || []).filter((r) => !(r && r.kind === "washing"));
   const raw = String(query ?? "").replace(/\s+/g, " ").trim();
   if (!raw) return null;
   const list = recipes || [];
@@ -210,7 +211,7 @@ export function recentPlannedIds(rows, slotsOf, currentWeek = "") {
 
 /** Shortcuts shown when the box is empty: recent, then favourites, otherwise A–Z. */
 export function planShortcuts(recipes, recentIds = [], favouriteIds = [], limit = MAX_SUGGESTIONS) {
-  const byId = new Map((recipes || []).filter(Boolean).map((r) => [String(r.id), r]));
+  const byId = new Map((recipes || []).filter((r) => r && r.kind !== "washing").map((r) => [String(r.id), r]));
   const seen = new Set();
   const items = [];
   const take = (ids, source) => {

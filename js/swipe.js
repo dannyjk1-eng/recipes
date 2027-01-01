@@ -5,7 +5,7 @@
 export function normaliseSwipePayload(parsed) {
   const obj = Array.isArray(parsed) ? { recipes: parsed } : (parsed && typeof parsed === "object" ? parsed : {});
   const list = Array.isArray(obj.recipes) ? obj.recipes : [];
-  const recipes = list.filter((r) => r && typeof r === "object" && r.title).map((r) => ({
+  const recipes = list.filter((r) => r && typeof r === "object" && r.title && r.kind !== "washing").map((r) => ({
     ...r,
     title: String(r.title),
     totalTime: String(r.totalTime || r.total_time || r.time || ""),
@@ -87,7 +87,7 @@ export function newBatchId() {
  * stay exactly as before, so picks sent back and "Save to my recipes" still carry full recipes.
  */
 export function compactChoosePayload(recipes, { from = "Danny", intro = "" } = {}) {
-  const list = recipes.map((r) => {
+  const list = recipes.filter((r) => !(r && r.kind === "washing")).map((r) => {
     const out = cleanRecipe({
       title: r.title,
       servings: r.servings,

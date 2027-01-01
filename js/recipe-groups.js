@@ -85,6 +85,7 @@ export function autoTypeTags(recipe = {}) {
 }
 
 export function autoGroupTags(recipe = {}) {
+  if (recipe && recipe.kind === "washing") return { methods: [], types: [] };
   return { methods: autoMethodTags(recipe), types: autoTypeTags(recipe) };
 }
 

@@ -10,6 +10,7 @@
  */
 
 import { guessAisle } from "./parse-recipe.js";
+import { washingShopName } from "./washing-up.js";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -543,6 +544,27 @@ export function prepareListIngredients(ingredients, options = {}) {
   const skipped = [];
   for (const ing of ingredients || []) {
     if (!ing || !clean(ing.name)) continue;
+    if (ing.washing) {
+      const name = washingShopName(ing.name);
+      if (!name) continue;
+      if (skipWater && isPlainWaterOrIce(name)) {
+        skipped.push(ing);
+        continue;
+      }
+      items.push({
+        ...ing,
+        name,
+        quantity: ing.quantity ?? null,
+        unit: ing.unit || "",
+        aisle: "household",
+        shop_key: aliasKey(name),
+        shop_v: 12,
+        original_name: "",
+        notes: "",
+        washing: true,
+      });
+      continue;
+    }
     const shop = shoppingName(ing.name, { quantity: ing.quantity, unit: ing.unit });
     if (skipWater && shop.skip) {
       skipped.push(ing);

@@ -25,6 +25,7 @@ export function normaliseSaved(raw) {
       name,
       aisle: String((it && it.aisle) || "other"),
       regular: Boolean(it && it.regular),
+      ...(it && it.washing ? { washing: true } : {}),
     });
   }
   base.removed = [...new Set((Array.isArray(raw.removed) ? raw.removed : []).map((k) => aliasKey(k)).filter(Boolean))];
@@ -43,13 +44,13 @@ export function tidySavedCandidates(raws, { aliases = {}, skipWater = true } = {
   for (const raw of raws || []) {
     const name = String((raw && raw.name) || "").trim();
     if (!name) continue;
-    const { items } = prepareListIngredients([{ name }], { aliases, skipWater });
+    const { items } = prepareListIngredients([raw.washing ? { name, washing: true } : { name }], { aliases, skipWater });
     if (!items.length) continue;
     const tidy = items[0];
     if (skipWater && isPlainWaterOrIce(tidy.name)) continue;
     const key = aliasKey(tidy.name);
     if (!key) continue;
-    out.push({ key, name: tidy.name, aisle: tidy.aisle || shoppingAisle(tidy.name, raw.aisle) || "other" });
+    out.push({ key, name: tidy.name, aisle: tidy.aisle || shoppingAisle(tidy.name, raw.aisle) || "other", ...(raw.washing ? { washing: true } : {}) });
   }
   return out;
 }
@@ -70,7 +71,7 @@ export function addCandidates(saved, candidates, { manual = false, regular = fal
       continue;
     }
     if (!manual && !regular && next.removed.includes(c.key)) continue;
-    const row = { key: c.key, name: c.name, aisle: c.aisle || "other", regular: Boolean(regular || c.regular) };
+    const row = { key: c.key, name: c.name, aisle: c.aisle || "other", regular: Boolean(regular || c.regular), ...(c.washing ? { washing: true } : {}) };
     next.items.push(row);
     byKey.set(c.key, row);
     added += 1;

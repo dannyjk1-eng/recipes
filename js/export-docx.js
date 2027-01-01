@@ -6,6 +6,7 @@ import { dataUrlBytes, imageDimensions } from "./image-prep.js";
 
 import { convertQuantity, convertMethodText, formatQuantity, METRIC } from "./units.js";
 import { scaleIngredients } from "./list-logic.js";
+import { washingLabel, washingYield } from "./washing-up.js";
 import { normaliseComments, formatCommentDate } from "./storage.js";
 
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -23,6 +24,10 @@ export function recipeFilename(title, ext = "docx") {
  * Display model for print and Word: current unit mode, temperatures always in °C.
  */
 export function recipeExportModel(recipe, { system = METRIC, includeNotes = true, servings } = {}) {
+  if (recipe.kind === "washing") {
+    system = METRIC;
+    servings = recipe.servings || 1;
+  }
   const serve = servings || recipe.servings || 4;
   const scaled = scaleIngredients(recipe.ingredients || [], recipe.servings || serve, serve);
   const ingredients = scaled.map((ing) => {
@@ -47,6 +52,8 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
     comments,
     kindLabel: recipe.kindLabel || "",
     kind: recipe.kind || "meal",
+    subtype: recipe.subtype || "",
+    ...(recipe.kind === "washing" ? { description: recipe.description || "" } : {}),
     yieldText: recipe.yieldText || "",
     storageNote: recipe.storageNote || "",
     uses,
@@ -61,6 +68,7 @@ export function recipeExportModel(recipe, { system = METRIC, includeNotes = true
 }
 
 function onTheGoExportBits(m) {
+  if (m.kind === "washing") return [m.kitNeeded ? "Kit: " + m.kitNeeded : ""].filter(Boolean);
   if (m.kind === "hellofresh") {
     return [
       m.cookTime ? "Cooking time " + m.cookTime : "",
@@ -78,7 +86,10 @@ function onTheGoExportBits(m) {
 export function renderPrintHtml(recipes, options = {}) {
   const models = (Array.isArray(recipes) ? recipes : [recipes]).map((r) => recipeExportModel(r, options));
   return models.map((m, i) => {
-    const kindLine = m.kind === "base"
+    const washSummary = `Washing Up · ${washingLabel(m)}`;
+    const kindLine = m.kind === "washing"
+      ? `<p class="print-meta">${escapeHtml(washSummary + " · " + washingYield(m))}</p>` + (m.description ? `<p>${escapeHtml(m.description)}</p>` : "")
+      : m.kind === "base"
       ? `<p class="print-meta">${escapeHtml([m.kindLabel, m.yieldText ? "Makes " + m.yieldText : ""].filter(Boolean).join(" · "))}</p>`
       : `<p class="print-meta">${escapeHtml([m.ageLabel, "Serves " + m.servings].filter(Boolean).join(" · "))}</p>`;
     const tags = m.tags.length ? `<p class="print-meta">${escapeHtml(m.tags.join(" · "))}</p>` : "";
@@ -243,10 +254,13 @@ function documentXml(models, images = []) {
     if (i > 0) parts.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
     parts.push(para("Title", textRun(m.title)));
     if (images[i]) parts.push(imageParagraph(images[i], i + 1));
-    const summary = m.kind === "base"
+    const summary = m.kind === "washing"
+      ? [`Washing Up · ${washingLabel(m)}`, washingYield(m), m.tags.join(", ")].filter(Boolean).join("  ·  ")
+      : m.kind === "base"
       ? [m.kindLabel, m.yieldText ? "Makes " + m.yieldText : "", m.tags.join(", ")].filter(Boolean).join("  ·  ")
       : ("Serves " + m.servings + (m.tags.length ? "  ·  " + m.tags.join(", ") : ""));
     if (summary) parts.push(para("Subtle", textRun(summary)));
+    if (m.kind === "washing" && m.description) parts.push(para("Normal", textRun(m.description)));
     if (m.storageNote) parts.push(para("Subtle", textRun(m.storageNote)));
     if (m.uses && m.uses.length) parts.push(para("Subtle", textRun("Uses: " + m.uses.map((u) => u.title).join(", "))));
     const otgBits = onTheGoExportBits(m);

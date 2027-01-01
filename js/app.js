@@ -25,6 +25,7 @@ import * as savedItems from "./saved-items.js";
 import * as cookTimers from "./cook-timers.js";
 import * as calories from "./calories.js";
 import * as mealPhotos from "./meal-photos.js";
+import { isWashing, withoutWashing, WASHING_SUBTYPES, washingSubtype, washingLabel, washingYield, washingMatches, washingShopName } from "./washing-up.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -125,7 +126,7 @@ async function loadSuggestionBatches() {
   try {
     for (const b of await storage.getSuggestionBatches()) if (b && Array.isArray(b.recipes)) batches.push(b);
   } catch { /* ignore */ }
-  state.suggestionBatches = batches;
+  state.suggestionBatches = batches.map((b) => ({ ...b, recipes: b.recipes.filter((r) => !isWashing(r) && !(r && isWashing(r.recipe))) }));
   try { state.suggestionDecisions = await storage.getSuggestionDecisions(); } catch { state.suggestionDecisions = {}; }
 }
 
@@ -230,6 +231,11 @@ async function boot() {
     await storage.seedVanLunches(vanData);
   } catch (err) {
     console.warn("Van lunches were not seeded.", err);
+  }
+  try {
+    await storage.seedWashingRecipes();
+  } catch (err) {
+    console.warn("Washing Up recipes were not added.", err);
   }
   try {
     const tenData = await storage.loadTenEasyData();
@@ -343,7 +349,7 @@ async function rememberRecipesSegment() {
   const route = currentRoute();
   if (route.view !== "recipes") return;
   const kind = route.params.get("kind");
-  if (kind !== "meal" && kind !== "onthego" && kind !== "hellofresh" && kind !== "base") return;
+  if (kind !== "meal" && kind !== "onthego" && kind !== "hellofresh" && kind !== "base" && kind !== "washing") return;
   if (state.settings?.recipes_segment === kind) return;
   state.settings = await storage.saveSettings({ recipes_segment: kind });
 }
@@ -1156,6 +1162,7 @@ function itemRow(item, { inTrolley = false } = {}) {
 
 function recipeCardMeta(r) {
   const info = storage.normaliseRecipeKind(r);
+  if (info.kind === "washing") return washingLabel(info) + " · " + washingYield(info);
   if (info.kind === "base") {
     const bits = [storage.kindLabel(r)];
     if (info.yieldText) bits.push("Makes " + info.yieldText);
@@ -1188,9 +1195,9 @@ function recipesHref(patch = {}) {
 
 function recipesSection() {
   const kind = state.params.get("kind");
-  if (kind === "base" || kind === "onthego" || kind === "hellofresh" || kind === "meal") return kind;
+  if (kind === "base" || kind === "onthego" || kind === "hellofresh" || kind === "washing" || kind === "meal") return kind;
   const remembered = state.settings?.recipes_segment;
-  if (remembered === "base" || remembered === "onthego" || remembered === "hellofresh" || remembered === "meal") return remembered;
+  if (remembered === "base" || remembered === "onthego" || remembered === "hellofresh" || remembered === "washing" || remembered === "meal") return remembered;
   return "meal";
 }
 
@@ -1225,7 +1232,7 @@ function shortTagLabel(name) {
 function chooseShortlistRecipes() {
   const ids = (state.chooseList && state.chooseList.ids) || [];
   const byId = new Map(state.recipes.map((r) => [r.id, r]));
-  return ids.map((id) => byId.get(id)).filter(Boolean);
+  return ids.map((id) => byId.get(id)).filter((r) => r && !isWashing(r));
 }
 
 function chooseKindLabel(r) {
@@ -1336,7 +1343,7 @@ function chooseAddView() {
   const inList = new Set((state.chooseList && state.chooseList.ids) || []);
   const picked = state.choosePickIds || new Set();
   const stats = new Map(swipeStats().filter((r) => r.recipeId).map((r) => [r.recipeId, r]));
-  let bank = state.recipes.slice().sort((a, b) => {
+  let bank = withoutWashing(state.recipes).sort((a, b) => {
     if (sort === "popular") {
       const sa = stats.get(a.id), sb = stats.get(b.id);
       const ya = sa ? sa.yes : 0, yb = sb ? sb.yes : 0;
@@ -1600,6 +1607,7 @@ function recipesView() {
     if (section === "base") return kind === "base";
     if (section === "onthego") return kind === "onthego";
     if (section === "hellofresh") return kind === "hellofresh";
+    if (section === "washing") return washingMatches(r, WASHING_SUBTYPES.some((s) => s.value === subtype) ? subtype : "");
     if (kind === "meal") return true;
     if (kind === "baby") return showBaby;
     return false;
@@ -1610,14 +1618,14 @@ function recipesView() {
   const weekPick = currentWeeklyPick();
   const weekPickIds = new Set(weekPick ? weekPick.recipeIds || [] : []);
   const picksOnly = state.params.get("picks") === "week" && weekPickIds.size > 0;
-  if (picksOnly) list = state.recipes.filter((r) => weekPickIds.has(r.id));
+  if (picksOnly) list = withoutWashing(state.recipes).filter((r) => weekPickIds.has(r.id));
   const picksChip = weekPickIds.size
     ? `<a class="chip picks-chip${picksOnly ? " active" : ""}" href="#/recipes?kind=${encodeURIComponent(section)}${picksOnly ? "" : "&picks=week"}" aria-pressed="${picksOnly}">★ This week's picks</a>`
     : "";
   const weaningChip = section === "meal" ? `<a class="chip${showBaby ? " active" : ""}" href="#${recipesHref({ show: showBaby ? "" : "weaning" })}" aria-pressed="${showBaby}">Weaning recipes</a>` : "";
   // v23: "Recently picked" filter across all sections.
   const recentMap = state.recentPicks || {};
-  const recentIds = new Set(Object.keys(recentMap).filter((id) => state.recipes.some((r) => r.id === id)));
+  const recentIds = new Set(Object.keys(recentMap).filter((id) => state.recipes.some((r) => r.id === id && !isWashing(r))));
   const recentOnly = state.params.get("recent") === "1";
   if (recentOnly) list = state.recipes.filter((r) => recentIds.has(r.id));
   const recentChip = recentIds.size || recentOnly
@@ -1652,7 +1660,7 @@ function recipesView() {
         </div>`;
         }
         const tick = recentMap[r.id];
-        if (tick) {
+        if (tick && !isWashing(r)) {
           return recipeCardWithSource(`
         <div class="card recipe-card recent-picked-card">
           <a class="recent-picked-link" href="#/recipe/${r.id}">
@@ -1673,7 +1681,13 @@ function recipesView() {
           ${onTheGoCardExtras(r)}
         </a>`, r);
       }).join("")
-    : (section === "base"
+    : (section === "washing"
+      ? (q || tag)
+        ? `<p class="empty">No Washing Up recipes match. <a href="#${recipesHref({ q: "", tag: "" })}">Clear filters</a></p>`
+        : subtype === "washing-machine"
+          ? `<div class="card empty washing-empty"><h2>No washing machine recipes yet</h2><p>Save your favourite laundry detergent or washing machine cleaner here, and it'll be ready on laundry day.</p><a class="btn btn-primary" href="#/add?kind=washing&amp;subtype=washing-machine">Add a washing machine recipe</a></div>`
+          : `<div class="card empty washing-empty"><h2>No dishwasher recipes here yet</h2><p>Add a detergent, rinse aid or cleaner to keep all your washing up in one place.</p><a class="btn btn-primary" href="#/add?kind=washing&amp;subtype=dishwasher">Add a dishwasher recipe</a></div>`
+      : section === "base"
       ? `<p class="empty">No stocks, sauces or spice mixes yet. Add your own combination and method, then link it from a meal.</p>`
       : section === "onthego"
         ? `<p class="empty">No On the Go lunches yet. Paste a weekly batch from Instant Pot Chef Bot, or add one.</p>`
@@ -1705,11 +1719,19 @@ function recipesView() {
         ${hfOfflineNoteHtml()}
       </div>`
     : "";
-  const segChip = (key, label) => `<a class="chip seg-chip${section === key ? " active" : ""}" href="#${recipesHref({ kind: key, subtype: "" })}" aria-pressed="${section === key}">${label}</a>`;
+  const segChip = (key, label) => {
+    const clean = key === "washing" ? { picks: "", recent: "", tag: "", gm: "", gt: "", show: "" } : {};
+    return `<a class="chip seg-chip${section === key ? " active" : ""}" href="#${recipesHref({ kind: key, subtype: "", ...clean })}" aria-pressed="${section === key}">${label}</a>`;
+  };
   const kindToggle = `<div class="chip-scroll recipes-segments" role="group" aria-label="Recipe type">
-      ${segChip("meal", "Meals")}${segChip("onthego", "On the Go")}${segChip("hellofresh", "Hello Fresh")}${segChip("base", `<span title="Stocks &amp; sauces">Stocks</span>`)}
+      ${segChip("meal", "Meals")}${segChip("onthego", "On the Go")}${segChip("hellofresh", "Hello Fresh")}${segChip("base", `<span title="Stocks &amp; sauces">Stocks</span>`)}${segChip("washing", "Washing Up")}
     </div>`;
-  const subtypeChips = section === "base"
+  const subtypeChips = section === "washing"
+    ? `<div class="chips washing-filters" role="group" aria-label="Washing Up type">${[{ value: "", label: "All" }, ...WASHING_SUBTYPES].map((s) => {
+        const on = (WASHING_SUBTYPES.some((x) => x.value === subtype) ? subtype : "") === s.value;
+        return `<a class="chip${on ? " active" : ""}" href="#/recipes?kind=washing${s.value ? "&subtype=" + s.value : ""}${q ? "&q=" + encodeURIComponent(state.params.get("q") || "") : ""}" aria-pressed="${on}"${on ? ' aria-current="true"' : ""}>${escapeHtml(s.label)}</a>`;
+      }).join("")}</div>`
+    : section === "base"
     ? `<div class="chip-scroll">${storage.BASE_SUBTYPES.map((s) => {
         const on = subtype === s.value;
         return `<a class="chip${on ? " active" : ""}" href="#${recipesHref({ kind: "base", subtype: on ? "" : s.value })}">${escapeHtml(s.plural)}</a>`;
@@ -1724,7 +1746,7 @@ function recipesView() {
   return `
     <header class="topbar recipes-topbar">
       <div class="recipes-title">
-        <h1>${section === "base" ? "Stocks &amp; sauces" : section === "onthego" ? "On the Go" : section === "hellofresh" ? "Hello Fresh" : "Recipes"}</h1>
+        <h1>${section === "washing" ? "Washing Up" : section === "base" ? "Stocks &amp; sauces" : section === "onthego" ? "On the Go" : section === "hellofresh" ? "Hello Fresh" : "Recipes"}</h1>
         <span class="sub recipes-count">${list.length} saved${selectMode ? " · select to export" : ""}</span>
       </div>
       <div class="recipes-actions">
@@ -1739,8 +1761,8 @@ function recipesView() {
     <input type="search" id="recipe-search" class="recipes-search" value="${escapeHtml(state.params.get("q") || "")}" placeholder="Search recipes" aria-label="Search recipes">
     ${kindToggle}
     ${subtypeChips}
-    <div class="chip-scroll recipes-filters" aria-label="Filters">${chips}</div>
-    ${groupRows}
+    ${section === "washing" ? "" : `<div class="chip-scroll recipes-filters" aria-label="Filters">${chips}</div>
+    ${groupRows}`}
     ${exportNotes}
     ${hfScanCard}
     ${vanLunchHelper}
@@ -1771,6 +1793,7 @@ function recipeSharePayload(recipe) {
     tags: recipe.tags,
     sourceUrl: recipe.sourceUrl || recipe.source_url || "",
     ...storage.normaliseRecipeKind(recipe),
+    ...(isWashing(recipe) && recipe.description ? { description: recipe.description } : {}),
   };
   const comments = storage.normaliseComments(recipe.comments);
   if (comments.length) payload.comments = comments;
@@ -2026,6 +2049,7 @@ function kcalAmountText(ing) {
 }
 
 function kcalPanelHtml(recipe, info, servings, shownIngredients) {
+  if (isWashing(recipe) || (info && info.kind === "washing")) return "";
   if (!state.kcalTable) {
     void ensureKcalTable();
     return "";
@@ -2223,6 +2247,7 @@ async function loadMealThumbs() {
 }
 
 function mealPhotoSectionHtml(recipe) {
+  if (isWashing(recipe)) return "";
   const photos = state.mealPhotos[recipe.id];
   if (!photos) {
     void loadMealPhotos(recipe.id).then(() => {
@@ -2293,6 +2318,7 @@ function mealViewerHtml() {
 function cookPhotoPromptHtml() {
   const pr = state.cookPhotoPrompt;
   if (!pr) return "";
+  if (isWashing(state.recipes.find((r) => r.id === pr.recipeId))) return "";
   return `
     <div class="meal-prompt-backdrop" id="cook-photo-prompt" role="dialog" aria-modal="true" aria-labelledby="cook-photo-title">
       <div class="card meal-prompt">
@@ -2322,6 +2348,7 @@ function addMealThumbsToCards(root) {
   root.querySelectorAll("a.recipe-card[href^='#/recipe/']").forEach((card) => {
     const id = decodeURIComponent(card.getAttribute("href").slice("#/recipe/".length).split(/[/?]/)[0]);
     if (!state.mealThumbs[id] || card.querySelector(".meal-card-thumb")) return;
+    if (isWashing(state.recipes.find((r) => r.id === id))) return;
     card.classList.add("has-meal-thumb");
     // Sit beside the title, below the Hello Fresh card thumbnail if the card has one.
     const hf = card.querySelector(":scope > .recipe-thumb");
@@ -2355,16 +2382,18 @@ function recipeView(id) {
   const info = storage.normaliseRecipeKind(recipe);
   const uses = storage.linkedBases(recipe, state.recipes);
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
-  const shownBase = kcalShownIngredients(recipe, servings);
-  const scaled = shownBase.map(convertIng);
-  const methodText = convertMethodText(recipe.method || "", unitsSystem());
+  const washing = info.kind === "washing";
+  const shownBase = washing ? (recipe.ingredients || []) : kcalShownIngredients(recipe, servings);
+  const scaled = washing ? shownBase.map((ing) => ({ ...ing, display: formatQuantity(ing.quantity, ing.unit) })) : shownBase.map(convertIng);
+  const methodText = washing ? String(recipe.method || "") : convertMethodText(recipe.method || "", unitsSystem());
   const ings = scaled.map((ing, i) => `
     <label class="ingredient-line${ing._trimmed ? " kcal-trimmed-line" : ""}">
       <input type="checkbox" data-ing="${i}" ${ing._skip ? "" : "checked"}>
       <span><strong>${escapeHtml(ing.display)}</strong> ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</span>
     </label>`).join("");
   const subBits = [
-    info.kind === "baby" ? (info.ageLabel || storage.babyStageLabel(info.stageId) || "Weaning recipe")
+    washing ? [storage.kindLabel(recipe), ...(recipe.tags || [])].join(" · ")
+    : info.kind === "baby" ? (info.ageLabel || storage.babyStageLabel(info.stageId) || "Weaning recipe")
       : (info.kind === "base" ? storage.kindLabel(recipe) : ((recipe.tags || []).join(" · ") || "Untagged")),
   ].filter(Boolean);
   const babySourceHtml = info.kind === "baby"
@@ -2374,7 +2403,9 @@ function recipeView(id) {
   const usesHtml = uses.length
     ? `<p class="uses-line">Uses: ${uses.map((b) => `<a href="#/recipe/${b.id}">${escapeHtml(b.title)}</a>`).join(", ")}</p>`
     : "";
-  const onTheGoHtml = info.kind === "onthego" ? onTheGoDetailHtml(recipe) : (info.kind === "hellofresh" ? hellofreshDetailHtml(recipe) : "");
+  const onTheGoHtml = washing
+    ? (info.kitNeeded || info.storageNote ? `<div class="card otg-detail">${info.kitNeeded ? `<div class="otg-line"><span class="otg-label">Kit needed</span> ${escapeHtml(info.kitNeeded)}</div>` : ""}${info.storageNote ? `<div class="otg-line"><span class="otg-label">Storage</span> ${escapeHtml(info.storageNote)}</div>` : ""}</div>` : "")
+    : info.kind === "onthego" ? onTheGoDetailHtml(recipe) : (info.kind === "hellofresh" ? hellofreshDetailHtml(recipe) : "");
   const alsoHtml = (info.kind === "meal" && uses.length)
     ? `<div class="card" id="base-box">${uses.map((b) => `
         <label class="ingredient-line">
@@ -2382,7 +2413,9 @@ function recipeView(id) {
           <span>Also add ingredients for <strong>${escapeHtml(b.title)}</strong></span>
         </label>`).join("")}</div>`
     : "";
-  const amountHtml = info.kind === "base"
+  const amountHtml = washing
+    ? `<div class="yield-block"><p class="yield-line">${escapeHtml(washingYield(recipe))}</p></div>`
+    : info.kind === "base"
     ? `<div class="yield-block">
         ${info.yieldText ? `<p class="yield-line">Makes ${escapeHtml(info.yieldText)}</p>` : ""}
         ${info.storageNote ? `<p class="storage-note">${escapeHtml(info.storageNote)}</p>` : ""}
@@ -2397,22 +2430,23 @@ function recipeView(id) {
       <div>
         ${info.kind === "baby" ? `<p class="back-link"><a href="#/weaning/recipes">Weaning recipes</a></p>` : ""}
         ${info.kind === "onthego" ? `<p class="back-link"><a href="#/recipes?kind=onthego">Instant Pot On the Go</a></p>` : ""}
+        ${washing ? `<p class="back-link"><a href="#/recipes?kind=washing&subtype=${escapeHtml(info.subtype)}">Washing Up</a></p>` : ""}
         ${info.kind === "hellofresh" ? `<p class="back-link"><a href="#/recipes?kind=hellofresh">Hello Fresh</a></p>` : ""}
         <h1>${escapeHtml(recipe.title)}</h1>
         <div class="sub">${escapeHtml(subBits.join(" · "))}</div>
-        ${pickedLineHtml(recipe)}
+        ${washing ? "" : pickedLineHtml(recipe)}
       </div>
-      ${unitsToggleHtml()}
+      ${washing ? "" : unitsToggleHtml()}
     </header>
     ${flashHtml()}
     ${mealPhotoSectionHtml(recipe)}
     <div class="recipe-cook-actions">
-      <a class="btn btn-primary" href="#/recipe/${escapeHtml(recipe.id)}/cook">👩‍🍳 Cook mode</a>
-      <button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(recipe.id)}">❄ Freeze portions</button>
+      <a class="btn btn-primary" href="#/recipe/${escapeHtml(recipe.id)}/cook">${washing ? "Step by step" : "👩‍🍳 Cook mode"}</a>
+      ${washing ? "" : `<button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(recipe.id)}">❄ Freeze portions</button>`}
     </div>
     ${freezePanelHtml(recipe.id)}
     ${babyDisclaimer}
-    ${recipe.description && info.kind === "baby" ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
+    ${recipe.description && (info.kind === "baby" || washing) ? `<p class="hint">${escapeHtml(recipe.description)}</p>` : ""}
     ${babySourceHtml}
     ${recipe.image ? `<img class="recipe-photo" src="${escapeHtml(storage.cleanRecipeImage(recipe.image))}" alt="Photo of the recipe card">` : ""}
     ${amountHtml}
@@ -2591,7 +2625,9 @@ function addView() {
     <header class="topbar"><div><h1>Add a recipe</h1>${label ? `<div class="sub add-section-label">${escapeHtml(label)}</div>` : ""}</div></header>
     ${ctx.section === "hellofresh" ? `<p class="add-hf-link"><a href="#/hellofresh/scan" data-action="hf-start">Or scan a Hello Fresh card (front and back)</a></p>` : ""}
     ${linkCutOffHtml()}
-    <p class="hint">Most recipes come from a website. Paste the address, share a page from your phone, or scan a screenshot.</p>
+    ${ctx.section === "washing"
+      ? `<div class="card"><p>Type in your own ${ctx.stage === "washing-machine" ? "washing machine" : "dishwasher or washing machine"} recipe.</p><button type="button" class="btn btn-primary btn-big" data-action="add-type-in">Type it in</button></div>`
+      : `<p class="hint">Most recipes come from a website. Paste the address, share a page from your phone, or scan a screenshot.</p>`}
     ${importFormHtml()}
   `;
 }
@@ -2955,7 +2991,7 @@ function editView(id) {
   if (!recipe) return `<p class="empty">That recipe was not found.</p>`;
   const ings = (recipe.ingredients && recipe.ingredients.length ? recipe.ingredients : [blankIng()]);
   const ingRows = ings.map((ing, i) => ingredientEditRow(ing, i)).join("");
-  const tags = Array.from(new Set([...DEFAULT_TAG_NAMES, ...(recipe.tags || [])]));
+  const tags = Array.from(new Set([...(isWashing(recipe) ? [] : DEFAULT_TAG_NAMES), ...(recipe.tags || [])]));
   const tagChips = tags.map((t) => {
     const on = (recipe.tags || []).includes(t);
     return `<button type="button" class="chip${on ? " active" : ""}" data-action="toggle-tag" data-tag="${escapeHtml(t)}" aria-pressed="${on}">${escapeHtml(t)}</button>`;
@@ -2974,17 +3010,17 @@ function editView(id) {
     </div>
     <label for="ed-method">Method</label>
     <textarea id="ed-method">${escapeHtml(recipe.method || "")}</textarea>
-    ${groupTagEditorHtml(recipe)}
+    ${isWashing(recipe) ? "" : groupTagEditorHtml(recipe)}
     <label>Tags</label>
     <div class="chips">${tagChips}</div>
     <label for="ed-new-tag">Add a tag</label>
     <div class="quick-add">
-      <input id="ed-new-tag" placeholder="e.g. midweek">
+      <input id="ed-new-tag" type="text" placeholder="e.g. midweek">
       <button class="btn" data-action="add-tag">Add tag</button>
     </div>
     <div class="toolbar">
       <button class="btn btn-primary" data-action="save-recipe">Save</button>
-      <a class="btn" href="${isNew ? (storage.normaliseRecipeKind(recipe).kind === "baby" ? "#/weaning/recipes" : "#/recipes") : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
+      <a class="btn" href="${isNew ? (storage.normaliseRecipeKind(recipe).kind === "baby" ? "#/weaning/recipes" : isWashing(recipe) ? "#/recipes?kind=washing" : "#/recipes") : "#/recipe/" + recipe.id}" style="text-decoration:none">Cancel</a>
     </div>
   `;
 }
@@ -2998,7 +3034,25 @@ function kindFieldsHtml(recipe) {
       <button type="button" class="unit-seg${info.kind === "onthego" ? " is-on" : ""}" data-action="set-kind" data-kind="onthego" aria-pressed="${info.kind === "onthego"}">On the Go</button>
       <button type="button" class="unit-seg${info.kind === "hellofresh" ? " is-on" : ""}" data-action="set-kind" data-kind="hellofresh" aria-pressed="${info.kind === "hellofresh"}">Hello Fresh</button>
       <button type="button" class="unit-seg${info.kind === "base" ? " is-on" : ""}" data-action="set-kind" data-kind="base" aria-pressed="${info.kind === "base"}">Stock, sauce or spice mix</button>
+      <button type="button" class="unit-seg${info.kind === "washing" ? " is-on" : ""}" data-action="set-kind" data-kind="washing" aria-pressed="${info.kind === "washing"}">Washing Up</button>
     </div>`;
+  if (info.kind === "washing") {
+    const opts = WASHING_SUBTYPES.map((s) => `<option value="${s.value}" ${info.subtype === s.value ? "selected" : ""}>${escapeHtml(s.label)}</option>`).join("");
+    return `
+    <label>Type</label>
+    ${kindToggle}
+    <label for="ed-subtype">Which kind?</label>
+    <select id="ed-subtype">${opts}</select>
+    <label for="ed-yield">Makes</label>
+    <input id="ed-yield" type="text" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 500 g (25 washes)">
+    <label for="ed-description">About this recipe</label>
+    <textarea id="ed-description" rows="3">${escapeHtml(recipe.description || "")}</textarea>
+    <label for="ed-kit">Kit needed</label>
+    <input type="text" id="ed-kit" value="${escapeHtml(info.kitNeeded)}" placeholder="e.g. 500 g jar, 20 g measuring spoon">
+    <label for="ed-storage">Storage / shelf life</label>
+    <input id="ed-storage" type="text" value="${escapeHtml(info.storageNote)}" placeholder="e.g. Keep in a sealed, labelled jar">
+    <p class="hint">These ingredients go in the Household aisle on your shopping list.</p>`;
+  }
   if (info.kind === "base") {
     const opts = storage.BASE_SUBTYPES.map((s) =>
       `<option value="${s.value}" ${info.subtype === s.value ? "selected" : ""}>${escapeHtml(s.label)}</option>`
@@ -3009,9 +3063,9 @@ function kindFieldsHtml(recipe) {
     <label for="ed-subtype">Which kind?</label>
     <select id="ed-subtype">${opts}</select>
     <label for="ed-yield">Yield</label>
-    <input id="ed-yield" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 1 litre, or 1 jar">
+    <input id="ed-yield" type="text" value="${escapeHtml(info.yieldText)}" placeholder="e.g. 1 litre, or 1 jar">
     <label for="ed-storage">Storage / shelf life</label>
-    <input id="ed-storage" value="${escapeHtml(info.storageNote)}" placeholder="e.g. 3 days in the fridge, or 3 months frozen">`;
+    <input id="ed-storage" type="text" value="${escapeHtml(info.storageNote)}" placeholder="e.g. 3 days in the fridge, or 3 months frozen">`;
   }
   if (info.kind === "hellofresh") {
     const people = (recipe.hf && recipe.hf.people) || [];
@@ -3171,7 +3225,7 @@ function currentWeeklyPick() {
 }
 
 function pickRecipes(pick) {
-  return (pick?.recipeIds || []).map((id) => state.recipes.find((r) => r.id === id)).filter(Boolean);
+  return (pick?.recipeIds || []).map((id) => state.recipes.find((r) => r.id === id)).filter((r) => r && !isWashing(r));
 }
 
 
@@ -3273,8 +3327,8 @@ function picksHistoryView() {
 }
 
 function planPickerRecipes(current) {
-  let list = state.recipes.slice();
-  if (current && !list.some((r) => r.id === current.id)) list = [current, ...list];
+  let list = withoutWashing(state.recipes);
+  if (current && !isWashing(current) && !list.some((r) => r.id === current.id)) list = [current, ...list];
   return list;
 }
 
@@ -5225,7 +5279,7 @@ async function handleAction(action, btn, e) {
   if (action === "cook-exit") {
     // v42: offer a meal photo once per cook-mode session if anything was ticked.
     const cookedSomething = cook.recipeId === state.id && (cook.steps.size > 0 || cook.ings.size > 0);
-    if (cookedSomething && !cook.photoOffered && state.recipes.some((r) => r.id === state.id)) {
+    if (cookedSomething && !cook.photoOffered && state.recipes.some((r) => r.id === state.id && !isWashing(r))) {
       cook.photoOffered = true;
       state.cookPhotoPrompt = { recipeId: state.id, exit: true };
       render();
@@ -5242,7 +5296,7 @@ async function handleAction(action, btn, e) {
     else cook.steps.add(i);
     // v42: offer a meal photo once when the last step is ticked.
     const stepCount = document.querySelectorAll(".cook-step").length;
-    if (stepCount > 0 && cook.steps.size >= stepCount && !cook.photoOffered && state.recipes.some((r) => r.id === state.id)) {
+    if (stepCount > 0 && cook.steps.size >= stepCount && !cook.photoOffered && state.recipes.some((r) => r.id === state.id && !isWashing(r))) {
       cook.photoOffered = true;
       state.cookPhotoPrompt = { recipeId: state.id };
     }
@@ -5287,6 +5341,7 @@ async function handleAction(action, btn, e) {
   }
   if (action === "freeze-portions-open") {
     const id = btn.getAttribute("data-id") || state.id;
+    if (isWashing(state.recipes.find((r) => r.id === id))) return;
     state.freezePanel = { recipeId: id, portions: "1", note: "Leftovers", category: "batch", date: freezer.localToday() };
     render();
     setTimeout(() => document.querySelector(".freeze-panel")?.scrollIntoView({ block: "center", behavior: "smooth" }), 30);
@@ -5531,13 +5586,20 @@ async function handleAction(action, btn, e) {
   if (action === "set-kind") {
     collectDraft();
     const raw = btn.getAttribute("data-kind");
-    const kind = raw === "base" || raw === "baby" || raw === "onthego" || raw === "hellofresh" ? raw : "meal";
-    const subtype = kind === "base" ? (state.draft.subtype || "sauce") : "";
+    const kind = raw === "base" || raw === "baby" || raw === "onthego" || raw === "hellofresh" || raw === "washing" ? raw : "meal";
+    const subtype = kind === "washing" ? washingSubtype(state.draft.subtype) : kind === "base" ? (state.draft.kind === "washing" ? "sauce" : (state.draft.subtype || "sauce")) : "";
+    if (kind === "washing") state.draft = { ...state.draft, ingredients: (state.draft.ingredients || []).map((ing) => ({ ...ing, aisle: "household" })) };
     const servings = kind === "base" || kind === "onthego" ? (state.draft.servings || 1) : (kind === "hellofresh" ? (state.draft.servings || 2) : (state.draft.servings || 4));
     const potSize = kind === "onthego" ? (state.draft.potSize || storage.DEFAULT_POT_SIZE) : (state.draft.potSize || "");
     const pressureRelease = kind === "onthego" && !state.draft.pressureRelease
       ? extractPressureRelease(state.draft.method || "")
       : (state.draft.pressureRelease || "");
+    if (state.draft.kind === "washing" && kind !== "washing") {
+      state.draft = { ...state.draft, kind, groupMethods: undefined, groupTypes: undefined, groupTagsManual: false };
+    }
+    if (kind === "washing") {
+      state.draft = { ...state.draft, tags: (state.draft.tags || []).filter((t) => String(t).toLowerCase() !== "baby friendly"), stageId: "", ageLabel: "" };
+    }
     state.draft = { ...state.draft, kind, subtype, servings, potSize, pressureRelease };
     render();
     return;
@@ -5547,7 +5609,8 @@ async function handleAction(action, btn, e) {
     const route = currentRoute();
     const section = addSection.addSectionFor(route, state.settings?.recipes_segment || "");
     state.draft = null;
-    go(addSection.addHrefForSection(section, route.params.get("stage") || ""));
+    const washingFilter = section === "washing" && route.params.get("subtype") === "washing-machine" ? "&subtype=washing-machine" : "";
+    go(addSection.addHrefForSection(section, route.params.get("stage") || "") + washingFilter);
     return;
   }
   if (action === "add-type-in") {
@@ -5775,14 +5838,14 @@ async function handleAction(action, btn, e) {
   if (action === "add-to-list") {
     const recipe = state.recipes.find((r) => r.id === currentRoute().id);
     if (!recipe) return;
-    const servings = state.servings || recipe.servings || 4;
+    const servings = isWashing(recipe) ? (recipe.servings || 1) : (state.servings || recipe.servings || 4);
     const box = document.getElementById("ing-box");
     const includeIngredientIndexes = (recipe.ingredients || []).map((_, i) => i).filter((i) => {
       const cb = box?.querySelector(`input[data-ing="${i}"]`);
       return cb ? cb.checked : true;
     });
     const includeBaseIds = [...document.querySelectorAll("input[data-base]:checked")].map((el) => el.getAttribute("data-base"));
-    const chosen = listIngredientsFromRecipe(state.kcalTrim[recipe.id] ? { ...recipe, ingredients: kcalShownIngredients(recipe, recipe.servings || servings) } : recipe, {
+    const chosen = listIngredientsFromRecipe(!isWashing(recipe) && state.kcalTrim[recipe.id] ? { ...recipe, ingredients: kcalShownIngredients(recipe, recipe.servings || servings) } : recipe, {
       servings,
       includeIngredientIndexes,
       includeBaseIds,
@@ -6023,7 +6086,7 @@ async function handleAction(action, btn, e) {
     syncBatchTitles();
     const otgBox = document.getElementById("batch-onthego");
     const asOnTheGo = otgBox ? otgBox.checked : Boolean(state.batchAsOnTheGo);
-    const drafts = (state.batchDrafts || []).filter((d) => d.include !== false);
+    const drafts = (state.batchDrafts || []).filter((d) => d.include !== false && !isWashing(d));
     if (!drafts.length) {
       state.flash = state.batchFromBundle ? "Tap Keep on at least one recipe to save." : "Tick at least one recipe to save.";
       render();
@@ -6032,7 +6095,7 @@ async function handleAction(action, btn, e) {
     const picksInfo = state.batchPicks;
     const key = (t) => String(t || "").trim().toLowerCase();
     const existingByTitle = new Map();
-    for (const r of state.recipes) if (!existingByTitle.has(key(r.title))) existingByTitle.set(key(r.title), r);
+    for (const r of withoutWashing(state.recipes)) if (!existingByTitle.has(key(r.title))) existingByTitle.set(key(r.title), r);
     const pickedIds = [];
     let reused = 0;
     let added = 0;
@@ -6396,6 +6459,7 @@ async function handleAction(action, btn, e) {
       render();
       return;
     }
+    await storage.rememberHouseholdAisleRename(state.settings?.preferred_shop || "tesco", result.from, result.to);
     await storage.reassignAisle(result.from, result.to);
     await persistAisles(result.list);
     await refresh();
@@ -6481,6 +6545,7 @@ function collectDraft() {
     title,
     servings,
     method,
+    ...(info.kind === "washing" && document.getElementById("ed-description") ? { description: document.getElementById("ed-description").value } : {}),
     ingredients: ingredients.length ? ingredients : existing.ingredients,
     tags: existing.tags || [],
     source: existing.source || (id === "new" ? "typed" : existing.source),
@@ -6654,6 +6719,23 @@ function picksInfoFrom(parsed) {
  * v22: open a decoded bundle payload (picks, suggestions, keep-all or plain bundle).
  * Returns true when it navigated.
  */
+/** Meal import batches leave out cleaning recipes, including title-only picks for saved cleaning recipes. */
+function withoutWashingImports(list) {
+  const known = withoutWashing(state.recipes);
+  const washTitles = new Set(state.recipes.filter(isWashing).map((r) => titleKey(r.title)));
+  return (list || []).filter((r) => {
+    if (isWashing(r)) return false;
+    if (!r || typeof r !== "object") return true;
+    const k = titleKey(r.title || "");
+    if ((!r.kind || r.kind === "meal" || r.kind === "") && washTitles.has(k) && !known.some((x) => titleKey(x.title) === k)) {
+      // Only treat a bare title (as returned in picks) as the saved cleaning recipe.
+      const bare = !(r.ingredients && r.ingredients.length) && !r.method;
+      if (bare) return false;
+    }
+    return true;
+  });
+}
+
 async function openBundlePayload(parsed, extra = {}) {
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.planReply === true) {
     return openPlanReply(parsed);
@@ -6673,10 +6755,11 @@ async function openBundlePayload(parsed, extra = {}) {
     // v20: a suggestions batch ({suggestions:true, batchId, label, recipes}) goes to Suggested for you.
     if (!picks && !Array.isArray(parsed) && parsed.suggestions === true) {
       const batchId = String(parsed.batchId || `link-${await swipe.encodeBundleZ(list.map((r) => r.title))}`).slice(0, 80);
-      await storage.addSuggestionBatch({ batchId, label: String(parsed.label || "Suggestions from a link"), recipes: list });
+      const foodList = withoutWashingImports(list);
+      await storage.addSuggestionBatch({ batchId, label: String(parsed.label || "Suggestions from a link"), recipes: foodList });
       await loadSuggestionBatches();
       await storage.clearPendingShare();
-      state.flash = `${list.length} suggestion${list.length === 1 ? "" : "s"} added to Suggested for you.`;
+      state.flash = `${foodList.length} suggestion${foodList.length === 1 ? "" : "s"} added to Suggested for you.`;
       state.suggestionsOpen = true;
       go("/choose");
       return true;
@@ -6806,9 +6889,9 @@ async function applyReturnedPicks(drafts, picksInfo, cutOff) {
   const findMatch = (draft) => {
     const k = key(draft.title);
     // Prefer a recipe that was sent from Choose.
-    const sentSame = state.recipes.find((r) => sentIds.has(r.id) && key(r.title) === k);
+    const sentSame = state.recipes.find((r) => !isWashing(r) && sentIds.has(r.id) && key(r.title) === k);
     if (sentSame) return sentSame;
-    const same = state.recipes.find((r) => key(r.title) === k);
+    const same = state.recipes.find((r) => !isWashing(r) && key(r.title) === k);
     if (same) return same;
     if (!(draft.ingredients || []).length) return null; // name only (cut-off link): title match only
     const dup = similar.findSimilar(draft, state.recipes);
@@ -6822,7 +6905,7 @@ async function applyReturnedPicks(drafts, picksInfo, cutOff) {
   let added = 0;
   const by = String(picksInfo.pickedBy || "").trim().slice(0, 40);
   for (const draft of drafts) {
-    if (draft.include === false) continue;
+    if (draft.include === false || isWashing(draft)) continue;
     let match = findMatch(draft);
     let id;
     if (match) {
@@ -6912,9 +6995,10 @@ async function openBundleBatch(list, opts = {}) {
   state.batchPicks = opts.picks || null;
   state.batchCutOff = opts.cutOff || null;
   state.linkCutOff = null;
-  const recipes = list.filter((r) => r && typeof r === "object");
+  const present = list.filter((r) => r && typeof r === "object");
+  const recipes = withoutWashingImports(present);
   if (!recipes.length) {
-    state.flash = "That share link had no recipes.";
+    state.flash = present.length ? "Washing Up recipes aren't included in meal imports. To save one, send it with Share recipe or Sync recipes." : "That share link had no recipes.";
     go("/import");
     return;
   }
@@ -6929,7 +7013,7 @@ async function openBundleBatch(list, opts = {}) {
   });
   state.batchFromBundle = true;
   state.batchAsOnTheGo = state.batchDrafts.every((d) => d.kind === "onthego");
-  state.flash = "";
+  state.flash = recipes.length < present.length ? "Washing Up recipes were left out of this meal import." : "";
   await storage.clearPendingShare();
   // v23: picks sent back go straight into Recipes, with a tick on each Yes.
   if (opts.picks) {
@@ -6985,8 +7069,14 @@ function looksLikeVanLunchBatch(text, drafts) {
 }
 
 async function importFromText(text) {
-  const batch = parsePastedRecipes(text);
-  if (batch.length > 1) {
+  const parsedBatch = parsePastedRecipes(text);
+  const batch = parsedBatch.length > 1 ? parsedBatch.filter((r) => !isWashing(r)) : parsedBatch;
+  if (parsedBatch.length > 1 && !batch.length) {
+    state.flash = "Washing Up recipes aren't included in meal imports. Add one from the Washing Up section or use Share recipe.";
+    render();
+    return;
+  }
+  if (batch.length > 1 || parsedBatch.length > 1) {
     const ctx = currentAddSection();
     state.batchDrafts = batch.map((parsed) => {
       const draft = addSection.applySectionToImported(draftFromParsed(parsed, "typed"), ctx.section, ctx.stage, { source: "typed", onTheGoTags: storage.ON_THE_GO_TAGS, defaultPotSize: storage.DEFAULT_POT_SIZE, hfTag: HF_TAG });
@@ -7181,6 +7271,7 @@ async function onChange(e) {
   if (e.target.id === "backup-file" && e.target.files?.[0]) {
     const text = await e.target.files[0].text();
     await storage.importAll(JSON.parse(text));
+    try { await storage.seedWashingRecipes(); } catch (err) { console.warn("Washing Up recipes were not added.", err); }
     await refresh();
     state.mealPhotos = {};
     state.mealThumbs = null;
@@ -8663,6 +8754,38 @@ function cookModeView(id) {
   cookEnsure(id);
   const info = storage.normaliseRecipeKind(recipe);
   const servings = state.servings || recipe.servings || (info.kind === "base" ? 1 : 4);
+  if (info.kind === "washing") {
+    const simpleSteps = cookTimers.splitMethodSteps(String(recipe.method || ""));
+    const items = (recipe.ingredients || []).map((ing) => `<li>${escapeHtml(formatQuantity(ing.quantity, ing.unit))} ${escapeHtml(ing.name)}${ing.note ? `<span class="item-source"> ${escapeHtml(ing.note)}</span>` : ""}</li>`).join("");
+    return `
+    <div class="cook-mode washing-steps">
+      <header class="cook-top">
+        <div class="cook-top-text">
+          <h1>${escapeHtml(recipe.title)}</h1>
+          <div class="sub">${escapeHtml(washingYield(recipe))}</div>
+        </div>
+        <button type="button" class="btn cook-exit" data-action="cook-exit">Exit</button>
+      </header>
+      ${flashHtml()}
+      <section>
+        <h2 class="cook-heading">Ingredients</h2>
+        <ul class="card washing-step-ings">${items || "<li>No ingredients.</li>"}</ul>
+      </section>
+      <section>
+        <h2 class="cook-heading">Method</h2>
+        ${simpleSteps.map((step, i) => {
+          const done = cook.steps.has(i);
+          return `<div class="cook-step${done ? " is-done" : ""}" data-step="${i}">
+            <button type="button" class="cook-step-body" data-action="cook-step-toggle" data-step="${i}" aria-pressed="${done ? "true" : "false"}">
+              <span class="cook-step-num">${done ? "✓" : i + 1}</span>
+              <span class="cook-step-text">${escapeHtml(step)}</span>
+            </button>
+          </div>`;
+        }).join("") || `<p class="muted">No method written for this recipe.</p>`}
+      </section>
+      <div class="cook-bottom-exit"><button type="button" class="btn btn-primary" data-action="cook-exit">Done</button></div>
+    </div>`;
+  }
   const cookTrim = state.kcalTrim[recipe.id];
   const scaled = kcalShownIngredients(recipe, servings).map(convertIng);
   const steps = cookTimers.splitMethodSteps(convertMethodText(recipe.method || "", unitsSystem()));
@@ -8715,6 +8838,7 @@ function cookModeView(id) {
 }
 
 function freezePanelHtml(recipeId) {
+  if (isWashing(state.recipes.find((r) => r.id === recipeId))) return "";
   const fp = state.freezePanel;
   if (!fp || fp.recipeId !== recipeId) return "";
   const recipe = state.recipes.find((r) => r.id === recipeId);

@@ -49,7 +49,7 @@ export function titleKeySync(title) {
 
 function kindOf(r) {
   const k = r && r.kind;
-  return k === "base" || k === "baby" || k === "onthego" || k === "hellofresh" ? k : "meal";
+  return k === "base" || k === "baby" || k === "onthego" || k === "hellofresh" || k === "washing" ? k : "meal";
 }
 
 function ingredientNames(r) {

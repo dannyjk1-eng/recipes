@@ -1,5 +1,6 @@
 import { normaliseUnit, isConvertible, convertQuantity, formatQuantity, roundQty, roundConverted, toBaseAmount, METRIC } from "./units.js";
 import { DEFAULT_AISLES, guessAisle } from "./parse-recipe.js";
+import { isWashing, washingShopName } from "./washing-up.js";
 import { aliasKey, garlicBulbs, prepareListIngredients, shoppingAisle, shoppingName } from "./shop-name.js";
 
 /** Scale a recipe's ingredients to a target number of servings. */
@@ -153,7 +154,7 @@ export function mergeKey(item, system = METRIC, aliases = {}) {
     : normaliseName(item.name);
   const converted = convertForMerge(item, system);
   const unitFamily = unitFamilyOf(converted.unit, converted.approx);
-  return name + "|" + unitFamily;
+  return name + "|" + unitFamily + (item.washing ? "|washing" : "");
 }
 
 export function normaliseName(name) {
@@ -227,16 +228,16 @@ export function listIngredientsFromRecipe(recipe, options = {}) {
   const indexes = options.includeIngredientIndexes;
   const recipes = options.recipes || [];
   const includeBaseIds = options.includeBaseIds || [];
-  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, servings)
+  const scaled = scaleIngredients(recipe.ingredients, recipe.servings, recipe.kind === "washing" ? recipe.servings : servings)
     .map((ing, i) => ({ ing, i }))
     .filter(({ i }) => indexes == null || indexes.includes(i))
-    .map(({ ing }) => ({ ...ing, sourceTitle: recipe.title }));
+    .map(({ ing }) => ({ ...ing, sourceTitle: recipe.title, ...(isWashing(recipe) ? { washing: true } : {}) }));
   const extras = [];
   for (const id of includeBaseIds) {
     const base = recipes.find((r) => r.id === id);
     if (!base) continue;
     const batch = scaleIngredients(base.ingredients, base.servings || 1, base.servings || 1)
-      .map((ing) => ({ ...ing, sourceTitle: base.title }));
+      .map((ing) => ({ ...ing, sourceTitle: base.title, ...(isWashing(base) ? { washing: true } : {}) }));
     extras.push(...batch);
   }
   return scaled.concat(extras);

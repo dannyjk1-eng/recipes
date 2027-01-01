@@ -97,6 +97,8 @@ export function findSimilar(candidate, bank, { threshold = SIMILAR_THRESHOLD } =
   let best = null;
   for (const r of bank || []) {
     if (!r || (candidate?.id && r.id === candidate.id)) continue;
+    // Cleaning recipes and food recipes are never duplicates of each other.
+    if ((r.kind === "washing") !== (candidate?.kind === "washing")) continue;
     const rt = normaliseTitle(r.title);
     if (ct && rt === ct) return { kind: "exact", match: r, score: 1, ingredientScore: jaccard(ci, ingredientSet(r)), titleScore: 1 };
     const ingScore = jaccard(ci, ingredientSet(r), true);

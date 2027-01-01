@@ -4,6 +4,7 @@
  */
 
 import { autoGroupTags, needsAutoTags } from "./recipe-groups.js";
+import { isWashing, washingSubtype, washingLabel, WASHING_RECIPES, withHouseholdAisle } from "./washing-up.js";
 import * as savedItems from "./saved-items.js";
 import * as freezer from "./freezer.js";
 import { readDaySlots, writeDaySlots, slotHasEntries, cleanMealText, MEAL_SLOTS } from "./plan-week.js";
@@ -149,9 +150,9 @@ export const BABY_STAGES = [
 export const WEANING_RECIPES_URL = "./data/weaning-recipes.json";
 
 export function normaliseRecipeKind(recipe = {}) {
-  const kind = recipe.kind === "base" || recipe.kind === "baby" || recipe.kind === "onthego" || recipe.kind === "hellofresh" ? recipe.kind : "meal";
+  const kind = recipe.kind === "base" || recipe.kind === "baby" || recipe.kind === "onthego" || recipe.kind === "hellofresh" || recipe.kind === "washing" ? recipe.kind : "meal";
   const allowed = new Set(BASE_SUBTYPES.map((s) => s.value));
-  const subtype = kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
+  const subtype = kind === "washing" ? washingSubtype(recipe.subtype) : kind === "base" && allowed.has(recipe.subtype) ? recipe.subtype : (kind === "base" ? "sauce" : "");
   const componentIds = Array.isArray(recipe.componentIds)
     ? recipe.componentIds.filter(Boolean)
     : (Array.isArray(recipe.component_ids) ? recipe.component_ids.filter(Boolean) : []);
@@ -203,6 +204,7 @@ export function kindLabel(recipe) {
   if (kind === "baby") return "Weaning recipe";
   if (kind === "onthego") return "Instant Pot On the Go";
   if (kind === "hellofresh") return "Hello Fresh";
+  if (kind === "washing") return "Washing Up · " + washingLabel({ subtype });
   return "Meal";
 }
 
@@ -220,7 +222,7 @@ export async function migrateRecipeKinds() {
   const recipes = await getAll("recipes");
   let n = 0;
   for (const r of recipes) {
-    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby" || r.kind === "onthego" || r.kind === "hellofresh") continue;
+    if (r.kind === "meal" || r.kind === "base" || r.kind === "baby" || r.kind === "onthego" || r.kind === "hellofresh" || r.kind === "washing") continue;
     const extra = normaliseRecipeKind({ ...r, kind: "meal" });
     await put("recipes", { ...r, kind: "meal", subtype: extra.subtype, yieldText: extra.yieldText, storageNote: extra.storageNote, componentIds: extra.componentIds });
     n += 1;
@@ -312,7 +314,7 @@ export async function saveRecipe(recipe) {
   await put("recipes", {
     id,
     title: recipe.title,
-    servings: kindInfo.kind === "base" || kindInfo.kind === "onthego" ? (recipe.servings || 1) : (recipe.servings || 4),
+    servings: kindInfo.kind === "base" || kindInfo.kind === "onthego" || kindInfo.kind === "washing" ? (recipe.servings || 1) : (recipe.servings || 4),
     method: recipe.method || "",
     source: recipe.source || "typed",
     source_url: recipe.sourceUrl || recipe.source_url || "",
@@ -350,7 +352,7 @@ export async function saveRecipe(recipe) {
       name: ing.name,
       quantity: ing.quantity,
       unit: ing.unit || "",
-      aisle: ing.aisle || "other",
+      aisle: kindInfo.kind === "washing" ? "household" : (ing.aisle || "other"),
       optional: Boolean(ing.optional),
       original_text: ing.originalText || ing.original_text || "",
       note: ing.note || "",
@@ -485,14 +487,16 @@ export async function addItemsToList(items, sourceTitle, options = {}) {
     const names = [item.name];
     if (item.shop_key) names.push(item.shop_key, aliases[item.shop_key]);
     names.push(aliases[aliasKey(item.name)]);
-    const rememberedAisle = rememberedAisleFor(remembered, shop, names.filter(Boolean));
+    const householdAisle = item.washing ? await ensureHouseholdAisle(shop) : "";
+    const rememberedAisle = item.washing ? "" : rememberedAisleFor(remembered, shop, names.filter(Boolean));
     const row = await put("shopping_list_items", {
       id: newId(),
       list_id: list.id,
       name: item.name,
       quantity: item.quantity,
       unit: item.unit || "",
-      aisle: rememberedAisle || item.aisle || "other",
+      aisle: householdAisle || rememberedAisle || item.aisle || "other",
+      ...(item.washing ? { washing: true } : {}),
       ticked: false,
       source_recipe: sourceTitle || item.sourceTitle || "",
       sort_order: start + i,
@@ -566,7 +570,7 @@ export async function getSavedItems() {
   let saved = await readSaved();
   if (!saved.seeded) {
     const raws = [];
-    for (const r of await listRecipes()) for (const ing of r.ingredients || []) raws.push({ name: ing.name, aisle: ing.aisle });
+    for (const r of await listRecipes()) for (const ing of r.ingredients || []) raws.push(isWashing(r) ? { name: ing.name, aisle: "household", washing: true } : { name: ing.name, aisle: ing.aisle });
     for (const item of await getAll("shopping_list_items")) raws.push({ name: item.name, aisle: item.aisle });
     const candidates = savedItems.tidySavedCandidates(raws, await savedOptions());
     saved = savedItems.addCandidates(saved, candidates).saved;
@@ -608,7 +612,7 @@ export async function addRegularsToList(keys) {
   const want = new Set((keys || []).map((k) => String(k)));
   const chosen = savedItems.sortSaved(saved.items.filter((i) => want.has(i.key)));
   if (!chosen.length) return [];
-  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other" }));
+  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other", ...(i.washing ? { washing: true } : {}) }));
   return addItemsToList(rows, "", { manual: false });
 }
 
@@ -618,7 +622,7 @@ export async function addSavedItemsToList(keys) {
   const want = new Set((keys || []).map((k) => String(k)));
   const chosen = savedItems.sortSaved(saved.items.filter((i) => want.has(i.key)));
   if (!chosen.length) return [];
-  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other" }));
+  const rows = chosen.map((i) => ({ name: i.name, quantity: null, unit: "", aisle: i.aisle || "other", ...(i.washing ? { washing: true } : {}) }));
   // Newest first under Added: add in reverse so the first chosen ends up on top.
   return addItemsToList(rows.reverse(), "", { manual: true });
 }
@@ -1010,6 +1014,81 @@ export async function seedVanLunches(data) {
   return { added, installed: nextInstalled.length };
 }
 
+/** Ensure a shop has the Household aisle, preserving its existing aisle order. */
+export async function ensureHouseholdAisle(shop) {
+  shop = shop || (await getSettings())?.preferred_shop || "tesco";
+  const current = await getAislesForShop(shop);
+  const existing = current.find((a) => String(a).trim().toLowerCase() === "household");
+  if (existing) return existing;
+  const renamed = await getMeta("household_aisle_names", {});
+  const target = renamed && renamed[shop];
+  if (target) {
+    const found = current.find((a) => String(a).trim().toLowerCase() === String(target).trim().toLowerCase());
+    if (found) return found;
+  }
+  const list = normaliseAisleList(withHouseholdAisle(current));
+  const settings = await getSettings();
+  await saveSettings({ aisles_by_shop: { ...(settings.aisles_by_shop || {}), [shop]: list } });
+  await setAisleOrder(shop, list);
+  return "household";
+}
+
+export async function rememberHouseholdAisleRename(shop, from, to) {
+  const names = { ...((await getMeta("household_aisle_names", {})) || {}) };
+  const f = String(from || "").trim().toLowerCase();
+  const t = String(to || "").trim();
+  if (!f) return;
+  if (f === "household" || (names[shop] && String(names[shop]).toLowerCase() === f)) {
+    if (t && t.toLowerCase() !== "household") names[shop] = t;
+    else delete names[shop];
+    await setMeta("household_aisle_names", names);
+  }
+}
+
+const washTitleKey = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const WASH_TITLE_ALIASES = {
+  "washing-v45-dishwasher-detergent": ["Homemade dishwasher detergent"],
+  "washing-v45-emma-bridgewater-soft-wash": ["Emma Bridgewater soft-wash detergent", "Emma Bridgewater glaze care plan", "Dishwasher Detergent - Emma Bridgewater Glaze Care Plan", "Soft-wash dishwasher detergent"],
+  "washing-v45-nancys-rinse-aid": ["Rinse aid"],
+  "washing-v45-eco-eraser": ["Eco-eraser", "The Eco-Eraser", "Eco-Eraser (To remove silvery metallic marks)"],
+};
+
+/** v45: add the four cleaning recipes once. Never changes or removes existing recipes. */
+let washingSeedRun = null;
+export function seedWashingRecipes(seeds = WASHING_RECIPES) {
+  if (washingSeedRun) return washingSeedRun;
+  washingSeedRun = (async () => {
+    const raw = await getMeta("washing_recipe_seeds", []);
+    const installed = new Set(Array.isArray(raw) ? raw : []);
+    const existing = await getAll("recipes");
+    const byId = new Set(existing.map((r) => r.id));
+    const titles = new Set(existing.map((r) => washTitleKey(r.title)));
+    let added = 0;
+    for (const seed of seeds) {
+      if (!seed?.id || installed.has(seed.id)) continue;
+      const names = [seed.title, ...(WASH_TITLE_ALIASES[seed.id] || [])].map(washTitleKey);
+      // Record before the next boot; a deleted seed stays deleted.
+      if (!byId.has(seed.id) && !names.some((n) => titles.has(n))) {
+        await saveRecipe(structuredClone(seed));
+        byId.add(seed.id);
+        titles.add(washTitleKey(seed.title));
+        added += 1;
+      }
+      installed.add(seed.id);
+      await setMeta("washing_recipe_seeds", [...installed]);
+    }
+    if (!(await getMeta("washing_household_aisle_v45", false))) {
+      const settings = await getSettings();
+      const shops = new Set([settings.preferred_shop || "tesco", ...Object.keys(settings.aisles_by_shop || {})]);
+      for (const row of await getAll("aisle_orders")) if (row.shop) shops.add(row.shop);
+      for (const shop of shops) await ensureHouseholdAisle(shop);
+      await setMeta("washing_household_aisle_v45", true);
+    }
+    return { added, installed: installed.size };
+  })().finally(() => { washingSeedRun = null; });
+  return washingSeedRun;
+}
+
 export async function exportAll(options = {}) {
   const data = {};
   for (const name of STORES) {
@@ -1231,6 +1310,7 @@ export function summariseSwipeResults(results, recipes = []) {
   const map = new Map();
   for (const r of results) {
     const live = byId.get(r.recipeId) || byTitle.get(String(r.title || "").trim().toLowerCase());
+    if (isWashing(live)) continue;
     const key = live ? live.id : "title:" + String(r.title || "").trim().toLowerCase();
     if (!map.has(key)) map.set(key, { key, recipeId: live ? live.id : "", title: live ? live.title : r.title, yes: 0, no: 0, offered: 0 });
     const row = map.get(key);
@@ -1267,7 +1347,8 @@ export async function saveChooseShortlist(list) {
 
 export async function addToChooseShortlist(ids) {
   const list = await getChooseShortlist();
-  return saveChooseShortlist({ ...list, ids: [...list.ids, ...ids] });
+  const washing = new Set((await getAll("recipes")).filter(isWashing).map((r) => r.id));
+  return saveChooseShortlist({ ...list, ids: [...list.ids, ...ids.filter((id) => !washing.has(id))] });
 }
 
 export async function removeFromChooseShortlist(id) {
@@ -1344,7 +1425,8 @@ export async function getSuggestionBatches() {
   return Array.isArray(v) ? v : [];
 }
 
-export async function addSuggestionBatch(batch) {
+export async function addSuggestionBatch(incoming) {
+  const batch = Array.isArray(incoming?.recipes) ? { ...incoming, recipes: incoming.recipes.filter((r) => !isWashing(r) && !(r && isWashing(r.recipe))) } : incoming;
   const all = await getSuggestionBatches();
   const next = [...all.filter((b) => b.batchId !== batch.batchId), batch];
   await setMeta(SUGGESTION_BATCHES_KEY, next);
@@ -1426,6 +1508,11 @@ function cleanTagList(list) {
 }
 
 function groupFieldsForSave(recipe, previous) {
+  if (isWashing(recipe)) return { groupMethods: [], groupTypes: [], groupTagsManual: true };
+  if (isWashing(previous) && recipe.groupTagsManual === false) {
+    const auto = autoGroupTags(recipe);
+    return { groupMethods: auto.methods, groupTypes: auto.types, groupTagsManual: false };
+  }
   const manual = recipe.groupTagsManual === true || Boolean(previous && previous.groupTagsManual);
   const given = Array.isArray(recipe.groupMethods) && Array.isArray(recipe.groupTypes);
   if (recipe.groupTagsManual === true && given) {
@@ -1529,6 +1616,21 @@ function rowHasAnything(row) {
 }
 
 async function saveDaySlots(weekStart, day, existing, slots) {
+  // v45: cleaning recipes can't be added to a meal plan. Entries already there are kept.
+  const before = rowSlots(existing || null);
+  const cleaned = { ...slots };
+  for (const s of MEAL_SLOTS) {
+    const entries = slots[s] || [];
+    const kept = [];
+    for (const e of entries) {
+      if (e && e.t === "r" && !(before[s] || []).some((b) => b.t === "r" && b.id === e.id)) {
+        if (isWashing(await getById("recipes", e.id))) continue;
+      }
+      kept.push(e);
+    }
+    cleaned[s] = kept;
+  }
+  slots = cleaned;
   const base = { ...(existing || {}), id: existing?.id || newId(), week_start: weekStart, day, notes: existing?.notes || "" };
   const row = writeDaySlots(base, slots);
   if (!rowHasAnything(row)) {

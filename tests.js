@@ -771,7 +771,7 @@ const overview = htmlForWeaningView(weaningJson, "overview");
 assert(/Ready for first foods/.test(overview) && /Stay in a sitting position/.test(overview), "overview shows ready signs");
 assert(/Foods to avoid/.test(overview) && /Allergens/.test(overview) && /Choking/.test(overview), "overview has quick links");
 const swSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(47, swSource), "service worker cache is djk-recipes-v20");
+assert(swIsVersion(48, swSource), "service worker cache is djk-recipes-v20");
 assert(swSource.includes("./data/weaning.json") && swSource.includes("./js/weaning.js"), "service worker precaches the weaning JSON and module");
 assert(WEANING_JSON_URL === "./data/weaning.json", "weaning JSON is a static app file");
 assert(storage.DEFAULT_TAGS.includes("baby friendly"), "recipes can be tagged baby friendly");
@@ -838,7 +838,7 @@ assert(stagesPresent.has("around-6-months") && stagesPresent.has("7-to-9-months"
 assert(weaningRecipes.recipes.some((r) => /porridge/i.test(r.title) && r.ageLabel === "7 to 9 months"), "includes a 7 to 9 month porridge");
 assert(weaningRecipes.recipes.some((r) => /bolognese/i.test(r.title) && r.ageLabel === "10 to 12 months"), "includes a 10 to 12 month bolognese");
 const swV9 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(47, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
+assert(swIsVersion(48, swV9) && swV9.includes("./data/weaning-recipes.json"), "service worker v11 precaches the weaning recipes JSON");
 
 await storage.openDb();
 const firstSeed = await storage.seedWeaningRecipes(weaningRecipes);
@@ -963,7 +963,7 @@ assert(savedOtg.kind === "onthego" && savedOtg.potSize === "2.8 L" && savedOtg.k
 const otgPrint = renderPrintHtml(savedOtg, { includeNotes: false });
 assert(/Pot 2.8 L/.test(otgPrint) && /Kit: fork/.test(otgPrint) && /Pressure: High 2 min \+ quick release/.test(otgPrint), "print/PDF includes pot, pressure and kit");
 const swV10 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-assert(swIsVersion(47, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
+assert(swIsVersion(48, swV10) && swV10.includes("./data/van-lunches.json"), "service worker v11 precaches the van lunches JSON");
 
 /* ===================================================================== */
 /* v11: Hello Fresh scanner                                              */
@@ -1242,7 +1242,7 @@ section("Hello Fresh exports carry the card photo");
 section("Hello Fresh service worker and offline");
 {
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(47, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
+  assert(swIsVersion(48, sw) && sw.includes("./js/hellofresh.js") && sw.includes("./js/layout.js") && sw.includes("./js/image-prep.js"), "v11 precaches the scanner modules");
   assert(sw.includes("cdn.jsdelivr.net") && sw.includes("tessdata.projectnaptha.com") && /djk-recipes-ocr/.test(sw), "Tesseract hosts are cached in their own cache");
   assert(/OCR_CACHE/.test(sw) && /!==\s*OCR_CACHE/.test(sw), "old-cache clean-up keeps the scanner cache");
   const ocr = readFileSync(new URL("./js/ocr.js", import.meta.url), "utf8");
@@ -1388,7 +1388,7 @@ section("v12 shopping names");
   await storage.deleteRecipe(rec.id);
 
   const sw12 = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(47, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
+  assert(swIsVersion(48, sw12) && sw12.includes("./js/shop-name.js"), "service worker v12 precaches shop-name.js");
   assert(aliasKey("Pork Shoulder Joint") === "pork shoulder joint", "alias key");
 }
 
@@ -1502,7 +1502,7 @@ section("v13 weaning foods, search and aisles");
   assert(sb.aisle === "bakery" && shoppingAisle("Sausage buns") === "bakery", "sausage buns added from a recipe go to bakery", sb.aisle);
 
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
-  assert(swIsVersion(47, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
+  assert(swIsVersion(48, sw) && sw.includes("./data/weaning.json"), "service worker cache is djk-recipes-v20 and precaches weaning data");
 }
 
 section("v13 multi-recipe bundle links");
@@ -1542,7 +1542,7 @@ section("v13 multi-recipe bundle links");
   assert(/kitNeeded: draft\.kitNeeded \|\| ""/.test(src) && /potSize: asOnTheGo \? \(draft\.potSize/.test(src) && /pressureRelease: draft\.pressureRelease/.test(src), "kitNeeded, potSize and pressureRelease are kept when saving");
   assert(/await openDraftFromParsed\(parsed, "share"\);/.test(src), "single-object bundles still open the draft editor");
   const swText = readFileSync("sw.js", "utf8");
-  assert(swIsVersion(47, swText), "service worker cache is djk-recipes-v20");
+  assert(swIsVersion(48, swText), "service worker cache is djk-recipes-v20");
 }
 
 // v14: the cache name is built from the shared version constant in js/version.js.
@@ -1569,7 +1569,7 @@ section("v15 weaning Foods tab and Guide search");
   const box = guide.indexOf('id="weaning-guide-search"');
   assert(box > 0 && box < guide.indexOf("weaning-disclaimer") && /placeholder="Type a food, e.g. carrot"/.test(guide), "Guide has the food search box at the very top, above the disclaimer");
   assert(/Now 50 foods with prepare, cook and serve tips/.test(guide), "Guide shows 'Now 50 foods with prepare, cook and serve tips'");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 section("v16 swipe yes/no links");
@@ -1840,7 +1840,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(src.includes("<h1>Choose and share</h1>") && src.includes(">Send</button>"), "title is 'Choose and share' and the button says 'Send'");
   assert(src.includes("Suggested for you") && src.includes("Replace mine with this") && src.includes("Keep both"), "Suggested for you and Compare actions exist");
   assert(src.includes("parsed.suggestions === true"), "suggestion batches can arrive by link");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 
@@ -1884,7 +1884,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   const lr = await import("./js/link-recover.js");
   const sw22 = await import("./js/swipe.js");
   const zlib22 = await import("node:zlib");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
   assert(readFileSync("sw.js", "utf8").includes("./js/link-recover.js"), "v22: link-recover.js is precached for offline");
   const link = readFileSync("fixtures/mariska-picks-link-cutoff.txt", "utf8").trim();
   const z = link.split("bundlez=")[1];
@@ -2240,7 +2240,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/state\.batchDrafts = recipes\.map\(\(parsed\) => \{\s*const draft = draftFromParsed\(parsed, "share"\);/.test(appSrc27), "v27: bundle batch review keeps each recipe's own type");
   assert(readFileSync("sw.js", "utf8").includes("./js/add-section.js"), "v27: service worker precaches add-section.js");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v27: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 
@@ -2364,7 +2364,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(/event\.data\.type === "SKIP_WAITING"\) self\.skipWaiting\(\)/.test(swSrc28) && swSrc28.includes("./js/plan-week.js"), "v28: service worker handles SKIP_WAITING and precaches plan-week.js");
   assert(/registration\.active \? undefined : self\.skipWaiting\(\)/.test(swSrc28), "v28: a new version waits for Refresh instead of taking over silently");
   assert(readFileSync("index.html", "utf8").includes("Built by DJK"), "v28: Built by DJK footer kept");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 // ---- v29: Plan location dropdown ----
@@ -3536,7 +3536,7 @@ section("v20 Choose and share, no limit, suggestions and similarity");
   assert(appSrc.includes("METHOD_NOTE") && cal.METHOD_NOTE === "Method amounts may still mention the original quantities.", "v41: method note");
   assert(appSrc.includes("cookTrim ?") && appSrc.includes("kcalShownIngredients(recipe, servings).map(convertIng)"), "v41: Cook mode shows session trimmed amounts");
   assert(swSrc.includes("./js/calories.js") && swSrc.includes("./data/kcal-uk.json"), "v41: calories.js and kcal-uk.json precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
   assert(/DB_VERSION = 4/.test(readFileSync("js/storage.js", "utf8")), "v41: IndexedDB version only raised additively (v42 meal_photos)");
 }
 
@@ -3651,7 +3651,7 @@ section("v42: meal photos");
   assert(appSrc.includes('id="backup-include-photos"') && appSrc.includes("Include meal photos (bigger file)"), "v42: backup tick box for meal photos");
   assert(/revokeObjectURL/.test(appSrc) && /revokeMealUrls\(\);\s*\n\s*const html = viewHtml\(route\);/.test(appSrc), "v42: object URLs revoked before the new render creates photo URLs");
   assert(swSrc.includes("./js/meal-photos.js"), "v42: meal-photos.js precached");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 section("v43: calorie coverage, pack sizes, fixes");
@@ -3737,7 +3737,7 @@ section("v43: calorie coverage, pack sizes, fixes");
   const appSrc = readFileSync("js/app.js", "utf8");
   assert(/function cookAmountHtml/.test(appSrc) && /cookAmountHtml\(ing\)/.test(appSrc), "v43: Cook mode hides blank amounts");
   assert(appSrc.includes('data-action="kcal-fix-open"') && appSrc.includes('id="kcal-fix-search"') && appSrc.includes("Or kcal for this line"), "v43: breakdown has Fix with a searchable picker and kcal entry");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "app version is 47");
 }
 
 section("v44: calorie mismatch fixes and bread defaults");
@@ -3803,7 +3803,7 @@ section("v44: calorie mismatch fixes and bread defaults");
   await storage.setMeta("kcal_fixes", {});
   const db = await storage.openDb();
   assert(db.version === 4, "v44: IndexedDB remains at version 4");
-  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 47, "v47: app version is 47");
+  assert(Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]) === 48, "v47: app version is 47");
 }
 
 {
@@ -4007,7 +4007,7 @@ section("v44: calorie mismatch fixes and bread defaults");
   assert(dup.added === 0 && !(await storage.getRecipe(id)) && (await storage.getRecipe(mine.id)).method === "My own recipe.", "v46: existing same-title laundry recipe is kept and not duplicated");
 
   const appVersion = Number((readFileSync("js/version.js","utf8").match(/APP_VERSION\s*=\s*(\d+)/)||[])[1]);
-  assert(appVersion === 47, "v47: app version is 47");
+  assert(appVersion === 48, "v47: app version is 47");
   assert((await storage.openDb()).version === 4, "v46: IndexedDB remains at version 4");
   await storage.importAll(original);
 }
@@ -4020,7 +4020,7 @@ section("v44: calorie mismatch fixes and bread defaults");
   const app47 = readFileSync("js/app.js", "utf8");
   const html47 = readFileSync("index.html", "utf8");
   const ver47 = Number((readFileSync("js/version.js", "utf8").match(/APP_VERSION\s*=\s*(\d+)/) || [])[1]);
-  assert(ver47 === 47, "v47: APP_VERSION is 47");
+  assert(ver47 === 48, "v47: APP_VERSION is 47");
   assert((await storage.openDb()).version === 4, "v47: IndexedDB remains at version 4 (no wipe)");
   assert(sw47.includes("./fonts/Fraunces.ttf") && sw47.includes("./fonts/Fraunces-Italic.ttf") && sw47.includes("./fonts/Inter.ttf"), "v47: local Fraunces and Inter fonts are precached in sw.js");
   for (const hex of ["#F6F0E4", "#1F3D2B", "#A9B89A", "#DCE2D1", "#D2452F", "#F3DE8A", "#222222", "#6B665C"]) {
@@ -4031,6 +4031,124 @@ section("v44: calorie mismatch fixes and bread defaults");
   assert(app47.includes("editorialHeroHtml") && app47.includes("editorialCardBlockHtml") && app47.includes("editorial-photo-cap"), "v47: editorial colour blocks and meal-photo hero caption exist");
   assert(html47.includes("Built by DJK"), "v47: Built by DJK footer is preserved");
   assert(!sw47.includes("redesign-mockup") && !app47.includes("porridge.jpg") && !app47.includes("traybake.jpg"), "v47: generated mockup photos are not shipped as recipe images");
+}
+
+
+// ---- v48: On-device 7-day meal planner & protein --------------------------
+{
+  const planner = await import("./js/planner.js");
+  const calories = await import("./js/calories.js");
+  const planWeek = await import("./js/plan-week.js");
+  const table = JSON.parse(readFileSync("data/kcal-uk.json", "utf8"));
+  const index = calories.buildIndex(table);
+  const ver48 = readFileSync("js/version.js", "utf8");
+  const sw48 = readFileSync("sw.js", "utf8");
+
+  assert(ver48.includes("self.APP_VERSION = 48;"), "v48: APP_VERSION is 48");
+  assert(sw48.includes("./js/planner.js"), "v48: sw.js precaches ./js/planner.js");
+
+  const missingProt = table.foods.filter((f) => typeof f.protein !== "number" || !Number.isFinite(f.protein) || f.protein < 0);
+  assert(missingProt.length === 0, "v48: every food in data/kcal-uk.json has numeric protein >= 0");
+  const salmon = index.byKey.get("salmon");
+  const oil = index.byKey.get("olive-oil");
+  assert(salmon && salmon.protein >= 18 && salmon.protein <= 25, "v48: CoFID salmon protein is ~20g/100g");
+  assert(oil && oil.protein === 0, "v48: CoFID olive oil protein is 0g/100g");
+
+  const est = calories.estimateRecipe([{ name: "Salmon", quantity: 400, unit: "g" }, { name: "Olive oil", quantity: 1, unit: "tbsp" }], 2, index);
+  assert(est.proteinCounted === 2 && est.proteinPerServing > 35 && est.proteinPerServing < 50, "v48: estimateRecipe computes protein per serving");
+
+  const estFix = calories.estimateRecipe([{ name: "Salmon", quantity: 400, unit: "g" }], 2, index, { [calories.fixKey("Salmon")]: { food: "salmon", grams: 200 } });
+  assert(Math.abs(estFix.proteinPerServing - est.proteinPerServing / 2) < 1.5, "v48: gram fix scales protein too");
+
+  const estKcalOnly = calories.estimateRecipe([{ name: "Salmon", quantity: 400, unit: "g" }], 2, index, { [calories.fixKey("Salmon")]: { kcal: 500 } });
+  assert(estKcalOnly.lines[0].protein === null, "v48: kcal-only fix does not invent protein");
+
+  const norm = planner.normalisePlannerSettings({ allergies: [], people: 3, diet: "vegetarian" });
+  assert(norm.allergies.includes("nuts") && norm.allergies.includes("honey"), "v48: nuts and honey are always locked on for the baby");
+  assert(norm.people === 3 && norm.diet === "vegetarian", "v48: normalisePlannerSettings preserves people and diet");
+
+  assert(planner.recipeViolatesAllergy({ title: "Satay chicken", ingredients: [{ name: "peanut butter" }] }, []) === "nuts", "v48: peanut butter blocked by always-on nuts rule");
+  assert(planner.recipeViolatesAllergy({ title: "Honey oats", ingredients: [{ name: "runny honey" }] }, []) === "honey", "v48: honey blocked by always-on honey rule");
+  assert(planner.recipeViolatesAllergy({ title: "Butternut squash soup", ingredients: [{ name: "butternut squash" }, { name: "coconut milk" }, { name: "nutmeg" }] }, []) === null, "v48: butternut/coconut/nutmeg do not false-positive as nuts");
+  assert(planner.recipeViolatesAllergy({ title: "Oat curry", ingredients: [{ name: "oat milk" }, { name: "butter beans" }, { name: "coconut cream" }] }, ["dairy"]) === null, "v48: dairy-free plant milks and butter beans allowed under dairy allergy");
+  assert(planner.recipeViolatesAllergy({ title: "Pasta bake", ingredients: [{ name: "spaghetti" }] }, ["gluten"]) === "gluten", "v48: gluten allergy excludes wheat pasta");
+
+  assert(planner.recipeViolatesDiet({ title: "Roast chicken", ingredients: [{ name: "chicken breast" }] }, "vegetarian") === true, "v48: vegetarian excludes chicken");
+  assert(planner.recipeViolatesDiet({ title: "Baked salmon", ingredients: [{ name: "salmon" }] }, "pescatarian") === false, "v48: pescatarian allows salmon");
+  assert(planner.recipeViolatesDiet({ title: "Roast chicken", ingredients: [{ name: "chicken" }] }, "pescatarian") === true, "v48: pescatarian excludes chicken");
+  assert(planner.recipeViolatesDiet({ title: "Mushroom pasta", ingredients: [{ name: "spaghetti" }, { name: "mushrooms" }] }, "low-carb") === true, "v48: low-carb excludes pasta");
+  assert(planner.recipeMatchesDislike({ title: "Mushroom pasta", ingredients: [{ name: "mushrooms" }] }, ["mushrooms"]) === "mushrooms", "v48: dislikes filter excludes mushrooms");
+
+  const pool = [
+    { id: "w1", title: "Kitchen spray", kind: "washing", ingredients: [{ name: "vinegar" }] },
+    { id: "v1", title: "Chicken and Chorizo Rice", kind: "onthego", ingredients: [{ name: "rice" }] },
+    { id: "s1", title: "Chicken stock", kind: "stock", ingredients: [{ name: "chicken" }] },
+    { id: "b1", title: "Porridge fingers", tags: ["weaning"], ingredients: [{ name: "oats" }] },
+    { id: "m1", title: "Blueberry porridge", kind: "meal", ingredients: [{ name: "oats" }, { name: "blueberries" }] },
+    { id: "d1", title: "Tomato soup", kind: "meal", ingredients: [{ name: "tomatoes" }] },
+  ];
+  const offB = planner.filterRecipesForPlanner(pool, { includeBabyMeals: false }, "breakfast");
+  assert(offB.length === 1 && offB[0].recipe.id === "m1", "v48: weaning recipes excluded from breakfast by default");
+  const onB = planner.filterRecipesForPlanner(pool, { includeBabyMeals: true }, "breakfast");
+  assert(onB.some((x) => x.recipe.id === "b1") && onB.some((x) => x.recipe.id === "m1"), "v48: weaning recipes offered for breakfast when includeBabyMeals is on");
+  const onD = planner.filterRecipesForPlanner(pool, { includeBabyMeals: true }, "dinner");
+  assert(!onD.some((x) => ["b1", "w1", "v1", "s1"].includes(x.recipe.id)), "v48: dinner excludes weaning, washing up, van lunches and stocks");
+
+  const spin1 = { id: "sp1", title: "Spinach and chickpea curry", servings: 4, ingredients: [{ name: "spinach", quantity: 100, unit: "g" }, { name: "coconut milk", quantity: 200, unit: "ml" }] };
+  const spin2 = { id: "sp2", title: "Creamy spinach pasta", servings: 4, ingredients: [{ name: "spinach", quantity: 100, unit: "g" }, { name: "pasta", quantity: 300, unit: "g" }] };
+  const plain = { id: "pl1", title: "Plain tomato rice", servings: 4, ingredients: [{ name: "rice", quantity: 300, unit: "g" }] };
+  const resL = planner.generateWeekPlan({
+    recipes: [spin1, spin2, plain],
+    settings: { people: 4, meals: { breakfast: false, lunch: false, dinner: true }, maxMinutes: 60 },
+    table: index,
+    seed: 1,
+  });
+  assert(resL.leftoversUsed >= 1, "v48: leftover ingredient reuse tracks part-used UK supermarket packs");
+  const badges = planner.DAYS.flatMap((d) => resL.days[d].dinner.flatMap((e) => e.usesUp || []));
+  assert(badges.some((b) => /spinach|coconut milk/i.test(b.label) && /from (Mon|Tue|Wed|Thu|Fri|Sat)/i.test(b.label)), "v48: leftover badge names ingredient and earlier day");
+
+  const tiny = [
+    { id: "br1", title: "Blueberry porridge", servings: 2, ingredients: [{ name: "oats", quantity: 100, unit: "g" }] },
+    { id: "br2", title: "Scrambled eggs on toast", servings: 2, ingredients: [{ name: "eggs", quantity: 4, unit: "" }] },
+  ];
+  const resGap = planner.generateWeekPlan({
+    recipes: tiny,
+    settings: { people: 2, meals: { breakfast: true, lunch: false, dinner: true } },
+    table: index,
+  });
+  assert(resGap.notes.some((n) => /Only 2 breakfasts match your settings/i.test(n)), "v48: honest gap note when few breakfasts match");
+  assert(resGap.notes.some((n) => /No dinners in your library match your settings/i.test(n)) && resGap.days.Monday.dinner.length === 0, "v48: never invents recipes when none match");
+
+  const recs = [
+    { id: "r1", title: "Chicken curry", servings: 4, ingredients: [{ name: "chicken breast", quantity: 500, unit: "g" }] },
+    { id: "r2", title: "Beef chilli", servings: 4, ingredients: [{ name: "lean beef mince", quantity: 500, unit: "g" }] },
+    { id: "r3", title: "Salmon traybake", servings: 4, ingredients: [{ name: "salmon", quantity: 500, unit: "g" }] },
+  ];
+  const resProt = planner.generateWeekPlan({
+    recipes: recs,
+    settings: { people: 4, meals: { breakfast: false, lunch: false, dinner: true } },
+    table: index,
+    existingSlotsByDay: {
+      Monday: { breakfast: [], lunch: [], dinner: [{ t: "r", id: "r1", locked: true, portions: 2 }] },
+      Tuesday: { breakfast: [], lunch: [], dinner: [{ t: "m", text: "Takeaway", manual: true }] },
+    },
+    keepProtected: true,
+  });
+  assert(resProt.days.Monday.dinner[0].id === "r1" && resProt.days.Monday.dinner[0].locked === true, "v48: locked meal preserved on generate");
+  assert(resProt.days.Tuesday.dinner[0].text === "Takeaway" && resProt.days.Tuesday.dinner[0].manual === true, "v48: manual meal preserved on generate");
+
+  const alts = planner.rankedAlternatives({ day: "Monday", slot: "dinner", excludeIds: ["r1"], existingSlotsByDay: resProt.days, recipes: recs, settings: { people: 4 }, table: index });
+  assert(alts.length === 2 && !alts.some((a) => a.recipe.id === "r1"), "v48: rankedAlternatives excludes current recipe");
+
+  const metaRow = planWeek.writeDaySlots({ id: "p1", week_start: "2027-01-04", day: "Monday" }, {
+    breakfast: [],
+    lunch: [],
+    dinner: [{ t: "r", id: "r1", portions: 6, locked: true, usesUp: [{ food: "spinach", label: "½ bag spinach from Mon", fromDay: "Monday" }] }],
+  });
+  const readMeta = planWeek.readDaySlots(metaRow, (r) => (r.recipe_id ? [r.recipe_id] : []));
+  assert(readMeta.dinner[0].portions === 6 && readMeta.dinner[0].locked === true && readMeta.dinner[0].usesUp.length === 1, "v48: plan-week round-trips portions, locked and usesUp");
+  const scaled = planner.scaleIngredientsForPortions({ title: "Soup", servings: 4, ingredients: [{ name: "onion", quantity: 2, unit: "" }] }, 6);
+  assert(scaled[0].quantity === 3 && scaled[0].sourceTitle === "Soup", "v48: scaleIngredientsForPortions scales quantities for shopping list");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

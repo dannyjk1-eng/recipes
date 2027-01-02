@@ -748,6 +748,8 @@ export function estimateRecipe(ingredients, servings, table, fixes = null) {
   const index = table && table.byKey ? table : buildIndex(table);
   const lines = [];
   let total = 0;
+  let totalProtein = 0;
+  let proteinCounted = 0;
   let counted = 0;
   let notCounted = 0;
   (ingredients || []).forEach((ing, i) => {
@@ -759,7 +761,7 @@ export function estimateRecipe(ingredients, servings, table, fixes = null) {
       const kcal = Number(fix.kcal) * fixScale(ing, fix);
       counted += 1;
       total += kcal;
-      lines.push({ index: i, ing, label, food: null, grams: null, kcal, counted: true, basis: "your kcal", fixed: true });
+      lines.push({ index: i, ing, label, food: null, grams: null, kcal, protein: null, counted: true, basis: "your kcal", fixed: true });
       return;
     }
     let food = null;
@@ -771,7 +773,7 @@ export function estimateRecipe(ingredients, servings, table, fixes = null) {
     const fixedFood = Boolean(fix && fix.food && food && fix.food === food.key);
     if (!food) {
       notCounted += 1;
-      lines.push({ index: i, ing, label, food: null, grams: null, kcal: null, counted: false, reason: "not in the calorie table" });
+      lines.push({ index: i, ing, label, food: null, grams: null, kcal: null, protein: null, counted: false, reason: "not in the calorie table" });
       return;
     }
     let g;
@@ -783,21 +785,34 @@ export function estimateRecipe(ingredients, servings, table, fixes = null) {
     }
     if (g.grams == null) {
       notCounted += 1;
-      lines.push({ index: i, ing, label, food, grams: null, kcal: null, counted: false, reason: g.reason, fixed: fixedFood });
+      lines.push({ index: i, ing, label, food, grams: null, kcal: null, protein: null, counted: false, reason: g.reason, fixed: fixedFood });
       return;
     }
     let kcal = (g.grams * (Number(food.kcal) || 0)) / 100;
+    let protein = food.protein != null && Number.isFinite(Number(food.protein))
+      ? (g.grams * Number(food.protein)) / 100
+      : null;
     // Water, salt, pepper, herbs and spices count as ~0 when small.
-    if (food.tier === "zero") kcal = 0;
+    if (food.tier === "zero") {
+      kcal = 0;
+      if (protein != null) protein = 0;
+    }
     counted += 1;
     total += kcal;
-    lines.push({ index: i, ing, label, food, grams: g.grams, kcal, counted: true, basis: g.basis, assumed: g.assumed || "", fixed: fixedFood || g.basis === "your amount" });
+    if (protein != null) {
+      totalProtein += protein;
+      proteinCounted += 1;
+    }
+    lines.push({ index: i, ing, label, food, grams: g.grams, kcal, protein, counted: true, basis: g.basis, assumed: g.assumed || "", fixed: fixedFood || g.basis === "your amount" });
   });
   const n = counted + notCounted;
   const s = Number(servings) > 0 ? Number(servings) : 1;
   return {
     lines,
     totalKcal: total,
+    totalProtein,
+    proteinPerServing: totalProtein / s,
+    proteinCounted,
     servings: s,
     perServing: total / s,
     counted,
@@ -809,6 +824,10 @@ export function estimateRecipe(ingredients, servings, table, fixes = null) {
 }
 
 export function roundKcal(n) {
+  return Math.round(Number(n) || 0);
+}
+
+export function roundProtein(n) {
   return Math.round(Number(n) || 0);
 }
 

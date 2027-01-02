@@ -2172,3 +2172,400 @@ input[type="text"]:focus, input[type="search"]:focus, input[type="url"]:focus, i
 @media print {
   .app-shell, .tabbar, .site-footer { display: none !important; }
 }
+
+/* ---- v48: Seven-day meal planner & setup (editorial design system) ---- */
+
+.plan-gen-bar {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.plan-gen-bar .btn {
+  flex: 1;
+  text-align: center;
+}
+
+.plan-leftover-summary {
+  background: #F3DE8A;
+  color: #1F3D2B;
+  border-left: 3px solid #1F3D2B;
+  border-radius: 0 14px 0 0;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+
+.plan-gap-notes {
+  background: #FBF7EF;
+  border: 1px solid rgba(31, 61, 43, 0.25);
+  border-left: 3px solid #D2452F;
+  border-radius: 0 12px 0 0;
+  padding: 9px 12px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #222222;
+}
+.plan-gap-notes p {
+  margin: 0 0 4px;
+}
+.plan-gap-notes p:last-child {
+  margin-bottom: 0;
+}
+
+.plan-day-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.plan-day-regen,
+.plan-regen-link {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1F3D2B;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.plan-day-head-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.plan-recipe-row.is-editorial-meal {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.plan-recipe-row.is-editorial-meal:last-child {
+  border-bottom: 0;
+}
+.plan-meal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.plan-meal-top .plan-recipe-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.2;
+  color: #1F3D2B;
+}
+.plan-meal-top-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.plan-lock-btn {
+  border: 1px solid var(--border);
+  background: #F6F0E4;
+  color: #222222;
+  border-radius: 999px;
+  min-width: 30px;
+  height: 30px;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+.plan-lock-btn.is-locked {
+  background: #F3DE8A;
+  border-color: #1F3D2B;
+}
+
+.plan-uses-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plan-uses-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #F3DE8A;
+  color: #1F3D2B;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 0 12px 0 0;
+}
+
+.plan-meal-meta {
+  font-size: 12.5px;
+  color: #6B665C;
+  font-weight: 500;
+}
+
+.plan-meal-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+.plan-meal-spacer {
+  flex: 1;
+}
+.plan-portion-step {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid #1F3D2B;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #FBF7EF;
+}
+.plan-step-btn {
+  border: 0;
+  background: transparent;
+  color: #1F3D2B;
+  font-weight: 700;
+  font-size: 15px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.plan-step-num {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 800;
+  font-size: 14px;
+  min-width: 22px;
+  text-align: center;
+  color: #1F3D2B;
+}
+
+.plan-day-totals {
+  margin-top: 16px;
+  border-top: 2px solid #1F3D2B;
+  padding-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-day-totals small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6B665C;
+  font-weight: 700;
+}
+.plan-day-totals b {
+  display: block;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 800;
+  font-size: 20px;
+  color: #222222;
+}
+
+/* Planner setup screen (#/plan/setup, styled like 03-plan-setup mockup) */
+.plan-setup-page {
+  padding-bottom: 16px;
+}
+.plan-setup-back {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1F3D2B;
+  text-decoration: none;
+  margin-top: 4px;
+}
+.plan-setup-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: #222222;
+  margin: 6px 0 0;
+}
+.plan-setup-desc {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  color: #6B665C;
+}
+.setup-field {
+  padding: 18px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.setup-field.is-last {
+  border-bottom: 0;
+}
+.setup-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.setup-num {
+  font-family: "Fraunces", Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  color: #D2452F;
+  font-size: 14px;
+  margin-right: 8px;
+}
+.setup-field h2 {
+  display: inline;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  color: #222222;
+}
+.setup-val {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 800;
+  font-size: 20px;
+  color: #1F3D2B;
+  white-space: nowrap;
+}
+.setup-bigstep {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.setup-circle {
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid #1F3D2B;
+  border-radius: 50%;
+  background: transparent;
+  color: #1F3D2B;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.setup-circle.is-fill {
+  background: #1F3D2B;
+  color: #F6F0E4;
+}
+.setup-bignum {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 800;
+  font-size: 42px;
+  line-height: 1;
+  min-width: 38px;
+  text-align: center;
+  color: #222222;
+}
+.setup-bigstep small {
+  color: #6B665C;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.setup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.setup-chips .chip.is-locked {
+  cursor: default;
+  opacity: 0.95;
+}
+.setup-chips .chip.is-outline {
+  background: transparent;
+  border: 1.5px solid #1F3D2B;
+  color: #1F3D2B;
+}
+.setup-inline-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.setup-inline-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #FBF7EF;
+  font-size: 14px;
+}
+.setup-baby-note {
+  margin-top: 12px;
+  background: #F3DE8A;
+  color: #1F3D2B;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 0 14px 0 0;
+  display: inline-block;
+}
+.setup-range {
+  width: 100%;
+  margin-top: 14px;
+  accent-color: #1F3D2B;
+}
+.setup-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #6B665C;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.setup-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+.setup-check {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.setup-meals-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 12px;
+  border: 1.5px solid #1F3D2B;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.setup-meal-btn {
+  border: 0;
+  border-right: 1px solid rgba(31, 61, 43, 0.25);
+  background: transparent;
+  color: #1F3D2B;
+  padding: 10px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.setup-meal-btn:last-child {
+  border-right: 0;
+}
+.setup-meal-btn.is-on {
+  background: #1F3D2B;
+  color: #F6F0E4;
+}
+.setup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.setup-actions .btn {
+  width: 100%;
+  text-align: center;
+}
+
+.plan-grid-single .plan-day-title-row { display: none; }

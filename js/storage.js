@@ -1645,11 +1645,20 @@ const slotName = (slot) => (MEAL_SLOTS.includes(slot) ? slot : "dinner");
 
 function entryFrom(entry) {
   if (!entry) return null;
+  let base = null;
   if (entry.t === "m" || entry.text != null) {
     const text = cleanMealText(entry.text);
-    return text ? { t: "m", text } : null;
+    if (text) base = { t: "m", text };
+  } else if (entry.id) {
+    base = { t: "r", id: String(entry.id) };
   }
-  return entry.id ? { t: "r", id: String(entry.id) } : null;
+  if (!base) return null;
+  const port = Number(entry.portions);
+  if (Number.isFinite(port) && port >= 1 && port <= 20) base.portions = Math.round(port);
+  if (entry.locked === true) base.locked = true;
+  if (entry.manual === true) base.manual = true;
+  if (Array.isArray(entry.usesUp) && entry.usesUp.length) base.usesUp = entry.usesUp;
+  return base;
 }
 
 /** Add a recipe ({id}) or typed meal ({text}) to a slot. The same recipe isn't added twice to one slot. */
@@ -1763,4 +1772,31 @@ export async function moveListItemsToAisle(ids, aisle, names = []) {
   }
   if (moved.length) await rememberAisle(rememberNames, aisle);
   return moved;
+}
+
+/* ---- v48: Meal planner settings & per-meal slot metadata (stored in meta so backups include them) ---- */
+
+export const PLANNER_SETTINGS_META = "planner_settings";
+
+export async function getPlannerSettings() {
+  return (await getMeta(PLANNER_SETTINGS_META, null)) || null;
+}
+
+export async function savePlannerSettings(settings) {
+  await setMeta(PLANNER_SETTINGS_META, settings || null);
+  return settings;
+}
+
+/** Patch portions / locked / manual / usesUp on a single slot entry. */
+export async function patchSlotEntry(weekStart, day, slot, index, patch) {
+  const s = slotName(slot);
+  const existing = await dayRow(weekStart, day);
+  if (!existing) return null;
+  const slots = rowSlots(existing);
+  if (index < 0 || index >= slots[s].length) return existing;
+  const cur = { ...slots[s][index], ...(patch || {}) };
+  if (cur.locked === false) delete cur.locked;
+  if (cur.manual === false) delete cur.manual;
+  slots[s] = slots[s].map((x, i) => (i === index ? entryFrom(cur) : x)).filter(Boolean);
+  return saveDaySlots(weekStart, day, existing, slots);
 }

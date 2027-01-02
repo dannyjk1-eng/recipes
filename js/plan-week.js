@@ -218,13 +218,44 @@ export function cleanMealText(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
+function cleanUsesUp(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const label = String(item.label || "").trim().slice(0, 80);
+    if (!label) continue;
+    out.push({
+      food: String(item.food || "").trim().slice(0, 60),
+      label,
+      fromDay: String(item.fromDay || "").trim().slice(0, 16),
+    });
+    if (out.length >= 4) break;
+  }
+  return out.length ? out : null;
+}
+
+function attachMeta(base, e) {
+  const port = Number(e.portions);
+  if (Number.isFinite(port) && port >= 1 && port <= 20) base.portions = Math.round(port);
+  if (e.locked === true) base.locked = true;
+  if (e.manual === true) base.manual = true;
+  const uses = cleanUsesUp(e.usesUp);
+  if (uses) base.usesUp = uses;
+  return base;
+}
+
+function hasEntryMeta(e) {
+  return Boolean(e && (e.portions != null || e.locked || e.manual || (Array.isArray(e.usesUp) && e.usesUp.length)));
+}
+
 function cleanEntry(e) {
   if (!e || typeof e !== "object") return null;
   if (e.t === "m") {
     const text = cleanMealText(e.text);
-    return text ? { t: "m", text } : null;
+    return text ? attachMeta({ t: "m", text }, e) : null;
   }
-  if (e.t === "r" && typeof e.id === "string" && e.id) return { t: "r", id: e.id };
+  if (e.t === "r" && typeof e.id === "string" && e.id) return attachMeta({ t: "r", id: e.id }, e);
   return null;
 }
 
@@ -263,7 +294,7 @@ export function writeDaySlots(row, slots) {
   if (dinnerIds.length > 1) next.recipe_ids = dinnerIds;
   else delete next.recipe_ids;
   if (!dinnerIds.length) next.notes = "";
-  if (clean.breakfast.length || clean.lunch.length || clean.dinner.some((e) => e.t === "m")) next.slots = clean;
+  if (clean.breakfast.length || clean.lunch.length || clean.dinner.some((e) => e.t === "m" || hasEntryMeta(e))) next.slots = clean;
   else delete next.slots;
   return next;
 }

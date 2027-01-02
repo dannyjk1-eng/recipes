@@ -25,6 +25,7 @@ import * as savedItems from "./saved-items.js";
 import * as cookTimers from "./cook-timers.js";
 import * as calories from "./calories.js";
 import * as mealPhotos from "./meal-photos.js";
+import * as planner from "./planner.js";
 import { isWashing, withoutWashing, WASHING_SUBTYPES, washingSubtype, washingLabel, washingYield, washingQuantity, washingMatches, washingShopName } from "./washing-up.js";
 
 const DEFAULT_TAG_NAMES = storage.DEFAULT_TAGS;
@@ -298,6 +299,7 @@ async function refresh() {
   try { state.planReplies = await storage.getPlanReplies(); } catch { state.planReplies = state.planReplies || {}; }
   // v43: saved calorie fixes.
   try { state.kcalFixes = calories.cleanFixes(await storage.getMeta("kcal_fixes", {})); } catch { state.kcalFixes = state.kcalFixes || {}; }
+  try { state.plannerSettings = planner.normalisePlannerSettings(await storage.getPlannerSettings()); } catch { state.plannerSettings = state.plannerSettings || planner.normalisePlannerSettings(null); }
 }
 
 let swipeLeaveAllowed = false;
@@ -567,7 +569,7 @@ function viewHtml(route) {
     case "swipe":
     case "s": return swipe.swipeViewHtml(state.swipe, { canShare: canShareText() });
     case "hellofresh": return hellofreshScanView();
-    case "plan": return route.id === "shared" ? sharedPlanView() : planView(route.params);
+    case "plan": return route.id === "shared" ? sharedPlanView() : route.id === "setup" ? planSetupView() : planView(route.params);
     case "picks": return picksHistoryView();
     case "favourites": return favouritesView();
     case "choose": return route.id === "add" ? chooseAddView() : route.id === "compare" ? compareView() : route.id === "suggestion" ? suggestionView(route.extra) : chooseView();
@@ -2073,7 +2075,7 @@ function kcalPanelHtml(recipe, info, servings, shownIngredients) {
   const breakdown = open ? `
       <div class="kcal-breakdown" id="kcal-breakdown">
         <ul class="kcal-lines">${rows}</ul>
-        <p class="kcal-total">Total ≈ ${calories.roundKcal(est.totalKcal)} kcal (estimate)${info.kind === "base" ? "" : ` · Serves ${escapeHtml(servings)}`}</p>
+        <p class="kcal-total">Total ≈ ${calories.roundKcal(est.totalKcal)} kcal${est.proteinCounted > 0 ? ` · ≈ ${calories.roundProtein(est.totalProtein)} g protein` : ""} (estimate)${info.kind === "base" ? "" : ` · Serves ${escapeHtml(servings)}`}</p>
         ${nc}
         ${conf}
         ${kcalFixPanelHtml(recipe, shownIngredients)}
@@ -2091,7 +2093,7 @@ function kcalPanelHtml(recipe, info, servings, shownIngredients) {
       ${kcalResultHtml(recipe, info, servings)}`;
   return `
     <section class="kcal-panel card" id="kcal-panel" aria-label="Calorie estimate">
-      <p class="kcal-estimate">≈ ${calories.roundKcal(perValue)} kcal ${perLabel} <span class="muted">(estimate)</span></p>
+      <p class="kcal-estimate">≈ ${calories.roundKcal(perValue)} kcal ${perLabel}${est.proteinCounted > 0 ? ` · ≈ ${calories.roundProtein(est.proteinPerServing)} g protein ${perLabel}` : ""} <span class="muted">(estimate)</span></p>
       ${trim ? `<p class="kcal-trim-note">Showing lighter amounts for a target of ${escapeHtml(trim.target)} kcal per person (estimate). <button type="button" class="link-btn" data-action="kcal-back-original" data-id="${escapeHtml(recipe.id)}">Back to original</button></p>` : ""}
       <button type="button" class="link-btn kcal-toggle" data-action="kcal-toggle" data-id="${escapeHtml(recipe.id)}" aria-expanded="${open ? "true" : "false"}" aria-controls="kcal-breakdown">${open ? "Hide how this is worked out" : "How is this worked out?"}</button>
       ${breakdown}
@@ -3956,8 +3958,15 @@ async function saveSharedPlan() {
 /* ---- v30: several recipes per day on Plan ---- */
 /** Recipes planned on a day row, in order (older rows have a single recipe_id). */
 function dayRecipes(meal) {
-  // v34: recipes from breakfast, lunch and dinner (typed meals are labels only).
-  return planWeek.slotRecipeIds(storage.rowSlots(meal)).map((id) => state.recipes.find((r) => r.id === id)).filter(Boolean);
+  // v34/v48: recipes from breakfast, lunch and dinner, preserving per-meal planned portions.
+  const slots = storage.rowSlots(meal);
+  const entries = planWeek.MEAL_SLOTS.flatMap((slot) => (slots[slot] || []).filter((e) => e.t === "r"));
+  return planWeek.slotRecipeIds(storage.rowSlots(meal)).map((id, idx) => {
+    const r = state.recipes.find((x) => x.id === id);
+    if (!r) return null;
+    const p = entries[idx] && entries[idx].id === id ? entries[idx].portions : null;
+    return p ? { ...r, _planPortions: p } : r;
+  }).filter(Boolean);
 }
 function dayHasAnything(meal) {
   return Boolean(meal && planWeek.slotHasEntries(storage.rowSlots(meal)));
@@ -4184,6 +4193,40 @@ function updatePlanSearch(box) {
   let heading = "";
   if (text.trim()) {
     items = planSearch.searchPlanRecipes(pool, text);
+  } else if (box.hasAttribute("data-index") && state.planPick && state.planPick.mode === "swap") {
+    const day = box.getAttribute("data-day");
+    const slot = slotOf(box.getAttribute("data-slot"));
+    const curRows = state._meals || [];
+    const existingByDay = Object.fromEntries(DAYS.map((d) => [d, storage.rowSlots(curRows.find((m) => m.day === d))]));
+    const curSlot = existingByDay[day]?.[slot] || [];
+    const curEntry = curSlot[Number(box.getAttribute("data-index"))];
+    const ranked = planner.rankedAlternatives({
+      day,
+      slot,
+      excludeIds: curEntry && curEntry.t === "r" ? [curEntry.id] : [],
+      existingSlotsByDay: existingByDay,
+      recipes: state.recipes || [],
+      settings: plannerSettings(),
+      table: state.kcalTable,
+      fixes: state.kcalFixes,
+      limit: 10,
+    });
+    if (ranked.length) {
+      heading = "Suggested swaps";
+      items = ranked.map((r) => {
+        const parts = [];
+        if (r.kcalPerServing != null) parts.push(`≈ ${r.kcalPerServing} kcal`);
+        if (r.proteinPerServing != null) parts.push(`${r.proteinPerServing} g protein`);
+        if (r.usesUp && r.usesUp.length) parts.push(`Uses up ${r.usesUp[0].label}`);
+        return { recipe: r.recipe, detail: parts.join(" · "), source: "ranked" };
+      });
+    } else {
+      const rows = state._planSearchRows || state._meals || [];
+      const recent = planSearch.recentPlannedIds(rows, storage.rowSlots, mondayIso());
+      const short = planSearch.planShortcuts(pool, recent, planSearchFavourites());
+      items = short.items;
+      heading = short.heading;
+    }
   } else {
     const rows = state._planSearchRows || state._meals || [];
     const recent = planSearch.recentPlannedIds(rows, storage.rowSlots, mondayIso());
@@ -4320,7 +4363,7 @@ async function commitPlanSearch(box, choice) {
     const slot = slotOf(box.getAttribute("data-slot"));
     const pick = state.planPick;
     const swapping = box.hasAttribute("data-index") && pick && pick.mode === "swap";
-    const entry = choice.type === "recipe" ? { id: choice.id } : { text: planWeek.cleanMealText(choice.text) };
+    const entry = choice.type === "recipe" ? { id: choice.id, manual: true, portions: plannerSettings().people } : { text: planWeek.cleanMealText(choice.text), manual: true };
     closePlanSearch(box);
     const input = box.querySelector(".plan-search-input");
     if (input) input.blur();
@@ -4593,31 +4636,242 @@ function onPlanSearchViewportResize() {
 if (window.visualViewport) window.visualViewport.addEventListener("resize", onPlanSearchViewportResize);
 window.addEventListener("resize", onPlanSearchViewportResize);
 
+
+function plannerSettings() {
+  return planner.normalisePlannerSettings(state.plannerSettings || null);
+}
+
+function planSetupDraft() {
+  if (!state.planSetupDraft) state.planSetupDraft = planner.normalisePlannerSettings(state.plannerSettings || null);
+  return state.planSetupDraft;
+}
+
+function recipeQuickNutrition(recipe) {
+  if (!recipe || !state.kcalTable) return null;
+  const est = calories.estimateRecipe(recipe.ingredients || [], recipe.servings || 4, state.kcalTable, state.kcalFixes || null);
+  if (!est || !est.counted) return null;
+  return {
+    kcal: calories.roundKcal(est.perServing),
+    protein: est.proteinCounted > 0 ? calories.roundProtein(est.proteinPerServing) : null,
+  };
+}
+
+function planDayTotals(slots) {
+  let kcal = 0;
+  let protein = 0;
+  let meals = 0;
+  let hasKcal = false;
+  let hasProtein = false;
+  for (const slot of planWeek.MEAL_SLOTS) {
+    for (const e of slots[slot] || []) {
+      meals += 1;
+      if (e.t !== "r") continue;
+      const r = state.recipes.find((x) => x.id === e.id);
+      const nut = recipeQuickNutrition(r);
+      if (nut) {
+        kcal += nut.kcal;
+        hasKcal = true;
+        if (nut.protein != null) { protein += nut.protein; hasProtein = true; }
+      }
+    }
+  }
+  return { kcal, protein, meals, hasKcal, hasProtein };
+}
+
+function planSetupView() {
+  const d = planSetupDraft();
+  const customAllergies = d.allergies.filter((a) => !planner.BUILTIN_ALLERGIES.some((b) => b.id === a.toLowerCase()));
+  const minLabel = d.maxMinutes <= 0 ? "No limit" : (d.maxMinutes >= 120 ? `${Math.round(d.maxMinutes / 60 * 10) / 10} hr` : `${d.maxMinutes} min`);
+  return `
+    <div class="plan-setup-page">
+      <a class="plan-setup-back" href="#/plan">← This week</a>
+      <p class="editorial-kicker" style="margin-top:14px">Planner preferences</p>
+      <h1 class="plan-setup-title">Set the<br>table.</h1>
+      <p class="plan-setup-desc">Tell us who you're cooking for and what suits them. We'll plan the week on your device using your own recipes.</p>
+      ${flashHtml()}
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">01</span><h2>People in the household</h2></div></div>
+        <div class="setup-bigstep">
+          <button type="button" class="setup-circle" data-action="setup-people" data-delta="-1" aria-label="Fewer people">−</button>
+          <span class="setup-bignum" id="setup-people-val">${d.people}</span>
+          <button type="button" class="setup-circle is-fill" data-action="setup-people" data-delta="1" aria-label="More people">+</button>
+          <small>Default portions<br>per meal</small>
+        </div>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">02</span><h2>Diet</h2></div></div>
+        <div class="setup-chips">
+          ${planner.DIET_OPTIONS.map((opt) => `<button type="button" class="chip${d.diet === opt.id ? " active" : ""}" data-action="setup-diet" data-diet="${opt.id}" aria-pressed="${d.diet === opt.id}">${escapeHtml(opt.label)}</button>`).join("")}
+        </div>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">03</span><h2>Allergies &amp; intolerances</h2></div></div>
+        <div class="setup-chips">
+          ${planner.BUILTIN_ALLERGIES.map((al) => {
+            const on = d.allergies.includes(al.id);
+            return al.locked
+              ? `<span class="chip active is-locked" aria-label="${escapeHtml(al.label)} (always on for baby)">${escapeHtml(al.label)} 🔒</span>`
+              : `<button type="button" class="chip${on ? " active" : ""}" data-action="setup-allergy" data-allergy="${al.id}" aria-pressed="${on}">${escapeHtml(al.label)}${on ? " ✕" : ""}</button>`;
+          }).join("")}
+          ${customAllergies.map((al) => `<button type="button" class="chip active" data-action="setup-allergy-remove" data-allergy="${escapeHtml(al)}">${escapeHtml(al)} ✕</button>`).join("")}
+        </div>
+        <form class="setup-inline-add" data-form="setup-add-allergy">
+          <input type="text" name="allergy" maxlength="40" placeholder="Add another allergy or intolerance" aria-label="Add another allergy">
+          <button type="submit" class="btn btn-small">+ Add</button>
+        </form>
+        <div class="setup-baby-note">No nuts and no honey are always on for the baby.</div>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">04</span><h2>Dislikes</h2></div></div>
+        <div class="setup-chips">
+          ${d.dislikes.map((item) => `<button type="button" class="chip is-outline" data-action="setup-dislike-remove" data-dislike="${escapeHtml(item)}">${escapeHtml(item)} ✕</button>`).join("") || `<span class="muted">None added yet.</span>`}
+        </div>
+        <form class="setup-inline-add" data-form="setup-add-dislike">
+          <input type="text" name="dislike" maxlength="40" placeholder="e.g. mushrooms, olives" aria-label="Add a disliked food">
+          <button type="submit" class="btn btn-small">+ Add a dislike</button>
+        </form>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">05</span><h2>Max cooking time</h2></div><span class="setup-val" id="setup-time-val">${escapeHtml(minLabel)}</span></div>
+        <input type="range" class="setup-range" id="setup-max-minutes" min="15" max="120" step="5" value="${d.maxMinutes <= 0 ? 120 : Math.min(120, d.maxMinutes)}" aria-label="Preferred maximum cooking time">
+        <div class="setup-ticks"><span>15 min</span><span>2 hr</span></div>
+        <label class="ingredient-line setup-check"><input type="checkbox" id="setup-no-time-limit" ${d.maxMinutes <= 0 ? "checked" : ""}> <span>No cooking time limit</span></label>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">06</span><h2>Calorie target</h2></div><span class="setup-val" id="setup-kcal-val">${d.kcalTarget.toLocaleString("en-GB")} kcal</span></div>
+        <input type="range" class="setup-range" id="setup-kcal-target" min="1200" max="3000" step="50" value="${d.kcalTarget}" aria-label="Daily calorie target">
+        <div class="setup-ticks"><span>1,200</span><span>3,000</span></div>
+        <p class="muted setup-sub">Per adult, per day</p>
+      </section>
+
+      <section class="setup-field">
+        <div class="setup-field-head"><div><span class="setup-num">07</span><h2>Protein target</h2></div><span class="setup-val" id="setup-protein-val">${d.proteinTarget} g</span></div>
+        <input type="range" class="setup-range" id="setup-protein-target" min="40" max="180" step="5" value="${d.proteinTarget}" aria-label="Daily protein target">
+        <div class="setup-ticks"><span>40 g</span><span>180 g</span></div>
+        <p class="muted setup-sub">Per adult, per day</p>
+      </section>
+
+      <section class="setup-field is-last">
+        <div class="setup-field-head"><div><span class="setup-num">08</span><h2>Meals per day</h2></div></div>
+        <div class="setup-meals-seg" role="group" aria-label="Meals to plan">
+          ${["breakfast", "lunch", "dinner"].map((slot) => `<button type="button" class="setup-meal-btn${d.meals[slot] ? " is-on" : ""}" data-action="setup-meal-toggle" data-slot="${slot}" aria-pressed="${d.meals[slot]}">${planWeek.SLOT_LABEL[slot]}</button>`).join("")}
+        </div>
+        <label class="ingredient-line setup-check"><input type="checkbox" id="setup-include-baby" ${d.includeBabyMeals ? "checked" : ""}> <span>Include baby meals (breakfast only)</span></label>
+      </section>
+
+      <div class="setup-actions">
+        <button type="button" class="btn btn-primary" data-action="setup-save-and-plan">Save &amp; plan the week</button>
+        <button type="button" class="btn" data-action="setup-save-only">Save settings</button>
+      </div>
+    </div>
+  `;
+}
+
+async function runPlannerGeneration({ week, onlyDays = null, forceOverwrite = false }) {
+  await ensureKcalTable();
+  const s = plannerSettings();
+  const rows = await storage.getWeekPlan(week);
+  const existingByDay = Object.fromEntries(DAYS.map((d) => [d, storage.rowSlots(rows.find((m) => m.day === d))]));
+  const targetDays = onlyDays || DAYS;
+  const protectedCount = planner.countProtectedEntries(existingByDay, targetDays);
+  let keepProtected = true;
+  if (protectedCount > 0 && forceOverwrite) {
+    keepProtected = false;
+  } else if (protectedCount > 0) {
+    const label = onlyDays ? "this day" : "this week";
+    const overwrite = window.confirm(`${protectedCount} locked or manually added ${protectedCount === 1 ? "meal is" : "meals are"} in ${label}. Tap OK to replace them too, or Cancel to keep them and fill around them.`);
+    keepProtected = !overwrite;
+  }
+  state._plannerSeed = (state._plannerSeed || 0) + 1;
+  const result = planner.generateWeekPlan({
+    recipes: state.recipes || [],
+    settings: s,
+    table: state.kcalTable,
+    fixes: state.kcalFixes || null,
+    existingSlotsByDay: existingByDay,
+    keepProtected,
+    onlyDays,
+    seed: state._plannerSeed,
+  });
+  for (const day of targetDays) {
+    await storage.setDaySlots(week, day, result.days[day]);
+  }
+  if ((s.meals.breakfast || s.meals.lunch) && state.settings && state.settings.plan_meal_slots === false) {
+    state.settings = await storage.saveSettings({ plan_meal_slots: true });
+  }
+  state.planNotes = result.notes || [];
+  state._meals = await storage.getWeekPlan(week);
+  state.planPick = null;
+  const reused = planner.countWeekLeftovers(result.days);
+  state.flash = onlyDays
+    ? `${onlyDays[0]} regenerated.${reused ? ` Leftover ingredients used this week: ${reused}.` : ""}`
+    : `Week planned.${reused ? ` Leftover ingredients used: ${reused}.` : ""}`;
+  render();
+}
+
 function slotEntriesHtml(day, slot, entries, pick) {
   const dd = escapeHtml(day);
   const ss = escapeHtml(slot);
   if (!entries.length) return "";
+  const defaultPortions = plannerSettings().people;
   return `<ul class="plan-day-recipes">${entries.map((e, idx) => {
     const label = slotEntryLabel(e);
     if (!label) return "";
     const editing = pick && pick.slot === slot && pick.mode === "edit" && pick.index === idx;
     const swapping = pick && pick.slot === slot && pick.mode === "swap" && pick.index === idx;
+    const recipe = e.t === "r" ? state.recipes.find((r) => r.id === e.id) : null;
+    const nut = recipe ? recipeQuickNutrition(recipe) : null;
+    const portions = e.portions || (recipe && recipe.servings) || defaultPortions;
+    const locked = Boolean(e.locked);
+    const usesBadges = Array.isArray(e.usesUp) && e.usesUp.length
+      ? e.usesUp.map((u) => `<span class="plan-uses-badge">↻ Uses up: ${escapeHtml(u.label)}</span>`).join("")
+      : "";
+    const nutHtml = nut
+      ? `<div class="plan-meal-meta">≈ ${nut.kcal} kcal${nut.protein != null ? ` · ≈ ${nut.protein} g protein` : ""} · per serving</div>`
+      : "";
     const title = e.t === "m"
       ? `<span class="plan-recipe-title plan-typed-meal">${escapeHtml(label)}</span>`
       : `<a class="plan-recipe-title" href="#/recipe/${escapeHtml(e.id)}">${escapeHtml(label)}</a>`;
-    const btns = e.t === "m"
-      ? `<button type="button" class="btn btn-small" data-action="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Edit ${escapeHtml(label)} on ${dd}">Edit</button>`
-      : `<button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Swap ${escapeHtml(label)} on ${dd}">Swap</button>`;
-    return `
+    const lockBtn = `<button type="button" class="plan-lock-btn${locked ? " is-locked" : ""}" data-action="plan-lock" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-pressed="${locked}" aria-label="${locked ? "Unlock" : "Lock"} ${escapeHtml(label)} on ${dd}" title="${locked ? "Locked (won't be overwritten)" : "Lock this meal"}">${locked ? "🔒" : "🔓"}</button>`;
+    const removeBtn = `<button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Remove ${escapeHtml(label)} from ${dd}">×</button>`;
+    if (e.t === "m") {
+      return `
           <li class="plan-recipe-row">
             ${title}
             <span class="plan-recipe-btns">
-              ${btns}
-              <button type="button" class="plan-recipe-remove" data-action="plan-remove" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Remove ${escapeHtml(label)} from ${dd}">×</button>
+              ${lockBtn}
+              <button type="button" class="btn btn-small" data-action="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Edit ${escapeHtml(label)} on ${dd}">Edit</button>
+              ${removeBtn}
             </span>
           </li>
-          ${swapping ? `<li class="plan-pick-row">${slotPickerHtml(day, slot, "Swap for…", { index: idx })}</li>` : ""}
           ${editing ? `<li class="plan-pick-row"><form class="plan-typed-form" data-form="plan-typed-edit" data-day="${dd}" data-slot="${ss}" data-index="${idx}"><input type="text" name="meal" maxlength="80" value="${escapeHtml(label)}" aria-label="Edit meal" autocomplete="off"><button type="submit" class="btn btn-small btn-primary">Save</button><button type="button" class="btn btn-small" data-action="plan-pick-cancel">Cancel</button></form></li>` : ""}`;
+    }
+    return `
+          <li class="plan-recipe-row is-editorial-meal${locked ? " is-locked-meal" : ""}">
+            <div class="plan-meal-top">
+              ${title}
+              <span class="plan-meal-top-right">${lockBtn}${removeBtn}</span>
+            </div>
+            ${usesBadges ? `<div class="plan-uses-row">${usesBadges}</div>` : ""}
+            ${nutHtml}
+            <div class="plan-meal-ctrls">
+              <button type="button" class="btn btn-small" data-action="plan-replace" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Replace ${escapeHtml(label)} on ${dd}">Replace</button>
+              <button type="button" class="btn btn-small" data-action="plan-swap" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Swap ${escapeHtml(label)} on ${dd}">Swap</button>
+              <span class="plan-meal-spacer"></span>
+              <span class="plan-portion-step" aria-label="Portions for ${escapeHtml(label)}">
+                <button type="button" class="plan-step-btn" data-action="plan-portions" data-delta="-1" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="Fewer portions">−</button>
+                <span class="plan-step-num">${portions}</span>
+                <button type="button" class="plan-step-btn" data-action="plan-portions" data-delta="1" data-day="${dd}" data-slot="${ss}" data-index="${idx}" aria-label="More portions">+</button>
+              </span>
+            </div>
+          </li>
+          ${swapping ? `<li class="plan-pick-row">${slotPickerHtml(day, slot, "Swap for…", { index: idx })}</li>` : ""}`;
   }).join("")}
         </ul>`;
 }
@@ -4709,7 +4963,7 @@ function planView(params) {
       pend: Boolean(pend),
       html: `
       <div class="plan-day${planned ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${dd}">
-        <strong>${dd} · ${escapeHtml(date)}</strong>${body}
+        <div class="plan-day-title-row"><strong>${dd} · ${escapeHtml(date)}</strong><button type="button" class="link-btn plan-day-regen" data-action="plan-regenerate-day" data-day="${dd}">↻ Regenerate</button></div>${body}
         ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
         ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
         ${showLocations ? planLocationHtml(day, location) : (!showLocations && location ? `<div class="plan-day-location">📍 ${escapeHtml(location)}</div>` : "")}
@@ -4744,6 +4998,14 @@ function planView(params) {
         <button class="btn btn-small" data-action="week" data-delta="7">Next</button>
       </div>
     </div>`;
+  const activeSlots = storage.rowSlots(byDay[activeDayObj.day]);
+  const totals = planDayTotals(activeSlots);
+  const dayTotalsHtml = totals.meals > 0 ? `
+    <div class="plan-day-totals" aria-label="Day nutrition totals">
+      <div><small>Day total</small><b>${totals.hasKcal ? `≈ ${totals.kcal} kcal` : "—"}</b></div>
+      <div><small>Protein</small><b>${totals.hasProtein ? `≈ ${totals.protein} g` : "—"}</b></div>
+      <div><small>Meals</small><b>${totals.meals}</b></div>
+    </div>` : "";
   const daySpreadHtml = `
     <div class="plan-day-spread">
       <div class="plan-day-spread-head">
@@ -4751,9 +5013,13 @@ function planView(params) {
           <span class="editorial-kicker">${week === mondayIso() && activeDayObj.day === DAYS[todayIdx] ? "Today" : escapeHtml(activeDayObj.date)}</span>
           <h2 class="plan-day-spread-title">${escapeHtml(activeDayObj.day)}</h2>
         </div>
-        <button type="button" class="link-btn plan-whole-link" data-action="plan-view-mode" data-mode="week">Whole week →</button>
+        <div class="plan-day-head-actions">
+          <button type="button" class="link-btn plan-regen-link" data-action="plan-regenerate-day" data-day="${escapeHtml(activeDayObj.day)}">↻ Regenerate day</button>
+          <button type="button" class="link-btn plan-whole-link" data-action="plan-view-mode" data-mode="week">Whole week →</button>
+        </div>
       </div>
       <div class="plan-grid plan-grid-single">${activeDayObj.html}</div>
+      ${dayTotalsHtml}
     </div>`;
   const planBodyHtml = viewMode === "week"
     ? `<div class="plan-grid">${days.map((d) => d.html).join("")}</div>`
@@ -4783,6 +5049,19 @@ function planView(params) {
     </section>` : ""}
     ${state.planLocEdit ? planLocationEditHtml() : ""}
     ${planReviewHtml(week)}
+    <div class="plan-gen-bar">
+      <button type="button" class="btn btn-primary" data-action="plan-generate-week">Generate week</button>
+      <a class="btn" href="#/plan/setup">Plan setup</a>
+    </div>
+    ${(() => {
+      const slotsByDay = Object.fromEntries(DAYS.map((d) => [d, storage.rowSlots(byDay[d])]));
+      const reused = planner.countWeekLeftovers(slotsByDay);
+      const notes = state.planNotes || [];
+      let out = "";
+      if (reused > 0) out += `<div class="plan-leftover-summary">↻ Leftover ingredients used: <strong>${reused}</strong></div>`;
+      if (notes.length) out += `<div class="plan-gap-notes" role="status">${notes.map((n) => `<p>${escapeHtml(n)}</p>`).join("")}</div>`;
+      return out;
+    })()}
     ${viewToggleHtml}
     ${planWeekHeaderHtml(week)}
     ${dayStripHtml}
@@ -4881,7 +5160,7 @@ function bind(root, route) {
   if (route.view === "import") void loadShared();
   if (route.view === "hellofresh" || (route.view === "recipes" && recipesSection() === "hellofresh")) void refreshScannerStatus();
   if (route.view === "recipe" && route.id) void applyPantryDefaults(route.id);
-  if (route.view === "plan") void loadPlan();
+  if (route.view === "plan") { void loadPlan(); void ensureKcalTable(); }
   if (route.view === "list" || route.view === "more" || route.view === "weaning" || route.view === "edit" || route.view === "add") void loadAisles();
   if (route.view === "weaning") void ensureWeaning();
   if (route.view === "swipe" || route.view === "s") bindSwipeGestures();
@@ -4996,6 +5275,150 @@ async function handleAction(action, btn, e) {
       state.planDay = day;
       state.planViewMode = "day";
       render();
+    }
+    return;
+  }
+  if (action === "plan-generate-week") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    await runPlannerGeneration({ week });
+    return;
+  }
+  if (action === "plan-regenerate-day") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = btn.getAttribute("data-day");
+    if (DAYS.includes(day)) await runPlannerGeneration({ week, onlyDays: [day] });
+    return;
+  }
+  if (action === "plan-replace") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = btn.getAttribute("data-day");
+    const slot = slotOf(btn.getAttribute("data-slot"));
+    const idx = Number(btn.getAttribute("data-index"));
+    await ensureKcalTable();
+    const rows = await storage.getWeekPlan(week);
+    const existingByDay = Object.fromEntries(DAYS.map((d) => [d, storage.rowSlots(rows.find((m) => m.day === d))]));
+    const cur = existingByDay[day]?.[slot]?.[idx];
+    const ranked = planner.rankedAlternatives({
+      day,
+      slot,
+      excludeIds: cur && cur.t === "r" ? [cur.id] : [],
+      existingSlotsByDay: existingByDay,
+      recipes: state.recipes || [],
+      settings: plannerSettings(),
+      table: state.kcalTable,
+      fixes: state.kcalFixes || null,
+      limit: 5,
+    });
+    if (!ranked.length) {
+      state.flash = `No other ${slot} recipes in your library match your settings.`;
+      render();
+      return;
+    }
+    const next = ranked[0];
+    const entry = {
+      t: "r",
+      id: next.recipe.id,
+      portions: (cur && cur.portions) || plannerSettings().people,
+    };
+    if (next.usesUp && next.usesUp.length) entry.usesUp = next.usesUp;
+    await storage.setSlotEntry(week, day, slot, idx, entry);
+    state._meals = await storage.getWeekPlan(week);
+    state.flash = `Replaced with ${next.recipe.title}.`;
+    render();
+    return;
+  }
+  if (action === "plan-portions") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = btn.getAttribute("data-day");
+    const slot = slotOf(btn.getAttribute("data-slot"));
+    const idx = Number(btn.getAttribute("data-index"));
+    const delta = Number(btn.getAttribute("data-delta")) || 0;
+    const rows = await storage.getWeekPlan(week);
+    const cur = storage.rowSlots(rows.find((m) => m.day === day))[slot]?.[idx];
+    if (!cur) return;
+    const recipe = cur.t === "r" ? state.recipes.find((r) => r.id === cur.id) : null;
+    const base = cur.portions || (recipe && recipe.servings) || plannerSettings().people;
+    const nextPortions = Math.min(20, Math.max(1, base + delta));
+    await storage.patchSlotEntry(week, day, slot, idx, { portions: nextPortions });
+    state._meals = await storage.getWeekPlan(week);
+    render();
+    return;
+  }
+  if (action === "plan-lock") {
+    const week = currentRoute().params.get("week") || mondayIso();
+    const day = btn.getAttribute("data-day");
+    const slot = slotOf(btn.getAttribute("data-slot"));
+    const idx = Number(btn.getAttribute("data-index"));
+    const rows = await storage.getWeekPlan(week);
+    const cur = storage.rowSlots(rows.find((m) => m.day === day))[slot]?.[idx];
+    if (!cur) return;
+    await storage.patchSlotEntry(week, day, slot, idx, { locked: !cur.locked });
+    state._meals = await storage.getWeekPlan(week);
+    render();
+    return;
+  }
+  if (action === "setup-people") {
+    const d = planSetupDraft();
+    d.people = Math.min(12, Math.max(1, d.people + (Number(btn.dataset.delta) || 0)));
+    render();
+    return;
+  }
+  if (action === "setup-diet") {
+    const d = planSetupDraft();
+    d.diet = btn.dataset.diet || "everything";
+    render();
+    return;
+  }
+  if (action === "setup-allergy") {
+    const d = planSetupDraft();
+    const al = btn.dataset.allergy;
+    if (!al || planner.LOCKED_ALLERGIES.includes(al)) return;
+    if (d.allergies.includes(al)) d.allergies = d.allergies.filter((x) => x !== al);
+    else d.allergies = [...d.allergies, al];
+    render();
+    return;
+  }
+  if (action === "setup-allergy-remove") {
+    const d = planSetupDraft();
+    const al = btn.dataset.allergy;
+    if (!al || planner.LOCKED_ALLERGIES.includes(al.toLowerCase())) return;
+    d.allergies = d.allergies.filter((x) => x !== al);
+    render();
+    return;
+  }
+  if (action === "setup-dislike-remove") {
+    const d = planSetupDraft();
+    const dis = btn.dataset.dislike;
+    d.dislikes = d.dislikes.filter((x) => x !== dis);
+    render();
+    return;
+  }
+  if (action === "setup-meal-toggle") {
+    const d = planSetupDraft();
+    const slot = btn.dataset.slot;
+    if (!planWeek.MEAL_SLOTS.includes(slot)) return;
+    const next = { ...d.meals, [slot]: !d.meals[slot] };
+    if (!next.breakfast && !next.lunch && !next.dinner) {
+      state.flash = "Keep at least one meal per day turned on.";
+      render();
+      return;
+    }
+    d.meals = next;
+    render();
+    return;
+  }
+  if (action === "setup-save-only" || action === "setup-save-and-plan") {
+    const clean = planner.normalisePlannerSettings(planSetupDraft());
+    state.plannerSettings = clean;
+    state.planSetupDraft = null;
+    await storage.savePlannerSettings(clean);
+    if (action === "setup-save-and-plan") {
+      const week = mondayIso();
+      go("/plan");
+      await runPlannerGeneration({ week });
+    } else {
+      state.flash = "Planner settings saved.";
+      go("/plan");
     }
     return;
   }
@@ -6509,7 +6932,7 @@ async function handleAction(action, btn, e) {
     let added = 0;
     for (const meal of meals) {
       for (const recipe of dayRecipes(meal)) {
-        const items = (recipe.ingredients || []).map((ing) => ({ ...ing, sourceTitle: recipe.title }));
+        const items = planner.scaleIngredientsForPortions(recipe, recipe._planPortions);
         const preparedPlan = await forShoppingList(items);
         await storage.addItemsToList(preparedPlan.items, recipe.title);
         added += preparedPlan.items.length;
@@ -7218,6 +7641,19 @@ async function openDraftFromParsed(parsed, source) {
 }
 
 async function onChange(e) {
+  const cid = e.target && e.target.id;
+  if (cid === "setup-no-time-limit") {
+    const d = planSetupDraft();
+    d.maxMinutes = e.target.checked ? 0 : (Number(document.getElementById("setup-max-minutes")?.value) || 45);
+    render();
+    return;
+  }
+  if (cid === "setup-include-baby") {
+    const d = planSetupDraft();
+    d.includeBabyMeals = Boolean(e.target.checked);
+    render();
+    return;
+  }
   if (e.target && state.freezePanel && e.target.closest && e.target.closest(".freeze-panel")) {
     const map = { portions: "portions", note: "note", category: "category", frozen: "date" };
     const key = map[e.target.name];
@@ -7485,6 +7921,26 @@ function onSubmit(e) {
   if (form.hasAttribute("data-swipe-paste")) { void openPastedSwipeLink(); return; } // v21
   if (form.hasAttribute("data-cutoff-paste")) { void openPastedCutOffMessage(); return; } // v22
   const kind = form.getAttribute("data-form");
+  if (kind === "setup-add-allergy") {
+    e.preventDefault();
+    const val = (form.elements.allergy?.value || "").trim();
+    if (val) {
+      const d = planSetupDraft();
+      state.planSetupDraft = planner.normalisePlannerSettings({ ...d, allergies: [...d.allergies, val] });
+      render();
+    }
+    return;
+  }
+  if (kind === "setup-add-dislike") {
+    e.preventDefault();
+    const val = (form.elements.dislike?.value || "").trim();
+    if (val) {
+      const d = planSetupDraft();
+      state.planSetupDraft = planner.normalisePlannerSettings({ ...d, dislikes: [...d.dislikes, val] });
+      render();
+    }
+    return;
+  }
   if (kind === "kcal-target") {
     // v41: calorie target
     const recipe = state.recipes.find((r) => r.id === form.getAttribute("data-id"));
@@ -7652,6 +8108,30 @@ function onLocationKeydown(e) {
 }
 
 function onInput(e) {
+  const tid = e.target && e.target.id;
+  if (tid === "setup-max-minutes") {
+    const d = planSetupDraft();
+    d.maxMinutes = Number(e.target.value) || 45;
+    const lbl = document.getElementById("setup-time-val");
+    if (lbl) lbl.textContent = d.maxMinutes >= 120 ? `${Math.round(d.maxMinutes / 60 * 10) / 10} hr` : `${d.maxMinutes} min`;
+    const cb = document.getElementById("setup-no-time-limit");
+    if (cb) cb.checked = false;
+    return;
+  }
+  if (tid === "setup-kcal-target") {
+    const d = planSetupDraft();
+    d.kcalTarget = Number(e.target.value) || 2000;
+    const lbl = document.getElementById("setup-kcal-val");
+    if (lbl) lbl.textContent = `${d.kcalTarget.toLocaleString("en-GB")} kcal`;
+    return;
+  }
+  if (tid === "setup-protein-target") {
+    const d = planSetupDraft();
+    d.proteinTarget = Number(e.target.value) || 90;
+    const lbl = document.getElementById("setup-protein-val");
+    if (lbl) lbl.textContent = `${d.proteinTarget} g`;
+    return;
+  }
   if (e.target && e.target.id === "kcal-fix-search" && state.kcalFix && state.kcalTable) {
     // v43: filter the food picker in place so the search box keeps focus.
     state.kcalFix.query = e.target.value;

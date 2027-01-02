@@ -1203,7 +1203,7 @@ function recipesSection() {
 
 function recipeThumbHtml(recipe) {
   const img = storage.cleanRecipeImage(recipe.image);
-  return img ? `<img class="recipe-thumb" src="${escapeHtml(img)}" alt="Photo of the recipe card" loading="lazy">` : "";
+  return img ? `<img class="recipe-thumb" src="${escapeHtml(img)}" alt="Photo of the recipe card" loading="lazy">` : editorialCardBlockHtml(recipe);
 }
 
 function onTheGoCardExtras(recipe) {
@@ -2246,6 +2246,46 @@ async function loadMealThumbs() {
   }
 }
 
+
+function editorialTone(recipe) {
+  const info = storage.normaliseRecipeKind(recipe || {});
+  if (info.kind === "base") return "tone-forest";
+  if (info.kind === "washing") return "tone-butter";
+  const key = String(recipe?.id || recipe?.title || "");
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = ((h * 31) + key.charCodeAt(i)) >>> 0;
+  return ["tone-sage", "tone-forest", "tone-butter"][h % 3];
+}
+
+function editorialKindKicker(recipe) {
+  const info = storage.normaliseRecipeKind(recipe || {});
+  if (info.kind === "onthego") return "On the Go";
+  if (info.kind === "hellofresh") return "Hello Fresh";
+  if (info.kind === "base") return "Stocks & sauces";
+  if (info.kind === "washing") return "Washing Up";
+  if (info.kind === "baby") return info.ageLabel || "Weaning";
+  return "Meals";
+}
+
+function editorialHeroHtml(recipe) {
+  const tone = editorialTone(recipe);
+  const kicker = editorialKindKicker(recipe);
+  return `<div class="editorial-hero ${tone}" aria-hidden="true">
+    <span class="editorial-hero-kicker">${escapeHtml(kicker)}</span>
+    <span class="editorial-hero-title">${escapeHtml(recipe.title || "")}</span>
+  </div>`;
+}
+
+function editorialCardBlockHtml(recipe) {
+  if (storage.cleanRecipeImage(recipe?.image)) return "";
+  const tone = editorialTone(recipe);
+  const kicker = editorialKindKicker(recipe);
+  return `<div class="editorial-card-block ${tone}" aria-hidden="true">
+    <span class="editorial-card-kicker">${escapeHtml(kicker)}</span>
+    <span class="editorial-card-title">${escapeHtml(recipe.title || "")}</span>
+  </div>`;
+}
+
 function mealPhotoSectionHtml(recipe) {
   if (isWashing(recipe)) return "";
   const photos = state.mealPhotos[recipe.id];
@@ -2258,11 +2298,17 @@ function mealPhotoSectionHtml(recipe) {
   const latest = list[0];
   const older = list.slice(1);
   const menuOpen = state.mealMenuOpen === recipe.id;
+  const hasCardImg = Boolean(storage.cleanRecipeImage(recipe.image));
   const banner = latest ? `
-      <button type="button" class="meal-banner-btn" data-action="meal-photo-open" data-id="${escapeHtml(latest.id)}" data-recipe="${escapeHtml(recipe.id)}" aria-label="Open meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
-        <img class="meal-banner" src="${mealUrl(latest.blob)}" alt="Meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
-      </button>
-      <p class="meal-banner-date muted">Meal photo · ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}</p>` : "";
+      <div class="editorial-photo-wrap">
+        <button type="button" class="meal-banner-btn" data-action="meal-photo-open" data-id="${escapeHtml(latest.id)}" data-recipe="${escapeHtml(recipe.id)}" aria-label="Open meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
+          <img class="meal-banner" src="${mealUrl(latest.blob)}" alt="Meal photo from ${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}">
+        </button>
+        <div class="editorial-photo-cap">
+          <small>${escapeHtml(editorialKindKicker(recipe))}</small>
+          <span class="meal-banner-date">${escapeHtml(mealPhotos.ukPhotoDate(latest.taken_at))}</span>
+        </div>
+      </div>` : (hasCardImg ? "" : editorialHeroHtml(recipe));
   const strip = older.length ? `
       <div class="meal-strip" aria-label="Older meal photos">
         ${older.map((ph) => `
@@ -2350,6 +2396,8 @@ function addMealThumbsToCards(root) {
     if (!state.mealThumbs[id] || card.querySelector(".meal-card-thumb")) return;
     if (isWashing(state.recipes.find((r) => r.id === id))) return;
     card.classList.add("has-meal-thumb");
+    const fallback = card.querySelector(":scope > .editorial-card-block");
+    if (fallback) fallback.remove();
     // Sit beside the title, below the Hello Fresh card thumbnail if the card has one.
     const hf = card.querySelector(":scope > .recipe-thumb");
     if (hf) hf.insertAdjacentHTML("afterend", mealThumbHtml(id));
@@ -2439,7 +2487,7 @@ function recipeView(id) {
       ${washing ? "" : unitsToggleHtml()}
     </header>
     ${flashHtml()}
-    ${mealPhotoSectionHtml(recipe)}
+    ${washing && !storage.cleanRecipeImage(recipe.image) ? editorialHeroHtml(recipe) : mealPhotoSectionHtml(recipe)}
     <div class="recipe-cook-actions">
       <a class="btn btn-primary" href="#/recipe/${escapeHtml(recipe.id)}/cook">${washing ? "Step by step" : "👩‍🍳 Cook mode"}</a>
       ${washing ? "" : `<button type="button" class="btn" data-action="freeze-portions-open" data-id="${escapeHtml(recipe.id)}">❄ Freeze portions</button>`}
@@ -4652,14 +4700,64 @@ function planView(params) {
         body += `<div class="toolbar plan-single-add">${planWeek.MEAL_SLOTS.filter((slot) => slot === "dinner" || slots[slot].length || slots.breakfast.length || slots.lunch.length).map((slot) => `<button type="button" class="btn btn-small plan-add-another" data-action="plan-add-another" data-day="${dd}" data-slot="${slot}">+ ${slot === "dinner" && !(slots.breakfast.length || slots.lunch.length) ? "Add another" : planWeek.SLOT_LABEL[slot]}</button>`).join("")}</div>`;
       }
     }
-    return `
+    return {
+      day,
+      short: day.slice(0, 3),
+      dayNum: Number(addDays(week, i).slice(8, 10)),
+      date,
+      planned,
+      pend: Boolean(pend),
+      html: `
       <div class="plan-day${planned ? " is-planned" : ""}${pend ? " has-suggestion" : ""}" data-day="${dd}">
         <strong>${dd} · ${escapeHtml(date)}</strong>${body}
         ${pend ? `<div class="suggest-tag">${escapeHtml(who)} suggests… ${pend.action === "swap" ? escapeHtml(pend.toTitle) : "clearing this day"}</div>` : ""}
         ${note ? `<div class="plan-day-note">Note from ${escapeHtml(who)}: ${escapeHtml(note)}</div>` : ""}
         ${showLocations ? planLocationHtml(day, location) : (!showLocations && location ? `<div class="plan-day-location">📍 ${escapeHtml(location)}</div>` : "")}
-      </div>`;
-  }).join("");
+      </div>`,
+    };
+  });
+  const paramView = params.get("view");
+  const viewMode = (paramView === "week" || paramView === "day") ? paramView : (state.planViewMode || "day");
+  const todayIdx = (new Date().getDay() + 6) % 7;
+  const defaultDay = week === mondayIso() ? DAYS[todayIdx] : "Monday";
+  const selectedDay = DAYS.includes(state.planDay) ? state.planDay : defaultDay;
+  const activeDayObj = days.find((d) => d.day === selectedDay) || days[0];
+  const dayStripHtml = `
+    <div class="plan-day-strip" role="tablist" aria-label="Days of the week">
+      ${days.map((d) => {
+        const active = viewMode === "day" && d.day === selectedDay;
+        return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="plan-strip-btn${active ? " is-active" : ""}${d.planned ? " is-planned" : ""}${d.pend ? " has-suggestion" : ""}" data-action="plan-select-day" data-day="${escapeHtml(d.day)}">
+          <span class="plan-strip-dow">${escapeHtml(d.short)}</span>
+          <span class="plan-strip-num">${d.dayNum}</span>
+          <span class="plan-strip-dot" aria-hidden="true"></span>
+        </button>`;
+      }).join("")}
+    </div>`;
+  const viewToggleHtml = `
+    <div class="plan-view-bar">
+      <div class="plan-view-toggle" role="group" aria-label="Plan view">
+        <button type="button" class="plan-view-seg${viewMode === "day" ? " is-on" : ""}" data-action="plan-view-mode" data-mode="day" aria-pressed="${viewMode === "day"}">Day</button>
+        <button type="button" class="plan-view-seg${viewMode === "week" ? " is-on" : ""}" data-action="plan-view-mode" data-mode="week" aria-pressed="${viewMode === "week"}">Whole week</button>
+      </div>
+      <div class="plan-week-nav">
+        <button class="btn btn-small" data-action="week" data-delta="-7">Previous</button>
+        <button class="btn btn-small" data-action="week" data-delta="7">Next</button>
+      </div>
+    </div>`;
+  const daySpreadHtml = `
+    <div class="plan-day-spread">
+      <div class="plan-day-spread-head">
+        <div>
+          <span class="editorial-kicker">${week === mondayIso() && activeDayObj.day === DAYS[todayIdx] ? "Today" : escapeHtml(activeDayObj.date)}</span>
+          <h2 class="plan-day-spread-title">${escapeHtml(activeDayObj.day)}</h2>
+        </div>
+        <button type="button" class="link-btn plan-whole-link" data-action="plan-view-mode" data-mode="week">Whole week →</button>
+      </div>
+      <div class="plan-grid plan-grid-single">${activeDayObj.html}</div>
+    </div>`;
+  const planBodyHtml = viewMode === "week"
+    ? `<div class="plan-grid">${days.map((d) => d.html).join("")}</div>`
+    : daySpreadHtml;
   return `
     ${picksCardHtml()}
     <header class="topbar">
@@ -4685,12 +4783,10 @@ function planView(params) {
     </section>` : ""}
     ${state.planLocEdit ? planLocationEditHtml() : ""}
     ${planReviewHtml(week)}
-    <div class="toolbar">
-      <button class="btn" data-action="week" data-delta="-7">Previous</button>
-      <button class="btn" data-action="week" data-delta="7">Next</button>
-    </div>
+    ${viewToggleHtml}
     ${planWeekHeaderHtml(week)}
-    <div class="plan-grid">${days}</div>
+    ${dayStripHtml}
+    ${planBodyHtml}
     <div class="toolbar">
       <button class="btn btn-primary" data-action="plan-to-list">Add this week to the list</button>
       <button class="btn" data-action="plan-share" data-week="${escapeHtml(week)}">Share weekly plan</button>
@@ -4886,6 +4982,21 @@ async function handleAction(action, btn, e) {
     state.planSettingsOpen = !state.planSettingsOpen;
     if (!state.planSettingsOpen) state.planLocEdit = false;
     render();
+    return;
+  }
+  if (action === "plan-view-mode") {
+    const mode = btn.dataset.mode === "week" ? "week" : "day";
+    state.planViewMode = mode;
+    render();
+    return;
+  }
+  if (action === "plan-select-day") {
+    const day = btn.dataset.day;
+    if (DAYS.includes(day)) {
+      state.planDay = day;
+      state.planViewMode = "day";
+      render();
+    }
     return;
   }
   if (action === "dismiss-tip") {

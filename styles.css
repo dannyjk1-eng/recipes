@@ -1,18 +1,44 @@
+@font-face {
+  font-family: "Fraunces";
+  src: url("./fonts/Fraunces.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("./fonts/Fraunces-Italic.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --bg: #f3efe8;
-  --paper: #fffcf8;
-  --ink: #1d1b18;
-  --muted: #6d685f;
-  --accent: #215545;
-  --accent-soft: #e3eee8;
-  --line: #e3dcd2;
-  --danger: #8a2f2f;
-  --footer: #8f8a82;
-  --ticked: #9a958c;
-  --radius: 14px;
+  --bg: #F6F0E4;
+  --paper: #FBF7EF;
+  --ink: #222222;
+  --muted: #6B665C;
+  --accent: #1F3D2B;
+  --accent-soft: #DCE2D1;
+  --sage: #A9B89A;
+  --tomato: #D2452F;
+  --butter: #F3DE8A;
+  --line: #DDD4C2;
+  --danger: #B53520;
+  --footer: #6B665C;
+  --ticked: #6B665C;
+  --radius: 16px;
   --tabbar: 60px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font: "Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -941,13 +967,13 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 
 /* v25: planned days on Plan (and the shared weekly plan) are highlighted blue. */
 .plan-day.is-planned {
-  background: #e3effc;
-  border: 2px solid #2f6fb5;
-  padding: calc(0.7rem - 1px) calc(0.85rem - 1px);
-  color: #14263b;
+  background: #FBF7EF;
+  border: 1.5px solid #1F3D2B;
+  border-radius: 0 22px 0 0;
+  color: #222222;
 }
-.plan-day.is-planned strong { color: #1f4f86; }
-.plan-day.is-planned .muted { color: #3d5570; }
+.plan-day.is-planned strong { color: #1F3D2B; }
+.plan-day.is-planned .muted { color: #6B665C; }
 
 /* ---- v26: replies to a shared weekly plan ---- */
 .btn-ok { background: #2e7d4f; border-color: #2e7d4f; color: #fff; font-weight: 650; }
@@ -959,9 +985,9 @@ body.swipe-mode .app-shell { padding-bottom: 1rem; }
 .reply-sent { color: #2e7d4f; font-weight: 600; margin: 0 0 0.5rem; }
 .reply-note { width: 100%; margin-top: 0.45rem; font-size: 0.9rem; }
 /* Changed days: amber, clearly different from the blue "planned" days. */
-.plan-day.is-changed { background: #fff3e0; border: 2px solid #e08a00; }
-.plan-day.is-changed strong { color: #8a4b00; }
-.plan-day.is-changed .muted { color: #7a5a30; }
+.plan-day.is-changed { background: #F3DE8A; border: 2px solid #D2452F; border-radius: 0 22px 0 0; }
+.plan-day.is-changed strong { color: #1F3D2B; }
+.plan-day.is-changed .muted { color: #222222; }
 .changed-tag { display: inline-block; background: #e08a00; color: #fff; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 0.05rem 0.5rem; margin-left: 0.3rem; vertical-align: middle; }
 .was-line { font-size: 0.85rem; }
 /* Danny's side */
@@ -1478,3 +1504,671 @@ a.recipe-card.has-meal-thumb { display: flow-root !important; }
 .washing-step-ings { margin: 0; padding: 0.8rem 1rem 0.8rem 2rem; }
 .washing-step-ings li + li { margin-top: 0.4rem; }
 .washing-description { white-space: pre-line; }
+
+
+/* ==========================================================================
+   v47: Editorial food-magazine redesign
+   Warm cream #F6F0E4, deep forest #1F3D2B, sage #A9B89A / #DCE2D1,
+   tomato #D2452F accent, butter #F3DE8A highlights, charcoal #222222 text.
+   Fraunces display + Inter body. No gradients, glass effects or heavy shadows.
+   ========================================================================== */
+
+html, body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.app-shell {
+  padding: 0 1.125rem calc(var(--tabbar) + var(--safe-bottom) + 2.5rem);
+}
+
+/* Editorial masthead / topbar */
+.topbar {
+  padding: 1.25rem 0 0.85rem;
+  border-bottom: 2px solid var(--accent);
+  margin-bottom: 1.15rem;
+  align-items: flex-end;
+}
+.topbar h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.85rem, 8vw, 2.45rem);
+  line-height: 0.96;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  font-variation-settings: "opsz" 144, "SOFT" 0;
+  overflow-wrap: anywhere;
+}
+.topbar .sub {
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+h2, .card h2, .recipe-card h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  color: var(--ink);
+}
+
+/* Editorial section / aisle headings */
+.aisle-heading {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 0.38rem;
+  margin: 1.55rem 0 0.65rem;
+}
+
+.editorial-kicker {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Flat editorial cards — no gradients, no heavy shadows */
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0 20px 0 0;
+  box-shadow: none;
+  padding: 1rem 1.05rem;
+  margin-bottom: 0.95rem;
+}
+
+/* Buttons — crisp editorial pills */
+.btn {
+  border-radius: 999px;
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 0.875rem;
+  min-height: 40px;
+  padding: 0.45rem 1rem;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.btn:hover { background: var(--accent-soft); }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+.btn-primary:hover { background: #162d20; color: var(--bg); }
+.btn-small {
+  min-height: 34px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.8rem;
+}
+.btn-icon {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: transparent;
+}
+.btn-danger:hover {
+  background: var(--danger);
+  color: var(--bg);
+}
+.btn-ok {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+.link-btn {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Inputs */
+input[type="text"], input[type="search"], input[type="url"], input[type="number"], input[type="date"], textarea, select {
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+}
+input[type="text"]:focus, input[type="search"]:focus, input[type="url"]:focus, input[type="number"]:focus, textarea:focus, select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.quick-add input[type="text"] {
+  border-radius: 999px;
+  border-color: var(--accent);
+  padding: 0.55rem 1rem;
+  background: var(--paper);
+}
+
+/* Chips & segment tabs — pale sage default, forest active */
+.chip, .seg-chip {
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1.5px solid transparent;
+  font-weight: 600;
+  font-size: 0.8rem;
+  min-height: 34px;
+  padding: 0.3rem 0.85rem;
+}
+.chip[aria-pressed="true"], .chip.active,
+.seg-chip[aria-pressed="true"], .seg-chip.active,
+.chip.recent-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+.chip.picks-chip {
+  background: var(--butter);
+  color: var(--accent);
+}
+.chip.picks-chip.active {
+  background: var(--accent);
+  color: var(--butter);
+}
+
+/* Unit toggle */
+.unit-toggle {
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+}
+.unit-seg {
+  min-height: 36px;
+  min-width: 3.8rem;
+  padding: 0 0.65rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+.unit-seg.is-on {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* Banners, tips, flash, update bar */
+.banner, .tip-banner, .tip-bar, .flash {
+  background: var(--butter);
+  color: var(--accent);
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 14px 0 0;
+  font-weight: 600;
+}
+.update-banner {
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 0 14px 0 0;
+}
+.update-banner .btn-primary {
+  background: var(--butter);
+  border-color: var(--butter);
+  color: var(--accent);
+}
+
+/* Shopping list — editorial hairline rows instead of boxy cards */
+.item-row {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0.72rem 0.15rem;
+  margin-bottom: 0;
+  box-shadow: none;
+}
+.item-row.is-ticked {
+  opacity: 0.78;
+}
+.item-row .item-name {
+  font-weight: 650;
+  font-size: 0.96rem;
+  color: var(--ink);
+}
+.item-row .item-qty {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--accent);
+}
+.item-row .item-source {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.item-row .tick-btn, .tick-btn {
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  border-radius: 50%;
+}
+.item-row.is-ticked .tick-btn {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: var(--accent);
+}
+.stock-badge, .freezer-badge, .pantry-badge {
+  background: var(--butter);
+  color: var(--accent);
+  border-radius: 0 8px 0 0;
+  font-weight: 700;
+  font-size: 0.72rem;
+  border: 0;
+}
+.trolley-section {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0 18px 0 0;
+  margin-top: 1.25rem;
+}
+.trolley-section summary {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Recipes list — magazine rows with selective rounded thumbnails & colour blocks */
+.recipe-card-wrap {
+  margin-bottom: 0;
+}
+.recipe-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 1rem 0;
+  margin-bottom: 0;
+  display: grid !important;
+  grid-template-columns: 1fr 92px;
+  gap: 0.3rem 0.9rem;
+  align-items: center;
+}
+.recipe-card.select-card {
+  display: block;
+  padding: 0.85rem 0.25rem;
+}
+.recipe-card.recent-picked-card {
+  display: block;
+  padding: 1rem 0;
+}
+.recipe-card > h2, .recipe-card > .muted, .recipe-card > .otg-extras {
+  grid-column: 1;
+}
+.recipe-card > .meal-card-thumb,
+.recipe-card > .recipe-thumb,
+.recipe-card > .editorial-card-block {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  margin: 0;
+  float: none;
+  border-radius: 0 0 24px 0;
+}
+.recipe-card-wrap:nth-child(even) .recipe-card > .meal-card-thumb,
+.recipe-card-wrap:nth-child(even) .recipe-card > .recipe-thumb,
+.recipe-card-wrap:nth-child(even) .recipe-card > .editorial-card-block {
+  border-radius: 24px 0 0 0;
+}
+.recipe-card h2 {
+  font-size: 1.18rem;
+  font-weight: 700;
+  margin: 0;
+}
+.recipe-card .muted {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Editorial colour-block fallback for cards without photos */
+.editorial-card-block {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.55rem 0.6rem;
+  overflow: hidden;
+  text-decoration: none;
+}
+.editorial-card-kicker {
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.editorial-card-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.8rem;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Editorial colour-block hero on Recipe detail (when no meal photo exists) */
+.editorial-hero {
+  border-radius: 0 0 0 48px;
+  padding: 1.65rem 1.35rem 1.55rem;
+  margin: 0 0 0.85rem;
+  min-height: 156px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+.editorial-hero-kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.editorial-hero-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.7rem, 7vw, 2.2rem);
+  line-height: 0.96;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+/* Palette tones for colour blocks (all WCAG AA+) */
+.tone-sage { background: var(--accent-soft); color: var(--accent); }
+.tone-forest { background: var(--accent); color: var(--bg); }
+.tone-butter { background: var(--butter); color: var(--accent); }
+
+/* Editorial meal photo hero with overlapping butter caption */
+.editorial-photo-wrap {
+  position: relative;
+  margin: 0 0 1.6rem;
+}
+.editorial-photo-wrap .meal-banner-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.editorial-photo-wrap .meal-banner {
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+  border-radius: 0 0 0 48px;
+  display: block;
+}
+.editorial-photo-cap {
+  position: absolute;
+  right: 0;
+  bottom: -16px;
+  background: var(--butter);
+  color: var(--accent);
+  padding: 0.5rem 0.95rem 0.45rem 0.85rem;
+  text-align: right;
+}
+.editorial-photo-cap small {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.editorial-photo-cap .meal-banner-date {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.95rem;
+  margin: 0;
+  color: var(--accent);
+}
+
+/* Recipe detail servings & cook bar */
+.servings {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.15rem 0.35rem;
+  background: var(--paper);
+}
+.servings button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.servings span {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.recipe-cook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.9rem 0;
+}
+.recipe-cook-actions .btn-primary {
+  flex: 1 1 auto;
+  min-height: 46px;
+}
+
+/* Fit recipe / kcal panel */
+.kcal-panel, .kcal-result {
+  background: var(--paper);
+  border: 1.5px solid var(--accent);
+  border-radius: 0 22px 0 0;
+  box-shadow: none;
+}
+.kcal-trimmed-line {
+  background: var(--butter);
+  border-radius: 0 10px 0 0;
+  padding: 0.25rem 0.45rem;
+}
+
+/* Cook mode — crisp editorial step cards */
+.cook-mode .cook-step {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0 20px 0 0;
+  box-shadow: none;
+}
+.cook-mode .cook-step.is-done {
+  background: var(--accent-soft);
+  border-color: var(--sage);
+}
+.cook-step-num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--tomato);
+}
+
+/* Plan — Monday–Sunday strip + Day / Whole week toggle */
+.plan-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.85rem;
+}
+.plan-view-toggle {
+  display: inline-flex;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  overflow: hidden;
+  background: transparent;
+}
+.plan-view-seg {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.85rem;
+  min-height: 36px;
+}
+.plan-view-seg.is-on {
+  background: var(--accent);
+  color: var(--bg);
+}
+.plan-week-nav {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.plan-day-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0.4rem 0 1.15rem;
+}
+.plan-strip-btn {
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  background: transparent;
+  padding: 0.45rem 0.1rem 0.4rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.plan-strip-dow {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.plan-strip-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.plan-strip-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+}
+.plan-strip-btn.is-planned .plan-strip-dot {
+  background: var(--accent);
+}
+.plan-strip-btn.has-suggestion .plan-strip-dot {
+  background: var(--tomato);
+}
+.plan-strip-btn.is-active {
+  background: var(--butter);
+  border-bottom-color: var(--accent);
+  border-radius: 14px 0 0 0;
+}
+.plan-strip-btn.is-active .plan-strip-dow,
+.plan-strip-btn.is-active .plan-strip-num {
+  color: var(--accent);
+}
+
+.plan-day-spread-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.plan-day-spread-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2.15rem;
+  line-height: 0.96;
+  letter-spacing: -0.025em;
+  margin: 0.15rem 0 0;
+}
+.plan-whole-link {
+  font-size: 0.8rem;
+  padding-bottom: 0.2rem;
+}
+.plan-grid { gap: 0.75rem; }
+.plan-day {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0 20px 0 0;
+  padding: 0.95rem 1rem;
+}
+.plan-day strong {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+  margin-bottom: 0.45rem;
+}
+.plan-slot-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.plan-slot-tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* Bottom tab bar — cream ground, forest top rule, tomato active icon */
+.tabbar {
+  background: var(--bg);
+  border-top: 1.5px solid var(--accent);
+  box-shadow: none;
+}
+.tabbar a, .tabbar button {
+  color: var(--muted);
+  font-weight: 600;
+}
+.tabbar a[aria-current="page"], .tabbar button[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 800;
+}
+.tabbar a[aria-current="page"] .icon, .tabbar button[aria-current="page"] .icon {
+  color: var(--tomato);
+}
+
+/* Quiet editorial footer */
+.site-footer {
+  color: var(--footer);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  padding: 1.6rem 0 0.6rem;
+}
+
+@media print {
+  .app-shell, .tabbar, .site-footer { display: none !important; }
+}
